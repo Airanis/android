@@ -437,8 +437,39 @@ object Widgets {
 
     /** A line or bar chart. Touching a name of the legend shows only that series (several may be chosen), pinching
      *  narrows or widens the time window, a finger then moves it, a double tap shows everything again; "Show all"
-     *  undoes both. The vertical scale follows what is shown. */
+     *  undoes both. The vertical scale follows what is shown. With "views" ([{"label", and any of "kind", "labels",
+     *  "series", "unit"}]), chips above it switch between several views of the same data (by poll, by month…);
+     *  "view" names the one shown first (default: the first). */
     private fun chart(c: Context, d: JSONObject): View {
+        val views = d.optJSONArray("views")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+            .filter { it.optString("label").isNotBlank() }
+        if (views.isEmpty()) return chartBody(c, d)
+        val box = Ui.column(c)
+        val holder = Ui.column(c)
+        val chips = mutableListOf<android.widget.TextView>()
+        fun show(k: Int) {
+            val spec = JSONObject(d.toString()).apply { remove("views") }
+            views[k].keys().forEach { key -> if (key != "label") spec.put(key, views[k].get(key)) }
+            holder.removeAllViews()
+            holder.addView(chartBody(c, spec), Ui.lp())
+            chips.forEachIndexed { i, chip ->
+                val on = i == k
+                chip.setTextColor(if (on) Ui.fg(c) else Ui.muted(c))
+                chip.background = Ui.pressable(c, Ui.round(if (on) Ui.surface2(c) else Ui.surface(c), 50f, c, if (on) Ui.accent(c) else Ui.line(c)))
+            }
+        }
+        box.addView(FlowLayout(c).apply {
+            views.forEachIndexed { i, v ->
+                addView(Ui.chip(c, v.optString("label"), false) { show(i) }.also { chips += it })
+            }
+            setPadding(0, 0, 0, Ui.dp(c, 8))
+        })
+        box.addView(holder, Ui.lp())
+        show(views.indexOfFirst { it.optString("label") == d.optString("view") }.coerceAtLeast(0))
+        return box
+    }
+
+    private fun chartBody(c: Context, d: JSONObject): View {
         val labels = strings(d.optJSONArray("labels"))
         val raw = (d.optJSONArray("series") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
         val series = raw.map { s ->

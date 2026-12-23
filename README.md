@@ -322,7 +322,8 @@ and refreshed on demand (the button at the top, or each block's own).
 they come (a tool may give several: figures and a chart); a question's answer is the widget asked (`markdown`,
 `list`, `table`, `chart`, `stats`, `map`, `gallery`), or text when the model's JSON cannot be read. A failed refresh
 keeps the last result. Charts: touch a name of the legend to show only that series (several may be chosen), pinch to
-narrow or widen the time window and move it with a finger, double tap or "Show all" to undo. A question shows only its answer, unless `"toolWidgets": true` (then also the widgets of
+narrow or widen the time window and move it with a finger, double tap or "Show all" to undo; a chart with `"views": [{"label", "labels", "series"}]`
+shows chips that switch between views of the same data (`"view"`: the one shown first). A question shows only its answer, unless `"toolWidgets": true` (then also the widgets of
 the tools the model used). Native mini-apps stay visible only if the catalog lists them too.
 
 - **Search**: a tool block with `"search": {"param": "query", "hint": "Title, author…"}` shows a field; what is typed
