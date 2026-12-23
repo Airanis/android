@@ -9,6 +9,7 @@ An Android app for an Airanis server, and the library to build your own.
 - **`app`**: a ready-to-use app built on `core`, branded without touching code.
 
 Apache-2.0. Part of [Airanis](https://github.com/airanis).
+What comes next: the [roadmap](https://github.com/Airanis/harness/blob/main/ROADMAP.md).
 
 ## Make it yours
 
