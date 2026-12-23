@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone's assistant (Assist.kt): a session that opens the voice assistant, its speech recognition, the app's settings. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="org.airanis.core.AssistSessionService"
+    android:recognitionService="org.airanis.core.AssistRecognitionService"
+    android:settingsActivity="org.airanis.core.ui.SettingsActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
+    android:supportsLocalInteraction="false" />

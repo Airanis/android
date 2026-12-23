@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Palette of every Airanis screen. Override these names in your app to restyle it. -->
+<resources>
+    <color name="airanis_background">#121214</color>
+    <color name="airanis_surface">#1E1E21</color>
+    <color name="airanis_surface2">#2A2A2E</color>
+    <color name="airanis_line">#34343A</color>
+    <color name="airanis_on_background">#F4F4F5</color>
+    <color name="airanis_muted">#A1A1AA</color>
+    <color name="airanis_accent">#8B5CF6</color>
+    <color name="airanis_danger">#FF5A64</color>
+    <color name="airanis_ok">#3DBE7A</color>
+    <color name="airanis_busy">#F2B04A</color>
+    <color name="airanis_user_bubble">#2F2A40</color>
+    <color name="airanis_primary">#F4F4F5</color>
+    <color name="airanis_on_primary">#121214</color>
+    <color name="airanis_icon_background">#8B5CF6</color>
+</resources>

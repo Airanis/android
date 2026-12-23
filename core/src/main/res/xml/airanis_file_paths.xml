@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="updates" path="airanis-updates/" />
+    <cache-path name="library" path="airanis-library/" />
+    <cache-path name="camera" path="airanis-camera/" />
+    <cache-path name="vault" path="airanis-vault/" />
+    <cache-path name="captures" path="airanis-captures/" />
+    <cache-path name="deliveries" path="deliveries/" />
+    <cache-path name="exports" path="airanis-exports/" />
+    <cache-path name="files" path="airanis-files/" />
+    <files-path name="chat-media" path="chat-media/" />
+    <cache-path name="chat-media-temp" path="chat-media/" />
+</paths>

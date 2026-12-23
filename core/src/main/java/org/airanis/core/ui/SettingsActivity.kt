@@ -1,0 +1,815 @@
+package org.airanis.core.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
+import org.airanis.core.StoreApi
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.airanis.core.Airanis
+import org.airanis.core.Auth
+import org.airanis.core.MessagesApi
+import org.airanis.core.ChatOptions
+import org.airanis.core.HarnessApi
+import org.airanis.core.AssistantSettings
+import org.airanis.core.VoiceApi
+import org.airanis.core.Menus
+import org.airanis.core.Updates
+import org.airanis.core.R
+
+/**
+ * Settings: tabs under the top bar, and in each tab groups of settings, both listed in menus.json ("settings").
+ * By default General holds personalisation, the model and its settings, default tools, the chat, the app's own
+ * groups ([extraGroups]), the account and what the app is; Mini-apps chooses what the grid shows.
+ */
+open class SettingsActivity : AppCompatActivity() {
+    private val locationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        org.airanis.core.UserLocation.refresh(this); render()
+    }
+
+    private lateinit var tabs: LinearLayout
+    private lateinit var page: LinearLayout
+    private var tab = "general"
+    private var options = ChatOptions()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tab = savedInstanceState?.getString("tab") ?: intent.getStringExtra(EXTRA_TAB) ?: "general"
+        page = Ui.scrollScreen(this, Ui.column(this).apply {
+            addView(Ui.topBar(this@SettingsActivity, getString(R.string.airanis_settings)), Ui.lp())
+            tabs = Ui.row(context).apply { setPadding(Ui.dp(context, Ui.GUTTER), Ui.dp(context, 2), Ui.dp(context, Ui.GUTTER), Ui.dp(context, 6)) }
+            addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }, Ui.lp())
+        })
+    }
+
+    private val assistant by lazy { AssistantPanel(this) { if (tab == "assistant") render() } }
+    private val usage by lazy { UsagePanel(this) }
+    private var usageLoaded: String? = null              // read again each time its tab opens
+    private var assistantLoadedFor: String? = null     // the panel reads the server once each time its tab opens
+    private val server by lazy { ServerSettingsPanel(this, { tab == "server" && !isFinishing }) { if (tab == "server") render() } }
+    private var serverLoaded: String? = null
+
+    override fun onResume() {
+        super.onResume(); assistantLoadedFor = null; serverLoaded = null
+        if (org.airanis.core.ParentalControl.locked(this)) { askParentCode(); return }
+        render()
+        // The groups that share a memory may have changed on the server.
+        val before = org.airanis.core.SharedMemories.groups(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { org.airanis.core.SharedMemories.refresh(this@SettingsActivity) }
+            if (org.airanis.core.SharedMemories.groups(this@SettingsActivity) != before) withContext(Dispatchers.Main) { render() }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putString("tab", tab) }
+
+    /** Groups an app adds where menus.json puts the "app" group: (title, rows). */
+    protected open fun extraGroups(): List<Pair<String, List<View>>> = emptyList()
+
+    private fun render() {
+        options = ChatOptions.load(this)
+        tabs.removeAllViews()
+        val all = Menus.settingsTabs(this)
+        val current = all.firstOrNull { it.id == tab } ?: all.firstOrNull() ?: return
+        tab = current.id
+        if (all.size > 1) all.forEach { t ->
+            tabs.addView(Ui.chip(this, t.title(this), t.id == tab) { if (tab != t.id) { assistantLoadedFor = null; serverLoaded = null; usageLoaded = null }; tab = t.id; render() }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@SettingsActivity, 8) })
+        }
+        page.removeAllViews()
+        when (current.id) {
+            "miniapps" -> miniAppsTab()
+            "tools" -> toolsTab()
+            "server" -> { if (serverLoaded != tab) { serverLoaded = tab; server.load() }; server.render(page) }
+            "assistant" -> { if (assistantLoadedFor != tab) { assistantLoadedFor = tab; assistant.load() }; assistant.render(page) }
+            "usage" -> { (usage.view.parent as? android.view.ViewGroup)?.removeView(usage.view); page.addView(usage.view, Ui.lp())
+                if (usageLoaded != tab) { usageLoaded = tab; usage.load() } }
+            else -> current.groups.forEach(::settingsGroup)
+        }
+    }
+
+    private fun group(title: String, vararg rows: View) {
+        page.addView(Ui.section(this, title))
+        page.addView(Ui.group(this, *rows), Ui.lp())
+    }
+
+    private fun save(o: ChatOptions) { options = o; ChatOptions.save(this, o) }
+
+    /** The phone's own model (offline answers): download, state, when it answers. */
+    private fun phoneModel() {
+        val c = this
+        val m = org.airanis.core.LocalModel
+        val box = Ui.column(c)
+        page.addView(Ui.section(c, getString(R.string.airanis_local_model)))
+        page.addView(box, Ui.lp())
+        fun modeLabel(v: String) = getString(when (v) {
+            m.ALWAYS -> R.string.airanis_local_mode_always; m.NEVER -> R.string.airanis_local_mode_never; else -> R.string.airanis_local_mode_offline
+        })
+        fun draw(offer: org.airanis.core.LocalModel.Offer?) {
+            box.removeAllViews()
+            val progress = m.progress(c)
+            val rows = mutableListOf<View>()
+            when {
+                m.ready(c) -> {
+                    rows += Ui.listRow(c, getString(R.string.airanis_local_ready), android.text.format.Formatter.formatShortFileSize(c, m.file(c).length()))
+                    rows += Ui.listRow(c, getString(R.string.airanis_local_when), modeLabel(m.mode)) {
+                        val modes = listOf(m.OFFLINE, m.ALWAYS, m.NEVER)
+                        AlertDialog.Builder(c).setTitle(R.string.airanis_local_when)
+                            .setSingleChoiceItems(modes.map(::modeLabel).toTypedArray(), modes.indexOf(m.mode)) { d, i -> m.mode = modes[i]; d.dismiss(); render() }
+                            .show()
+                    }
+                    rows += Ui.listRow(c, getString(R.string.airanis_local_delete), color = Ui.danger(c)) {
+                        AlertDialog.Builder(c).setMessage(R.string.airanis_local_delete_confirm)
+                            .setPositiveButton(R.string.airanis_delete) { _, _ -> m.delete(c); render() }
+                            .setNegativeButton(android.R.string.cancel, null).show()
+                    }
+                }
+                progress != null && !progress.second -> rows += Ui.listRow(c, getString(R.string.airanis_local_downloading),
+                    if (progress.first >= 0) "${progress.first} %" else "…") { render() }
+                offer == null -> rows += Ui.listRow(c, getString(R.string.airanis_local_none), getString(R.string.airanis_local_none_hint))
+                else -> rows += Ui.listRow(c, getString(R.string.airanis_local_download),
+                    getString(R.string.airanis_local_download_hint, android.text.format.Formatter.formatShortFileSize(c, offer.size)) +
+                        if (progress?.second == true) " · " + getString(R.string.airanis_local_failed) else "") {
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val ok = runCatching { m.download(c, getString(R.string.airanis_local_model)) }.isSuccess
+                        withContext(Dispatchers.Main) { if (!ok) android.widget.Toast.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_LONG).show(); render() }
+                    }
+                }
+            }
+            box.addView(Ui.group(c, *rows.toTypedArray()), Ui.lp())
+            box.addView(Ui.group(c, nerRow()), Ui.lp())
+        }
+        draw(null)
+        if (!m.ready(c) && Auth(c).isSignedIn) lifecycleScope.launch(Dispatchers.IO) {
+            val offer = m.offer()
+            withContext(Dispatchers.Main) { draw(offer) }
+        }
+    }
+
+    // ---- Local mode (no server) ------------------------------------------------------------------------------
+
+    private var importing: Int? = null
+    private val pickModel = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        importing = 0; render()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val r = runCatching { org.airanis.core.LocalModel.importFrom(this@SettingsActivity, uri) { p -> importing = p; runOnUiThread { render() } } }
+            withContext(Dispatchers.Main) {
+                importing = null
+                r.exceptionOrNull()?.let { Toast.makeText(this@SettingsActivity, getString(R.string.airanis_local_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+                render()
+            }
+        }
+    }
+
+    private fun ask(title: Int, hint: String, now: String, secret: Boolean = false, done: (String) -> Unit) {
+        val c = this
+        val field = Ui.field(c, hint, now).apply {
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        AlertDialog.Builder(c).setTitle(title)
+            .setView(FrameLayout(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
+            .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString()); render() }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** Which model answers: the phone's, or a third-party API called by the phone (anonymized first), and the
+     *  answering style. */
+    private fun localModels() {
+        val c = this
+        val cloud = org.airanis.core.CloudApi
+        val harness = org.airanis.core.LocalHarness
+        val url = cloud.url(c)
+        val claude = cloud.isClaude(url)
+        val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
+        val model = cloud.model(c).ifBlank { if (claude) org.airanis.core.LocalLlm.CLAUDE_DEFAULT else "" }
+        val phoneReady = org.airanis.core.LocalModel.ready(c)
+        val now = when {
+            cloud.active(c) -> getString(R.string.airanis_local_source_api, host, model)
+            phoneReady -> getString(R.string.airanis_local_source_phone)
+            else -> getString(R.string.airanis_local_no_model)
+        }
+        group(getString(R.string.airanis_models),
+            Ui.listRow(c, getString(R.string.airanis_local_source), now, if (!cloud.active(c) && !phoneReady) Ui.danger(c) else Ui.fg(c)),
+            Ui.listRow(c, getString(R.string.airanis_style), styleLabel(options.style)) { chooseStyle() })
+        val child = org.airanis.core.ParentalControl.isChild(c)
+        if (child) return
+        val plain = url.startsWith("http://")
+        group(getString(R.string.airanis_local_api),
+            Ui.switchRow(c, getString(R.string.airanis_local_api_use),
+                if (cloud.ready(c)) getString(R.string.airanis_local_api_use_hint, host, model) else getString(R.string.airanis_local_api_incomplete),
+                cloud.enabled(c) && cloud.ready(c)) { on ->
+                if (on && !cloud.ready(c)) { Toast.makeText(c, R.string.airanis_local_api_incomplete, Toast.LENGTH_LONG).show(); render() }
+                else { cloud.setEnabled(c, on); render() }
+            },
+            Ui.listRow(c, getString(R.string.airanis_cloud_url), url.ifBlank { getString(R.string.airanis_local_api_url_hint) } +
+                if (plain) " · " + getString(R.string.airanis_local_api_plain) else "") {
+                ask(R.string.airanis_cloud_url, "https://api.openai.com/v1", url) { cloud.setUrl(c, it); enableWhenComplete() }
+            },
+            Ui.listRow(c, getString(R.string.airanis_cloud_model), cloud.model(c).ifBlank {
+                if (claude) getString(R.string.airanis_cloud_model_default, model) else getString(R.string.airanis_local_model_auto) }) {
+                ask(R.string.airanis_cloud_model, if (claude) org.airanis.core.LocalLlm.CLAUDE_DEFAULT else "gpt-5", cloud.model(c)) { cloud.setModel(c, it); enableWhenComplete() }
+            },
+            Ui.listRow(c, getString(R.string.airanis_cloud_key), getString(if (cloud.hasKey(c)) R.string.airanis_cloud_key_set else R.string.airanis_local_api_key_none)) {
+                ask(R.string.airanis_cloud_key, getString(R.string.airanis_cloud_key_hint), "", secret = true) { cloud.setKey(c, it); enableWhenComplete() }
+            },
+            Ui.switchRow(c, getString(R.string.airanis_local_anonymize), getString(when {
+                phoneReady || org.airanis.core.anonymize.NerModel.ready(c) -> R.string.airanis_local_anonymize_hint
+                else -> R.string.airanis_local_anonymize_rules_only
+            }), harness.anonymize(c)) { on ->
+                if (on) { harness.setAnonymize(c, true); render() }
+                else AlertDialog.Builder(c).setMessage(R.string.airanis_local_anonymize_off_confirm)
+                    .setPositiveButton(R.string.airanis_local_anonymize_off) { _, _ -> harness.setAnonymize(c, false); render() }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> render() }.show()
+            },
+            nerRow(),
+            Ui.switchRow(c, getString(R.string.airanis_local_pq), getString(if (plain) R.string.airanis_local_pq_plain else R.string.airanis_local_pq_hint),
+                harness.postQuantum(c)) { on ->
+                if (on) { harness.setPostQuantum(c, true); render() }
+                else AlertDialog.Builder(c).setMessage(R.string.airanis_local_pq_off_confirm)
+                    .setPositiveButton(R.string.airanis_local_anonymize_off) { _, _ -> harness.setPostQuantum(c, false); render() }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> render() }.show()
+            },
+            Ui.listRow(c, getString(R.string.airanis_local_outgoing), getString(R.string.airanis_local_outgoing_hint,
+                org.airanis.core.Outgoing.entries(c).size)) { SentSheet.history(this) { render() } })
+        val tools = org.airanis.core.LocalTools
+        val searx = tools.searchUrl(c)
+        group(getString(R.string.airanis_local_web),
+            Ui.switchRow(c, getString(R.string.airanis_local_web_use), getString(R.string.airanis_local_web_hint), tools.web(c)) { on ->
+                tools.setWeb(c, on); render()
+            },
+            Ui.listRow(c, getString(R.string.airanis_local_search), searx.ifBlank { getString(R.string.airanis_local_search_ddg) }) {
+                ask(R.string.airanis_local_search, "https://searx.example.org", searx) { tools.setSearchUrl(c, it) }
+            })
+    }
+
+    /** Filling in the API turns it on once it is complete: a switch left off was the usual "no model" (it refuses to
+     *  turn on before, and nothing turned it on after). It can still be turned off. */
+    private fun enableWhenComplete() {
+        if (org.airanis.core.CloudApi.ready(this)) org.airanis.core.CloudApi.setEnabled(this, true)
+    }
+
+    /** The phone's own model without a server to offer it: a .task file imported or downloaded from an address. */
+    private fun localPhoneModel() {
+        val c = this
+        val m = org.airanis.core.LocalModel
+        val progress = m.progress(c)
+        val rows = mutableListOf<View>()
+        when {
+            importing != null -> rows += Ui.listRow(c, getString(R.string.airanis_local_importing), "${importing} %")
+            m.ready(c) -> {
+                rows += Ui.listRow(c, getString(R.string.airanis_local_ready), android.text.format.Formatter.formatShortFileSize(c, m.file(c).length()))
+                rows += Ui.listRow(c, getString(R.string.airanis_local_delete), color = Ui.danger(c)) {
+                    AlertDialog.Builder(c).setMessage(R.string.airanis_local_delete_confirm)
+                        .setPositiveButton(R.string.airanis_delete) { _, _ -> m.delete(c); render() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }
+            }
+            progress != null && !progress.second -> rows += Ui.listRow(c, getString(R.string.airanis_local_downloading),
+                if (progress.first >= 0) "${progress.first} %" else "…") { render() }
+            else -> {
+                if (progress?.second == true) rows += Ui.listRow(c, getString(R.string.airanis_local_failed), color = Ui.danger(c))
+                rows += Ui.listRow(c, getString(R.string.airanis_local_import), getString(R.string.airanis_local_import_hint)) {
+                    pickModel.launch(arrayOf("*/*"))
+                }
+                rows += Ui.listRow(c, getString(R.string.airanis_local_download_url), getString(R.string.airanis_local_download_url_hint)) {
+                    ask(R.string.airanis_local_download_url, "https://…/model.task", "") { url ->
+                        if (url.isNotBlank()) runCatching { m.downloadFrom(c, url, getString(R.string.airanis_local_model)) }
+                            .onFailure { Toast.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }
+        }
+        group(getString(R.string.airanis_local_model), *rows.toTypedArray())
+    }
+
+    private fun localMemory() {
+        val c = this
+        val harness = org.airanis.core.LocalHarness
+        val count = runCatching { org.airanis.core.LocalMemory.count(Airanis.config.memoryName) }.getOrDefault(0)
+        group(getString(R.string.airanis_memory),
+            Ui.switchRow(c, getString(R.string.airanis_memory), getString(R.string.airanis_memory_hint), options.memory) { save(options.copy(memory = it)) },
+            Ui.switchRow(c, getString(R.string.airanis_local_learn), getString(R.string.airanis_local_learn_hint), harness.learn(c)) { harness.setLearn(c, it) },
+            Ui.listRow(c, getString(R.string.airanis_local_memory_count), resources.getQuantityString(R.plurals.airanis_local_memories, count, count)),
+            Ui.listRow(c, getString(R.string.airanis_local_memory_clear), color = Ui.danger(c)) {
+                AlertDialog.Builder(c).setMessage(R.string.airanis_local_memory_clear_confirm)
+                    .setPositiveButton(R.string.airanis_delete) { _, _ -> org.airanis.core.LocalMemory.clear(); render() }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            })
+    }
+
+    /** A third-party model (OpenAI, Claude…) for testing: the server anonymizes each message before it leaves. */
+    private fun cloudGroup() {
+        val c = this
+        val cloud = org.airanis.core.CloudApi
+        fun edit(title: Int, hint: String, now: String, secret: Boolean, done: (String) -> Unit) {
+            val field = Ui.field(c, hint, now).apply {
+                isSingleLine = true
+                if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            }
+            AlertDialog.Builder(c).setTitle(title)
+                .setView(FrameLayout(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
+                .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString()); render() }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        }
+        val url = cloud.url(c)
+        val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
+        val model = cloud.model(c).ifBlank { if (cloud.isClaude(url)) "claude-opus-5-5" else "" }
+        group(getString(R.string.airanis_cloud),
+            Ui.switchRow(c, getString(R.string.airanis_cloud_use),
+                if (cloud.ready(c)) getString(R.string.airanis_cloud_use_hint, host, model) else getString(R.string.airanis_cloud_incomplete),
+                cloud.enabled(c) && cloud.ready(c)) { on ->
+                if (on && !cloud.ready(c)) { Toast.makeText(c, R.string.airanis_cloud_incomplete, Toast.LENGTH_LONG).show(); render() }
+                else cloud.setEnabled(c, on)
+            },
+            Ui.listRow(c, getString(R.string.airanis_cloud_url), url.ifBlank { getString(R.string.airanis_cloud_url_hint) }) {
+                edit(R.string.airanis_cloud_url, "https://api.anthropic.com", url, false) { cloud.setUrl(c, it) }
+            },
+            Ui.listRow(c, getString(R.string.airanis_cloud_model), cloud.model(c).ifBlank {
+                if (cloud.isClaude(url)) getString(R.string.airanis_cloud_model_default, model) else getString(R.string.airanis_cloud_model_hint) }) {
+                edit(R.string.airanis_cloud_model, if (cloud.isClaude(url)) "claude-opus-5-5" else "gpt-5", cloud.model(c), false) { cloud.setModel(c, it) }
+            },
+            Ui.listRow(c, getString(R.string.airanis_cloud_key), getString(if (cloud.hasKey(c)) R.string.airanis_cloud_key_set else R.string.airanis_cloud_key_none)) {
+                edit(R.string.airanis_cloud_key, getString(R.string.airanis_cloud_key_hint), "", true) { cloud.setKey(c, it) }
+            })
+    }
+
+    /** The anonymizer's recognizer (GLiNER): names, places, organizations found on the phone before anything leaves. */
+    private var nerProgress: Int? = null
+
+    private fun nerRow(): View {
+        val c = this
+        val ner = org.airanis.core.anonymize.NerModel
+        return when {
+            ner.ready(c) -> Ui.listRow(c, getString(R.string.airanis_ner), getString(R.string.airanis_ner_ready)) {
+                AlertDialog.Builder(c).setMessage(R.string.airanis_ner_delete_confirm)
+                    .setPositiveButton(R.string.airanis_delete) { _, _ -> ner.delete(c); render() }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+            nerProgress != null -> Ui.listRow(c, getString(R.string.airanis_ner), "${nerProgress} %")
+            else -> Ui.listRow(c, getString(R.string.airanis_ner), getString(R.string.airanis_ner_download, ner.SIZE_MB)) {
+                nerProgress = 0; render()
+                lifecycleScope.launch(Dispatchers.IO) {
+                    var shown = 0
+                    val ok = runCatching {
+                        ner.download(c) { p -> if (p >= shown + 5) { shown = p; nerProgress = p; runOnUiThread { render() } } }
+                    }.isSuccess
+                    withContext(Dispatchers.Main) {
+                        nerProgress = null
+                        if (!ok) android.widget.Toast.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_LONG).show()
+                        render()
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- General ------------------------------------------------------------------------------------------------
+
+    /** One group of settings, by its id in menus.json (settings.tabs[].groups). */
+    private fun settingsGroup(id: String) {
+        val c = this
+        val auth = Auth(this)
+        when (id) {
+            "appearance" -> group(getString(R.string.airanis_appearance),
+                Ui.switchRow(c, getString(R.string.airanis_coloured_icons), getString(R.string.airanis_coloured_icons_hint), Ui.colouredIcons(c)) {
+                    Ui.setColouredIcons(c, it)
+                })
+
+            "personalisation" -> group(getString(R.string.airanis_personalisation),
+                Ui.listRow(c, getString(R.string.airanis_instructions),
+                    options.instructions.ifBlank { getString(R.string.airanis_instructions_hint) }) { editInstructions() })
+
+            "models" -> if (Airanis.config.local) localModels() else group(getString(R.string.airanis_models),
+                Ui.listRow(c, getString(R.string.airanis_model), options.model.ifBlank { getString(R.string.airanis_model_default) }) { chooseModel() },
+                Ui.listRow(c, getString(R.string.airanis_style), styleLabel(options.style)) { chooseStyle() },
+                Ui.switchRow(c, getString(R.string.airanis_think), getString(R.string.airanis_think_hint), options.think) { save(options.copy(think = it)) })
+                .also { if (!org.airanis.core.ParentalControl.isChild(c)) cloudGroup() }
+
+            // The phone's own model: answers without a network.
+            "phone_model" -> if (Airanis.config.local) localPhoneModel() else phoneModel()
+
+            // Local mode: what the phone remembers, and whether it learns from the chats by itself.
+            "local_memory" -> localMemory()
+
+            // This device for the others (name, receives, shared screen) and the connectors of the app.
+            "device" -> group(getString(R.string.airanis_this_device),
+                Ui.listRow(c, org.airanis.core.Connectors.name, getString(R.string.airanis_this_device_hint)) {
+                    startActivity(Intent(c, DeviceSettingsActivity::class.java)) })
+
+            // Default tools: loaded from the server, one switch per group.
+            "tools" -> {
+                val tools = Ui.column(c)
+                page.addView(Ui.section(c, getString(R.string.airanis_tools)))
+                page.addView(tools, Ui.lp())
+                tools.addView(Ui.group(c, Ui.listRow(c, getString(if (auth.isSignedIn) R.string.airanis_loading else R.string.airanis_sign_in_first))))
+                if (auth.isSignedIn) lifecycleScope.launch(Dispatchers.IO) {
+                    val groups = runCatching { HarnessApi.toolGroups() }.getOrNull()
+                    withContext(Dispatchers.Main) {
+                        tools.removeAllViews()
+                        tools.addView(when {
+                            groups == null -> Ui.group(c, Ui.listRow(c, getString(R.string.airanis_unavailable)))
+                            groups.isEmpty() -> Ui.group(c, Ui.listRow(c, getString(R.string.airanis_no_tools)))
+                            else -> Ui.group(c, *groups.map { g ->
+                                Ui.switchRow(c, g.label, g.description, g.id in options.tools) { on ->
+                                    save(options.copy(tools = if (on) options.tools + g.id else options.tools - g.id))
+                                }
+                            }.toTypedArray())
+                        }, Ui.lp())
+                    }
+                }
+            }
+
+            "chat" -> group(getString(R.string.airanis_chat_defaults),
+                Ui.switchRow(c, getString(R.string.airanis_memory), getString(R.string.airanis_memory_hint), options.memory) { save(options.copy(memory = it)) },
+                // Where the person is, sent with each message: the phone's position, else the usual place.
+                Ui.switchRow(c, getString(R.string.airanis_location_phone), getString(R.string.airanis_location_phone_hint),
+                    org.airanis.core.UserLocation.usePhone(c)) { on ->
+                    org.airanis.core.UserLocation.setUsePhone(c, on)
+                    if (on && !org.airanis.core.UserLocation.permitted(c)) locationPermission.launch(arrayOf(
+                        android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                },
+                Ui.listRow(c, getString(R.string.airanis_location_place),
+                    org.airanis.core.UserLocation.place(c).ifBlank { getString(R.string.airanis_location_place_none) }) {
+                    val field = Ui.field(c, getString(R.string.airanis_location_place_hint), org.airanis.core.UserLocation.place(c)).apply { isSingleLine = true }
+                    AlertDialog.Builder(c).setTitle(R.string.airanis_location_place)
+                        .setView(android.widget.FrameLayout(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
+                        .setPositiveButton(android.R.string.ok) { _, _ -> org.airanis.core.UserLocation.setPlace(c, field.text.toString()); render() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                },
+                // How many recent conversations the drawer lists before "See all".
+                ChatOptions.recentCount(c).let { now ->
+                    fun label(n: Int) = if (n == 0) getString(R.string.airanis_recent_all) else n.toString()
+                    Ui.listRow(c, getString(R.string.airanis_recent_count), "${label(now)} · ${getString(R.string.airanis_recent_count_hint)}") {
+                        Sheet.show(this, getString(R.string.airanis_recent_count), ChatOptions.RECENT_CHOICES.map { n ->
+                            Sheet.item(label(n), R.drawable.airanis_ic_check, active = n == now) { ChatOptions.setRecentCount(c, n); render() }
+                        })
+                    }
+                },
+                // Memories the person's groups share (family, team): read with theirs, written when asked "for everyone".
+                *org.airanis.core.SharedMemories.groups(c).map { g ->
+                    Ui.switchRow(c, getString(R.string.airanis_shared_memory, g), getString(R.string.airanis_shared_memory_hint),
+                        org.airanis.core.SharedMemories.enabled(c, g)) { org.airanis.core.SharedMemories.setEnabled(c, g, it) }
+                }.toTypedArray())
+
+            // What waits to be sent, the last sync (the usage of the assistant: its own tab, or this row without one).
+            "indicators" -> group(getString(R.string.airanis_indicators), *listOfNotNull(
+                Ui.listRow(c, getString(R.string.airanis_sync), UsageActivity.syncLabel(this),
+                    if (org.airanis.core.SyncHealth.report(c).ok) Ui.fg(c) else Ui.danger(c)) { UsageActivity.syncDialog(this) { render() } },
+                if (Menus.settingsTabs(c).any { it.id == "usage" }) null
+                else Ui.listRow(c, getString(R.string.airanis_usage), getString(R.string.airanis_usage_hint)) {
+                    startActivity(Intent(c, UsageActivity::class.java))
+                }).toTypedArray())
+
+            "assistant" -> {}   // now a tab of its own (AssistantPanel)
+
+            // Who may write to me; administrators: the rules of every account.
+            "messages" -> {
+                val rows = Ui.column(c)
+                page.addView(Ui.section(c, getString(R.string.airanis_messages)))
+                page.addView(rows, Ui.lp())
+                rows.addView(Ui.group(c, Ui.listRow(c, getString(if (auth.isSignedIn) R.string.airanis_loading else R.string.airanis_sign_in_first))))
+                if (auth.isSignedIn) lifecycleScope.launch(Dispatchers.IO) {
+                    val mine = runCatching { MessagesApi.settings() }.getOrNull()
+                    withContext(Dispatchers.Main) {
+                        rows.removeAllViews()
+                        val list = mutableListOf<View>()
+                        if (mine == null) list += Ui.listRow(c, getString(R.string.airanis_unavailable))
+                        else list += Ui.listRow(c, getString(R.string.airanis_messages_receive), MessagesAdminActivity.receiveLabel(c, mine.receive) +
+                            if (mine.locked) " · " + getString(R.string.airanis_messages_locked_by_admin) else "") {
+                            if (!mine.locked) MessagesAdminActivity.chooseReceive(c, mine.receive) { r ->
+                                lifecycleScope.launch(Dispatchers.IO) { runCatching { MessagesApi.setReceive(r) }; withContext(Dispatchers.Main) { render() } }
+                            }
+                        }
+                        if (auth.profile?.profile == "admin") list += Ui.listRow(c, getString(R.string.airanis_messages_rules), getString(R.string.airanis_messages_rules_hint)) {
+                            startActivity(Intent(c, MessagesAdminActivity::class.java))
+                        }
+                        rows.addView(Ui.group(c, *list.toTypedArray()), Ui.lp())
+                    }
+                }
+            }
+
+            "app" -> extraGroups().forEach { (title, rows) -> group(title, *rows.toTypedArray()) }
+
+            // Instant notifications (UnifiedPush), and what reminders need to ring on time.
+            "notifications" -> {
+                val push = org.airanis.core.Push
+                val distributors = push.distributors(c)
+                val state = when (push.state(c)) {
+                    org.airanis.core.Push.State.ON -> getString(R.string.airanis_push_on, if (push.viaProvider(c)) "Firebase" else appLabel(push.distributor(c)))
+                    org.airanis.core.Push.State.OFF_SERVER -> getString(R.string.airanis_push_off_server)
+                    org.airanis.core.Push.State.FAILED -> getString(R.string.airanis_push_failed)
+                    else -> if (distributors.isEmpty()) getString(R.string.airanis_push_no_distributor) else getString(R.string.airanis_push_waiting)
+                }
+                val rows = mutableListOf(Ui.listRow(c, getString(R.string.airanis_push), state) {
+                    if (push.viaProvider(c)) Unit
+                    else if (distributors.isEmpty()) AlertDialog.Builder(c).setTitle(R.string.airanis_push).setMessage(R.string.airanis_push_explain)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                    else push.choose(this) { push.setup(this); render() }
+                })
+                if (!androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) rows += Ui.listRow(c,
+                    getString(R.string.airanis_notifications_off), getString(R.string.airanis_notifications_off_hint), Ui.danger(c)) {
+                    runCatching { startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)) }
+                }
+                rows += Ui.listRow(c, getString(R.string.airanis_reminders), getString(R.string.airanis_reminders_settings_hint)) {
+                    startActivity(Intent(c, RemindersActivity::class.java))
+                }
+                group(getString(R.string.airanis_notifications), *rows.toTypedArray())
+            }
+
+            "parental" -> parental()
+
+            "account" -> {
+                val who = auth.profile
+                if (auth.isSignedIn && who != null) group(getString(R.string.airanis_account),
+                    Ui.listRow(c, who.name.ifBlank { who.username }, getString(R.string.airanis_signed_in_as, who.username, profileLabel(c, who.profile))),
+                    Ui.listRow(c, getString(R.string.airanis_sign_out), color = Ui.danger(c)) {
+                        AlertDialog.Builder(c).setMessage(R.string.airanis_sign_out_confirm)
+                            .setPositiveButton(R.string.airanis_sign_out) { _, _ -> auth.signOut(); render() }
+                            .setNegativeButton(android.R.string.cancel, null).show()
+                    })
+                else group(getString(R.string.airanis_account), Ui.listRow(c, getString(R.string.airanis_sign_in), getString(R.string.airanis_sign_in_hint)) { auth.begin(this) },
+                    Ui.listRow(c, getString(R.string.airanis_device_sign_in), getString(R.string.airanis_device_sign_in_hint)) { auth.beginWithCode(this) })
+            }
+
+            "about" -> {
+                val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+                val rows = mutableListOf(Ui.listRow(c, getString(R.string.airanis_app_name), getString(R.string.airanis_version, version)))
+                if (Airanis.config.updatesPath.isNotBlank()) rows += Ui.listRow(c, getString(R.string.airanis_check_updates)) { Updates.checkNow(this) }
+                // A generic app may move to another server: everything it kept for this one goes (sign-in, chats,
+                // caches), the way a new installation would start.
+                val local = Airanis.config.local
+                rows += if (local && !Airanis.config.serverChoice) Ui.listRow(c, getString(R.string.airanis_local_mode), getString(R.string.airanis_local_mode_hint))
+                else if (Airanis.config.serverChoice) Ui.listRow(c, getString(if (local) R.string.airanis_local_mode else R.string.airanis_server),
+                    if (local) getString(R.string.airanis_local_mode_hint) else Airanis.config.gatewayUrl) {
+                    // Without a server, the phone holds the only copy: the message says so.
+                    AlertDialog.Builder(c).setTitle(R.string.airanis_server_change)
+                        .setMessage(if (local) R.string.airanis_local_leave_confirm else R.string.airanis_server_change_confirm)
+                        .setPositiveButton(R.string.airanis_server_change) { _, _ ->
+                            (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData()
+                        }.setNegativeButton(android.R.string.cancel, null).show()
+                } else Ui.listRow(c, getString(R.string.airanis_server), Airanis.config.gatewayUrl)
+                rows += Ui.listRow(c, getString(R.string.airanis_legal_title), getString(R.string.airanis_legal_hint)) { LegalNotice.show(this) }
+                rows += Ui.listRow(c, getString(R.string.airanis_website), "airanis.org") {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://airanis.org")))
+                }
+                rows += Ui.listRow(c, getString(R.string.airanis_built_with), "github.com/airanis") {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/airanis")))
+                }
+                group(getString(R.string.airanis_about), *rows.toTypedArray())
+            }
+        }
+    }
+
+    // ---- Voice assistant ----------------------------------------------------------------------------------------
+
+
+    private fun appLabel(pkg: String): String = if (pkg.isBlank()) "" else
+        runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+
+    private fun styleLabel(s: String) = getString(when (s) {
+        "precise" -> R.string.airanis_style_precise
+        "creative" -> R.string.airanis_style_creative
+        else -> R.string.airanis_style_balanced
+    })
+
+    private fun chooseStyle() {
+        val ids = listOf("precise", "", "creative")
+        AlertDialog.Builder(this).setTitle(R.string.airanis_style)
+            .setSingleChoiceItems(ids.map(::styleLabel).toTypedArray(), ids.indexOf(options.style)) { d, i ->
+                save(options.copy(style = ids[i])); d.dismiss(); render()
+            }.show()
+    }
+
+    private fun chooseModel() {
+        if (!Auth(this).isSignedIn) { Auth(this).begin(this); return }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val m = runCatching { HarnessApi.models() }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (m == null) { AlertDialog.Builder(this@SettingsActivity).setMessage(R.string.airanis_unavailable).show(); return@withContext }
+                val names = (listOf(m.default) + m.models).filter { it.isNotBlank() }.distinct()
+                val current = options.model.ifBlank { m.default }
+                AlertDialog.Builder(this@SettingsActivity).setTitle(R.string.airanis_model)
+                    .setSingleChoiceItems(names.map { if (it == m.default) getString(R.string.airanis_model_server_default, it) else it }.toTypedArray(),
+                        names.indexOf(current)) { d, i ->
+                        save(options.copy(model = if (names[i] == m.default) "" else names[i])); d.dismiss(); render()
+                    }.show()
+            }
+        }
+    }
+
+    private fun editInstructions() {
+        val field = Ui.field(this, getString(R.string.airanis_instructions_hint), options.instructions).apply { minLines = 4; gravity = android.view.Gravity.TOP }
+        AlertDialog.Builder(this).setTitle(R.string.airanis_instructions).setView(FrameLayout(this).apply {
+            setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field)
+        }).setPositiveButton(android.R.string.ok) { _, _ -> save(options.copy(instructions = field.text.toString().trim())); render() }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    // ---- Tools --------------------------------------------------------------------------------------------------
+
+    private var toolGroups: List<HarnessApi.ToolGroup>? = null      // loaded once per screen
+    private val openCategories = mutableSetOf<String>()
+
+    /**
+     * The tool groups of the server, filed by category (the harness gives it: general, info, media, organisation,
+     * communication, other, or a word of the server's own such as the name of personal servers), each section
+     * closed until tapped. The switches choose the tools new conversations start with.
+     */
+    private fun toolsTab() {
+        val c = this
+        page.addView(Ui.text(c, getString(R.string.airanis_tools_tab_hint), Ui.T.SMALL, Ui.muted(c)).apply {
+            setPadding(Ui.dp(c, 6), Ui.dp(c, 12), Ui.dp(c, 6), Ui.dp(c, 8))
+        })
+        val groups = toolGroups
+        if (!Auth(c).isSignedIn || groups == null) {
+            page.addView(Ui.group(c, Ui.listRow(c, getString(if (Auth(c).isSignedIn) R.string.airanis_loading else R.string.airanis_sign_in_first))), Ui.lp())
+            if (Auth(c).isSignedIn) lifecycleScope.launch(Dispatchers.IO) {
+                val loaded = runCatching { HarnessApi.toolGroups() }.getOrNull()
+                withContext(Dispatchers.Main) {
+                    if (loaded == null) { page.removeAllViews(); page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_unavailable))), Ui.lp()) }
+                    else { toolGroups = loaded; if (tab == "tools") render() }
+                }
+            }
+            return
+        }
+        if (groups.isEmpty()) { page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_no_tools))), Ui.lp()); return }
+        val known = listOf("general", "info", "media", "organisation", "communication")
+        val byCategory = groups.groupBy { it.category }
+        val order = known.filter { it in byCategory } + byCategory.keys.filter { it !in known && it != "other" }.sorted() +
+            listOf("other").filter { it in byCategory }
+        for (cat in order) {
+            val inside = byCategory.getValue(cat)
+            val open = cat in openCategories
+            val on = inside.count { it.id in options.tools }
+            val rows = mutableListOf(Ui.listRow(c, (if (open) "▾  " else "▸  ") + categoryLabel(cat),
+                resources.getQuantityString(R.plurals.airanis_tools_count, inside.size, inside.size) +
+                    if (on > 0) " · " + getString(R.string.airanis_tools_on, on) else "") {
+                if (!openCategories.remove(cat)) openCategories += cat
+                render()
+            })
+            if (open) inside.forEach { g ->
+                val subtitle = listOf(g.description, resources.getQuantityString(R.plurals.airanis_functions, g.tools.size, g.tools.size))
+                    .filter(String::isNotBlank).joinToString(" · ")
+                rows += Ui.switchRow(c, g.label, subtitle, g.id in options.tools, onRowClick = { functions(g) }) { checked ->
+                    save(options.copy(tools = if (checked) options.tools + g.id else options.tools - g.id))
+                }
+            }
+            page.addView(Ui.group(c, *rows.toTypedArray()), Ui.lp().apply { bottomMargin = Ui.dp(c, 10) })
+        }
+    }
+
+    /** What a group of tools can do: each function, with the description the model reads. */
+    private fun functions(g: HarnessApi.ToolGroup) {
+        val c = this
+        val list = Ui.column(c).apply { setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), Ui.dp(c, 8)) }
+        if (g.tools.isEmpty()) list.addView(Ui.listRow(c, getString(R.string.airanis_unavailable), color = Ui.muted(c)))
+        g.tools.forEach { (name, description) -> list.addView(Ui.listRow(c, name, description.lineSequence().first().take(400))) }
+        AlertDialog.Builder(c).setTitle(g.label)
+            .setView(android.widget.ScrollView(c).apply { addView(list) })
+            .setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    private fun categoryLabel(cat: String): String = when (cat) {
+        "general" -> getString(R.string.airanis_tools_cat_general)
+        "info" -> getString(R.string.airanis_tools_cat_info)
+        "media" -> getString(R.string.airanis_tools_cat_media)
+        "organisation" -> getString(R.string.airanis_tools_cat_organisation)
+        "communication" -> getString(R.string.airanis_tools_cat_communication)
+        "other" -> getString(R.string.airanis_tools_cat_other)
+        else -> cat.replaceFirstChar { it.uppercase() }
+    }
+
+    // ---- Mini-apps ----------------------------------------------------------------------------------------------
+
+    private fun miniAppsTab() {
+        val c = this
+        page.addView(Ui.text(c, getString(R.string.airanis_mini_apps_hint), Ui.T.SMALL, Ui.muted(c)).apply {
+            setPadding(Ui.dp(c, 6), Ui.dp(c, 12), Ui.dp(c, 6), Ui.dp(c, 8))
+        })
+        val holder = Ui.column(c)
+        page.addView(holder, Ui.lp())
+        val admin = Auth(c).profile?.profile == "admin"
+        lifecycleScope.launch(Dispatchers.IO) {
+            val apps = MiniApps.available(c)
+            val managed = if (admin) runCatching { StoreApi.manageMiniApps() }.getOrNull() else null
+            withContext(Dispatchers.Main) {
+                val hidden = ChatOptions.hiddenMiniApps(c)
+                holder.addView(if (apps.isEmpty()) Ui.group(c, Ui.listRow(c, getString(R.string.airanis_no_mini_apps)))
+                else Ui.group(c, *apps.map { app ->
+                    Ui.switchRow(c, app.label, "", app.id !in hidden) { shown -> ChatOptions.setMiniAppHidden(c, app.id, !shown) }
+                }.toTypedArray()), Ui.lp())
+                if (!managed.isNullOrEmpty()) profilesOfMiniApps(holder, managed)
+            }
+        }
+    }
+
+    /** Administrators: who sees each mini-app of the catalog, profile by profile (kept by the store, for everyone). */
+    private fun profilesOfMiniApps(holder: LinearLayout, apps: List<StoreApi.ManagedApp>) {
+        val c = this
+        holder.addView(Ui.section(c, getString(R.string.airanis_mini_apps_profiles)))
+        holder.addView(Ui.text(c, getString(R.string.airanis_mini_apps_profiles_hint), Ui.T.SMALL, Ui.muted(c)).apply {
+            setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), Ui.dp(c, 8))
+        })
+        for (app in apps) {
+            val profiles = app.visible.keys.filter { it != "admin" }
+            if (profiles.isEmpty()) continue
+            holder.addView(Ui.text(c, app.label, Ui.T.LABEL).apply { setPadding(Ui.dp(c, 6), Ui.dp(c, 10), 0, Ui.dp(c, 4)) })
+            holder.addView(FlowLayout(c).apply {
+                profiles.forEach { p ->
+                    val locked = app.locks[p]
+                    var on = app.visible[p] == true
+                    lateinit var chip: android.widget.TextView
+                    chip = Ui.chip(c, profileLabel(c, p), on) {
+                        if (locked != null) { Toast.makeText(c, locked, Toast.LENGTH_SHORT).show(); return@chip }
+                        val want = !on
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val ok = runCatching { StoreApi.setMiniAppVisible(app.id, p, want) }.isSuccess
+                            withContext(Dispatchers.Main) {
+                                if (ok) { on = want; render() } else Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }.apply { if (locked != null) alpha = 0.4f }
+                    addView(chip)
+                }
+            }, Ui.lp())
+        }
+    }
+
+    /** Parental control: on a child's phone, the parent code that guards Settings; for administrators, what it does. */
+    private fun parental() {
+        val c = this
+        val child = org.airanis.core.ParentalControl.isChild(c)
+        val admin = Auth(c).profile?.profile == "admin"
+        if (!child && !admin) return
+        if (child) {
+            val has = org.airanis.core.ParentalControl.hasCode(c)
+            val rows = mutableListOf<View>(
+                Ui.listRow(c, getString(R.string.airanis_parent_code),
+                    getString(if (has) R.string.airanis_parent_code_on else R.string.airanis_parent_code_off)) { setParentCode() })
+            if (has) {
+                rows += Ui.listRow(c, getString(R.string.airanis_parent_code_remove), color = Ui.danger(c)) {
+                    org.airanis.core.ParentalControl.clearCode(c); render()
+                }
+                rows += Ui.listRow(c, getString(R.string.airanis_parent_lock_now), getString(R.string.airanis_parent_lock_now_hint)) {
+                    org.airanis.core.ParentalControl.lockNow(c); finish()
+                }
+            }
+            group(getString(R.string.airanis_parental), *rows.toTypedArray())
+        } else group(getString(R.string.airanis_parental),
+            Ui.listRow(c, getString(R.string.airanis_parental_admin), getString(R.string.airanis_parental_admin_hint)) { tab = "miniapps"; render() })
+    }
+
+    private fun setParentCode() {
+        val c = this
+        val field = Ui.field(c, getString(R.string.airanis_parent_code_new)).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(c).setTitle(R.string.airanis_parent_code).setView(Ui.column(c).apply {
+            setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field, Ui.lp())
+        }).setPositiveButton(R.string.airanis_save) { _, _ ->
+            val code = field.text.toString().trim()
+            if (code.length >= 4) { org.airanis.core.ParentalControl.setCode(c, code); render() }
+            else Toast.makeText(c, R.string.airanis_parent_code_short, Toast.LENGTH_SHORT).show()
+        }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** A child's phone with a parent code: Settings open only once it is typed. */
+    private fun askParentCode() {
+        val c = this
+        page.removeAllViews(); tabs.removeAllViews()
+        val field = Ui.field(c, getString(R.string.airanis_parent_code)).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(c).setTitle(R.string.airanis_parent_code).setMessage(R.string.airanis_parent_code_ask)
+            .setView(Ui.column(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field, Ui.lp()) })
+            .setCancelable(false)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (org.airanis.core.ParentalControl.unlock(c, field.text.toString())) render()
+                else { Toast.makeText(c, R.string.airanis_parent_code_wrong, Toast.LENGTH_SHORT).show(); finish() }
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }.show()
+    }
+
+    companion object {
+        const val EXTRA_TAB = "tab"
+
+        fun profileLabel(c: Context, p: String): String = c.getString(when (p) {
+            "admin" -> R.string.airanis_profile_admin
+            "child" -> R.string.airanis_profile_child
+            else -> R.string.airanis_profile_user
+        })
+    }
+}

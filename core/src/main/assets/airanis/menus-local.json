@@ -1,0 +1,142 @@
+{
+  "_doc": "Menus of local mode (no server: AiranisConfig.local): only what works on the phone alone. Replace it with branding/menus-local.json.",
+  "top_bar": [
+    {
+      "action": "temporary"
+    },
+    {
+      "action": "erase"
+    }
+  ],
+  "drawer": {
+    "sections": [
+      {
+        "items": [
+          {
+            "action": "new_chat"
+          },
+          {
+            "action": "projects"
+          }
+        ]
+      },
+      {
+        "title": "@airanis_data",
+        "items": [
+          {
+            "action": "memory"
+          },
+          {
+            "action": "tasks"
+          },
+          {
+            "action": "calendar"
+          },
+          {
+            "action": "notes"
+          },
+          {
+            "action": "reminders"
+          }
+        ]
+      }
+    ],
+    "footer": [
+      {
+        "action": "settings"
+      },
+      {
+        "action": "help"
+      }
+    ]
+  },
+  "composer": [
+    {
+      "title": "@airanis_attach",
+      "items": [
+        {
+          "action": "photos"
+        },
+        {
+          "action": "files"
+        }
+      ]
+    },
+    {
+      "title": "@airanis_conversation",
+      "items": [
+        {
+          "action": "temporary"
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "items": [
+        {
+          "action": "pin"
+        },
+        {
+          "action": "to_project"
+        },
+        {
+          "action": "rename"
+        },
+        {
+          "action": "export"
+        },
+        {
+          "action": "delete"
+        }
+      ]
+    }
+  ],
+  "message": [
+    {
+      "items": [
+        {
+          "action": "copy"
+        },
+        {
+          "action": "select_text"
+        },
+        {
+          "action": "share_message"
+        },
+        {
+          "action": "read_aloud"
+        },
+        {
+          "action": "edit"
+        },
+        {
+          "action": "resume_here"
+        },
+        {
+          "action": "regenerate"
+        },
+        {
+          "action": "delete_message"
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "tabs": [
+      {
+        "id": "general",
+        "title": "@airanis_tab_general",
+        "groups": [
+          "models",
+          "phone_model",
+          "local_memory",
+          "personalisation",
+          "chat",
+          "appearance",
+          "about"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,241 @@
+package org.airanis.core
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/** Files of the account (Airanis Store attachments): upload, download, open, share. Blocking calls: Dispatchers.IO. */
+object Files {
+    private val base get() = Airanis.config.storePath
+
+    data class Picked(val name: String, val mime: String, val bytes: ByteArray)
+
+    fun read(c: Context, uri: Uri): Picked {
+        val name = c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        } ?: uri.lastPathSegment.orEmpty().ifBlank { "file" }
+        val mime = c.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+        return Picked(name, mime, c.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
+    }
+
+    /** Keeps the file in the account's attachments; returns its id. */
+    fun upload(p: Picked, id: String = "f-" + UUID.randomUUID().toString().take(16)): String {
+        Gateway.json(Gateway.request("$base/attachments/$id").header("X-Airanis-Filename", Uri.encode(p.name))
+            .put(p.bytes.toRequestBody(p.mime.toMediaTypeOrNull())))
+        return id
+    }
+
+    fun download(id: String): ByteArray = Gateway.http.newCall(Gateway.request("$base/attachments/${Uri.encode(id)}").build())
+        .execute().use { r -> check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.bytes() }
+
+    fun delete(id: String) { runCatching { Gateway.json(Gateway.request("$base/attachments/${Uri.encode(id)}").delete()) } }
+
+    /** Writes [bytes] in the app's cache (shared through its FileProvider). */
+    fun cached(c: Context, name: String, bytes: ByteArray, folder: String = "airanis-library"): File =
+        File(File(c.cacheDir, folder).apply { mkdirs() }, name.replace(Regex("[/\\\\]"), "_").ifBlank { "file" }).apply { writeBytes(bytes) }
+
+    private fun uri(c: Context, f: File): Uri = FileProvider.getUriForFile(c, "${c.packageName}.airanis.files", f)
+
+    fun open(a: Activity, f: File, mime: String) {
+        runCatching {
+            a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri(a, f), mime.ifBlank { "*/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure { Toast.makeText(a, R.string.airanis_no_viewer, Toast.LENGTH_LONG).show() }
+    }
+
+    fun share(a: Activity, f: File, mime: String) {
+        a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime.ifBlank { "*/*" })
+            .putExtra(Intent.EXTRA_STREAM, uri(a, f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+    }
+}
+
+/** A message between two people of the household (kind "message", see airanis_store/messages.py). */
+data class HouseMessage(val id: String, val from: String, val fromName: String, val to: List<String>, val toNames: List<String>,
+                        val text: String, val files: List<FileRef>, val at: Long, val read: Boolean, val outgoing: Boolean,
+                        val raw: JSONObject) {
+    data class FileRef(val id: String, val name: String, val type: String, val size: Long)
+
+    /** The other side of the thread: the sender, or the (first) recipient of what I sent. */
+    val peer: String get() = if (outgoing) (if (to.size == 1) to[0] else to.sorted().joinToString(",")) else from
+    val peerName: String get() = if (outgoing) toNames.joinToString(", ") else fromName
+
+    companion object {
+        private fun strings(a: JSONArray?) = a?.let { (0 until it.length()).map(it::optString) }.orEmpty()
+        fun from(j: JSONObject) = HouseMessage(j.optString("id"), j.optString("from"), j.optString("fromName"),
+            strings(j.optJSONArray("to")), strings(j.optJSONArray("toNames")), j.optString("text"),
+            (j.optJSONArray("files") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getJSONObject(it) }
+                .map { FileRef(it.optString("id"), it.optString("name"), it.optString("type"), it.optLong("size")) } },
+            j.optLong("at"), j.optBoolean("read"), j.optBoolean("outgoing"), j)
+    }
+}
+
+class MessageStore(context: Context) : EntityStore(context, "message") {
+    fun list(): List<HouseMessage> = all().map(HouseMessage::from).filter { it.id.isNotBlank() }.sortedBy { it.at }
+    fun unread(): Int = list().count { !it.outgoing && !it.read }
+    fun markRead(m: HouseMessage) = save(JSONObject(m.raw.toString()).put("read", true).put("updatedAt", System.currentTimeMillis()))
+}
+
+object MessagesApi {
+    private val base get() = Airanis.config.storePath
+
+    data class Contact(val id: String, val name: String)
+    data class Contacts(val canSend: Boolean, val people: List<Contact>, val groups: List<Contact>)
+    data class Rules(val id: String, val name: String, val profile: String, val receive: String, val send: Boolean, val locked: Boolean)
+
+    fun contacts(): Contacts {
+        val j = Gateway.json(Gateway.request("$base/messages/contacts"))
+        fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }.map { Contact(it.optString("id"), it.optString("name")) }
+        return Contacts(j.optBoolean("can_send"), list(j.optJSONArray("contacts")), list(j.optJSONArray("groups")))
+    }
+
+    fun send(to: List<String>, text: String, files: List<String>) {
+        Gateway.json(Gateway.request("$base/messages").post(Gateway.body(JSONObject().put("to", JSONArray(to))
+            .put("text", text).put("files", JSONArray(files)))))
+    }
+
+    private fun rules(j: JSONObject) = Rules(j.optString("id"), j.optString("name"), j.optString("profile"),
+        j.optString("receive", "everyone"), j.optBoolean("send", true), j.optBoolean("locked"))
+
+    fun settings(): Rules = rules(Gateway.json(Gateway.request("$base/messages/settings")))
+
+    fun setReceive(receive: String) {
+        Gateway.json(Gateway.request("$base/messages/settings").put(Gateway.body(JSONObject().put("receive", receive))))
+    }
+
+    /** Administrators: every account's rules. */
+    fun all(): List<Rules> {
+        val a = Gateway.json(Gateway.request("$base/messages/admin")).optJSONArray("users") ?: JSONArray()
+        return (0 until a.length()).map { rules(a.getJSONObject(it)) }
+    }
+
+    fun setRules(user: String, change: JSONObject) {
+        Gateway.json(Gateway.request("$base/messages/admin/${Uri.encode(user)}").put(Gateway.body(change)))
+    }
+}
+
+/** A file made for the person by the assistant's tools (kind "creation", see airanis_harness/creations.py). */
+data class Creation(val id: String, val title: String, val filename: String, val type: String, val size: Long,
+                    val attachment: String, val conversationId: String, val source: String, val createdAt: Long,
+                    val recipe: JSONObject? = null) {
+    val isImage: Boolean get() = type.startsWith("image/")
+
+    /** Its short reference, e.g. #audio-c3po-4f2a: written in a message (any chat), the server joins the file
+     *  (airanis_harness/creations.py, code_of: only the kind and the 4 characters count). */
+    val code: String get() {
+        val kind = when { type.startsWith("image/") -> "img"; type.startsWith("audio/") -> "audio"
+            type.startsWith("video/") -> "video"; else -> "doc" }
+        val plain = java.text.Normalizer.normalize(title.ifBlank { filename }, java.text.Normalizer.Form.NFKD)
+            .replace(Regex("[^\\p{ASCII}]"), "").lowercase()
+        val words = plain.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val word = (words.firstOrNull { it.length >= 3 && !it.all(Char::isDigit) } ?: words.firstOrNull() ?: "file").take(12)
+        return "#$kind-$word-${id.take(4).lowercase()}"
+    }
+
+    /** Copies [code] for the clipboard, with a short message saying so. */
+    fun copyCode(c: android.content.Context) {
+        (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("reference", code))
+        android.widget.Toast.makeText(c, c.getString(R.string.airanis_reference_copied, code), android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    /** The message that asks for it again: what the person said, then how the tool was called (to change at will). */
+    fun redoText(): String {
+        val r = recipe ?: return ""
+        val how = "(${r.optString("group")}.${r.optString("tool")} ${r.optJSONObject("args") ?: JSONObject()})"
+        return r.optString("said").ifBlank { title.ifBlank { filename } }.trim() + "\n" + how
+    }
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("filename", filename).put("type", type)
+        .put("size", size).put("attachment", attachment).put("conversationId", conversationId).put("source", source)
+        .put("createdAt", createdAt).apply { if (recipe != null) put("recipe", recipe) }
+
+    companion object {
+        fun from(j: JSONObject) = Creation(j.optString("id"), j.optString("title"), j.optString("filename"), j.optString("type"),
+            j.optLong("size"), j.optString("attachment"), j.optString("conversationId"), j.optString("source"), j.optLong("createdAt"),
+            j.optJSONObject("recipe"))
+    }
+}
+
+class CreationStore(context: Context) : EntityStore(context, "creation") {
+    fun list(): List<Creation> = all().map(Creation::from).filter { it.id.isNotBlank() }.sortedByDescending { it.createdAt }
+}
+
+/**
+ * The vault: private files, encrypted on the server, opened with a code (see airanis_store/vault.py). The session
+ * stays in memory only, and is dropped after 10 minutes without use (the server closes it too).
+ */
+object Vault {
+    private val base get() = "${Airanis.config.storePath}/vault"
+    private const val IDLE = 9 * 60_000L
+
+    data class Item(val id: String, val name: String, val type: String, val size: Long, val at: Long, val source: String)
+    data class State(val exists: Boolean, val open: Boolean)
+
+    @Volatile private var session: String = ""
+    @Volatile private var lastUse = 0L
+
+    val isOpen: Boolean get() = session.isNotBlank() && System.currentTimeMillis() - lastUse < IDLE
+
+    private fun req(path: String) = Gateway.request("$base$path").also { if (isOpen) it.header("X-Airanis-Vault", session) }
+        .also { lastUse = System.currentTimeMillis() }
+
+    fun state(): State {
+        val j = Gateway.json(req("/state"))
+        if (!j.optBoolean("open")) session = ""
+        return State(j.optBoolean("exists"), j.optBoolean("open"))
+    }
+
+    /** Creates the vault; returns the recovery key (shown once). */
+    fun create(code: String): String {
+        val j = Gateway.json(req("/create").post(Gateway.body(JSONObject().put("code", code))))
+        session = j.optString("session"); lastUse = System.currentTimeMillis()
+        return j.optString("recovery")
+    }
+
+    fun open(code: String = "", recovery: String = "") {
+        val body = if (recovery.isNotBlank()) JSONObject().put("recovery", recovery) else JSONObject().put("code", code)
+        session = Gateway.json(req("/open").post(Gateway.body(body))).optString("session"); lastUse = System.currentTimeMillis()
+    }
+
+    fun close() {
+        runCatching { Gateway.json(req("/close").post(Gateway.body(JSONObject()))) }
+        session = ""
+    }
+
+    /** Deletes the whole vault (open). */
+    fun destroy() { Gateway.json(req("").delete()); session = "" }
+
+    fun changeCode(code: String) { Gateway.json(req("/code").post(Gateway.body(JSONObject().put("code", code)))) }
+
+    fun list(): List<Item> {
+        val a = Gateway.json(req("/items")).optJSONArray("items") ?: JSONArray()
+        return (0 until a.length()).map { a.getJSONObject(it) }.map {
+            Item(it.optString("id"), it.optString("name"), it.optString("type"), it.optLong("size"), it.optLong("at"), it.optString("source"))
+        }
+    }
+
+    fun get(id: String): ByteArray = Gateway.http.newCall(req("/items/$id").build()).execute().use { r ->
+        if (r.code == 401) session = ""
+        check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.bytes()
+    }
+
+    fun delete(id: String) { Gateway.json(req("/items/$id").delete()) }
+
+    /** Adds a file: works with the vault closed. */
+    fun add(p: Files.Picked, source: String = "") {
+        Gateway.json(req("/items").header("X-Airanis-Filename", Uri.encode(p.name)).header("X-Airanis-Source", Uri.encode(source))
+            .put(p.bytes.toRequestBody(p.mime.toMediaTypeOrNull())))
+    }
+
+    /** Puts one of the account's attachments in the vault (works with the vault closed). */
+    fun addAttachment(id: String) { Gateway.json(req("/items/from-attachment/${Uri.encode(id)}").post(Gateway.body(JSONObject()))) }
+}

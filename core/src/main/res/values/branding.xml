@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Branding: an app built on Airanis overrides these (the example app generates them from airanis.properties). -->
+<resources>
+    <string name="airanis_app_name">Airanis</string>
+    <string name="airanis_welcome_title">Airanis</string>
+    <string name="airanis_welcome_message">How can I help?</string>
+</resources>

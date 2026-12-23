@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Set up before the app's own code: Firebase with the values of google-services.json (placeholders). -->
+        <provider android:name="org.airanis.fcm.FcmInit" android:authorities="${applicationId}.airanis.fcm"
+            android:exported="false" android:initOrder="90" />
+        <meta-data android:name="org.airanis.fcm.app_id" android:value="${fcmAppId}" />
+        <meta-data android:name="org.airanis.fcm.api_key" android:value="${fcmApiKey}" />
+        <meta-data android:name="org.airanis.fcm.project_id" android:value="${fcmProjectId}" />
+        <meta-data android:name="org.airanis.fcm.sender_id" android:value="${fcmSenderId}" />
+        <service android:name="org.airanis.fcm.AiranisFcmService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+    </application>
+</manifest>

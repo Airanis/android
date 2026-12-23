@@ -1,0 +1,17 @@
+Airanis Android
+Copyright 2026 Vincent (airanis.org)
+
+This product is part of Airanis (https://github.com/airanis).
+Originally developed by Vincent.
+
+It includes:
+- Inter (https://github.com/rsms/inter), SIL Open Font License 1.1, see licenses/Inter-OFL.txt;
+- Source Serif 4 (https://github.com/adobe-fonts/source-serif), SIL Open Font License 1.1,
+  see licenses/SourceSerif4-OFL.txt;
+- Material icons (https://github.com/google/material-design-icons), Apache License 2.0.
+- Vosk (https://github.com/alphacep/vosk-api), Apache License 2.0, and JNA (https://github.com/java-native-access/jna),
+  Apache License 2.0, for the wake word heard on the phone; the French speech model (vosk-model-small-fr-0.22,
+  Apache License 2.0) is not in the app: the gateway serves it, downloaded once.
+- ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License, runs the name finder on the phone. The name finder
+  itself is not in the app, but downloaded once: GLiNER multi PII v1 (https://huggingface.co/urchade/gliner_multi_pii-v1),
+  Apache License 2.0, on mDeBERTa v3 (Microsoft, MIT License), with its weights quantized; licenses in the archive.

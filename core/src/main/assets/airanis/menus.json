@@ -1,0 +1,295 @@
+{
+  "_doc": "Menus of the app. Copy this file to branding/menus.json and change it: see README.md, section Menus. Entries with \"profiles\" are only for those profiles: children (profile child) get shorter menus.",
+  "top_bar": [
+    {
+      "action": "temporary",
+      "profiles": [
+        "admin",
+        "user"
+      ]
+    },
+    {
+      "action": "messages"
+    },
+    {
+      "action": "assistant"
+    },
+    {
+      "action": "erase"
+    }
+  ],
+  "drawer": {
+    "sections": [
+      {
+        "items": [
+          {
+            "action": "new_chat"
+          },
+          {
+            "action": "projects"
+          },
+          {
+            "action": "library"
+          }
+        ]
+      },
+      {
+        "title": "@airanis_data",
+        "items": [
+          {
+            "action": "memory",
+            "profiles": [
+              "admin",
+              "user"
+            ]
+          },
+          {
+            "action": "email",
+            "profiles": [
+              "admin",
+              "user"
+            ]
+          },
+          {
+            "action": "tasks"
+          },
+          {
+            "action": "calendar"
+          },
+          {
+            "action": "notes"
+          },
+          {
+            "action": "reminders"
+          },
+          {
+            "action": "scheduled",
+            "profiles": [
+              "admin",
+              "user"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "@airanis_activity",
+        "items": [
+          {
+            "action": "actions",
+            "profiles": [
+              "admin",
+              "user"
+            ]
+          },
+          {
+            "action": "jobs",
+            "profiles": [
+              "admin",
+              "user"
+            ]
+          },
+          {
+            "action": "pinned_messages"
+          },
+          {
+            "action": "artifacts",
+            "profiles": [
+              "admin",
+              "user",
+              "child"
+            ]
+          },
+          {
+            "action": "archives"
+          }
+        ]
+      }
+    ],
+    "footer": [
+      {
+        "action": "settings"
+      },
+      {
+        "action": "help"
+      },
+      {
+        "action": "account"
+      }
+    ]
+  },
+  "composer": [
+    {
+      "title": "@airanis_attach",
+      "items": [
+        {
+          "action": "photos"
+        },
+        {
+          "action": "files"
+        },
+        {
+          "action": "scan"
+        },
+        {
+          "action": "add_to_library"
+        }
+      ]
+    },
+    {
+      "title": "@airanis_way_of_answering",
+      "items": [
+        {
+          "action": "think"
+        },
+        {
+          "action": "research",
+          "profiles": [
+            "admin",
+            "user"
+          ]
+        },
+        {
+          "action": "tools",
+          "profiles": [
+            "admin",
+            "user"
+          ]
+        },
+        {
+          "action": "action",
+          "profiles": [
+            "admin",
+            "user"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "@airanis_conversation",
+      "items": [
+        {
+          "action": "temporary",
+          "profiles": [
+            "admin",
+            "user"
+          ]
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "items": [
+        {
+          "action": "pin"
+        },
+        {
+          "action": "move"
+        },
+        {
+          "action": "to_project"
+        },
+        {
+          "action": "archive"
+        },
+        {
+          "action": "rename"
+        },
+        {
+          "action": "export"
+        },
+        {
+          "action": "delete"
+        }
+      ]
+    }
+  ],
+  "message": [
+    {
+      "items": [
+        {
+          "action": "copy"
+        },
+        {
+          "action": "select_text"
+        },
+        {
+          "action": "canvas"
+        },
+        {
+          "action": "share_message"
+        },
+        {
+          "action": "to_vault",
+          "profiles": [
+            "admin",
+            "user"
+          ]
+        },
+        {
+          "action": "send_to",
+          "profiles": [
+            "admin",
+            "user"
+          ]
+        },
+        {
+          "action": "read_aloud"
+        },
+        {
+          "action": "edit"
+        },
+        {
+          "action": "resume_here"
+        },
+        {
+          "action": "regenerate"
+        },
+        {
+          "action": "pin_message"
+        },
+        {
+          "action": "delete_message"
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "tabs": [
+      {
+        "id": "general",
+        "title": "@airanis_tab_general",
+        "groups": [
+          "models",
+          "phone_model",
+          "chat",
+          "appearance",
+          "messages",
+          "device",
+          "notifications",
+          "indicators",
+          "app",
+          "parental",
+          "account",
+          "about"
+        ]
+      },
+      {
+        "id": "tools",
+        "title": "@airanis_tab_tools"
+      },
+      {
+        "id": "assistant",
+        "title": "@airanis_assistant"
+      },
+      {
+        "id": "miniapps",
+        "title": "@airanis_mini_apps"
+      },
+      {
+        "id": "usage",
+        "title": "@airanis_usage"
+      }
+    ]
+  }
+}

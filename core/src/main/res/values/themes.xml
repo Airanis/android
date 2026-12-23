@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Airanis" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/airanis_background</item>
+        <item name="android:statusBarColor">@color/airanis_background</item>
+        <item name="android:navigationBarColor">@color/airanis_background</item>
+        <item name="colorPrimary">@color/airanis_accent</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="bottomSheetDialogTheme">@style/Theme.Airanis.BottomSheet</item>
+    </style>
+    <style name="Theme.Airanis.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Airanis.BottomSheet</item>
+    </style>
+    <style name="Airanis.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/airanis_background</item>
+    </style>
+</resources>

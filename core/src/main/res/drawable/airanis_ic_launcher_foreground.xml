@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon foreground (safe zone: the central 66 dp of 108). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/airanis_logo_mark" android:inset="27dp" />

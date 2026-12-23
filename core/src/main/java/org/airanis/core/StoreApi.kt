@@ -1,0 +1,86 @@
+package org.airanis.core
+
+import android.net.Uri
+import org.json.JSONObject
+
+/** Documents kept for the user by Airanis Store (conversations, notes…), and the mini-app catalog. */
+object StoreApi {
+    data class Record(val id: String, val data: JSONObject?, val version: Long, val deleted: Boolean)
+    data class CatalogApp(val id: String, val label: String, val icon: String, val url: String,
+                          val description: String = "", val config: JSONObject = JSONObject())
+
+    private val base get() = Airanis.config.storePath
+    private fun enc(s: String) = Uri.encode(s)
+    private fun space(s: String) = if (s.isBlank()) "" else "?space=${enc(s)}"
+
+    fun list(kind: String, space: String = ""): List<Record> {
+        val j = Gateway.json(Gateway.request("$base/entities/${enc(kind)}${space(space)}"))
+        val arr = j.optJSONArray("records") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val r = arr.optJSONObject(i) ?: return@mapNotNull null
+            Record(r.optString("id"), r.optString("data").takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { JSONObject(it) }.getOrNull() },
+                r.optLong("version"), r.optBoolean("deleted"))
+        }
+    }
+
+    /** What changed since [since] (the `now` of an earlier answer; 0: everything), deletions included, and the
+     *  store's `now` for the next call (0 from a store that does not know `since`: it sent everything). */
+    fun changes(kind: String, since: Double): Pair<List<Record>, Double> {
+        val j = Gateway.json(Gateway.request("$base/entities/${enc(kind)}?records_only=1" +
+            // A second earlier: a change made while the last answer was being read is sent again, never missed.
+            if (since > 0) "&since=" + String.format(java.util.Locale.ROOT, "%.3f", since - 1) else ""))
+        val arr = j.optJSONArray("records") ?: return emptyList<Record>() to 0.0
+        return (0 until arr.length()).mapNotNull { i ->
+            val r = arr.optJSONObject(i) ?: return@mapNotNull null
+            Record(r.optString("id"), r.optString("data").takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { JSONObject(it) }.getOrNull() },
+                r.optLong("version"), r.optBoolean("deleted"))
+        } to j.optDouble("now", 0.0)
+    }
+
+    /** A space shared by several people (the household…), as the store's configuration names it. */
+    data class Space(val name: String, val label: String, val readOnly: Boolean)
+
+    /** The shared spaces the caller belongs to. */
+    fun spaces(): List<Space> {
+        val arr = Gateway.json(Gateway.request("$base/spaces")).optJSONArray("spaces") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optString("name").isNotBlank() }
+            .map { Space(it.optString("name"), it.optString("label").ifBlank { it.optString("name") }, it.optBoolean("readOnly")) }
+    }
+
+    /** Saves a document; the store keeps the newest by `updatedAt` when no version is given. */
+    fun put(kind: String, id: String, data: JSONObject, space: String = "") {
+        Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${space(space)}").put(Gateway.body(data)))
+    }
+
+    fun delete(kind: String, id: String, space: String = "") {
+        Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${space(space)}").delete())
+    }
+
+    /** A mini-app as administrators manage it: whether each profile sees it, and the profiles locked out (with why). */
+    data class ManagedApp(val id: String, val label: String, val visible: Map<String, Boolean>, val locks: Map<String, String>)
+
+    /** Every mini-app of the catalog with its visibility per profile (administrators). */
+    fun manageMiniApps(): List<ManagedApp> {
+        val arr = Gateway.json(Gateway.request("$base/miniapps?gestion=1")).optJSONArray("items") ?: return emptyList()
+        fun map(o: JSONObject?) = o?.keys()?.asSequence()?.associateWith { o.opt(it) }.orEmpty()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optBoolean("enabled", true) }.map {
+            ManagedApp(it.optString("id"), it.optString("label"), map(it.optJSONObject("visibilite")).mapValues { (_, v) -> v == true },
+                map(it.optJSONObject("verrous")).mapValues { (_, v) -> v.toString() })
+        }
+    }
+
+    /** Shows or hides a mini-app for every person of a profile (administrators; a locked profile is refused). */
+    fun setMiniAppVisible(id: String, profile: String, visible: Boolean) {
+        Gateway.json(Gateway.request("$base/miniapps/${enc(id)}/visibilite").put(Gateway.body(JSONObject().put("profil", profile).put("visible", visible))))
+    }
+
+    /** Mini-apps the caller may see (the store applies profiles, groups and the administrator's choices). */
+    fun miniApps(): List<CatalogApp> {
+        val arr = Gateway.json(Gateway.request("$base/miniapps")).optJSONArray("items") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
+            val config = it.optJSONObject("config") ?: JSONObject()
+            CatalogApp(it.optString("id"), it.optString("label"), it.optString("icon"), config.optString("url"),
+                it.optString("description"), config)
+        }
+    }
+}

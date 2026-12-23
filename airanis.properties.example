@@ -1,0 +1,54 @@
+# Copy to airanis.properties (kept out of git) and set your own values. UTF-8.
+
+# The app
+app.id=org.airanis.example
+app.name=Airanis
+app.version_code=1
+app.version_name=0.1.0
+# Home page: title (defaults to the name) and welcome message; add .fr (or another translated language) for French.
+#app.welcome_title=Airanis
+app.welcome=How can I help?
+app.welcome.fr=Comment puis-je vous aider ?
+# Launcher icon background, behind branding/icon.png or the logo.
+app.icon_background=#121214
+#app.icon_inset=18%
+
+# Local mode: no server at all. The chats, the assistant (its harness) and its memory live on the phone; the model is
+# the phone's own (a MediaPipe .task file, imported or downloaded in Settings) or a third-party API whose address,
+# model and key the person gives in Settings (OpenAI-compatible, Claude, or an Ollama on the home network). Messages
+# for an API are anonymized on the phone first (Settings). The gateway.* and oidc.* values below are then unused.
+#app.mode=local
+
+# Your server: the Airanis gateway, and the OpenID Connect provider it trusts (Authelia, Keycloak, authentik…).
+# Empty gateway.url: a generic app, which asks at the first launch for the server, or for none (local mode), and takes
+# the oidc.* and profiles.* values from the server (only oidc.redirect_scheme stays the app's own).
+gateway.url=https://api.example.org
+oidc.issuer=https://auth.example.org
+oidc.client_id=airanis-android
+# Redirect URI registered with the provider: <scheme>://oauth2redirect
+oidc.redirect_scheme=org.airanis.example
+# Sign-in with a code, on a device without a browser (a TV): the client allowed the device_code grant (empty: the one
+# above). List it in the gateway's [oidc] audiences too.
+#oidc.device_client_id=airanis-tv
+
+# In-app updates: the gateway path that publishes this app's APK ([updates] in gateway.toml). A second app served by
+# the same gateway uses /app/android/<name> ([updates.apps] <name> = "<apk>"). Empty: no in-app updates.
+#updates.path=/app/android
+
+# Groups (from the provider) that change the interface; the gateway enforces access on its own.
+profiles.admin_groups=admins
+profiles.child_groups=
+
+# Firebase notifications (optional; no distributor app needed): the project's google-services.json. Also found as
+# branding/google-services.json or app/google-services.json.
+#fcm.google_services=/path/to/google-services.json
+
+# The person's general memory (the gateway makes it per person). Change it to use an existing one.
+#memory.name=chat
+
+# A tab of Settings for administrators, described by the server (core/ServerPanel.kt): its title and gateway path.
+#settings.tab=Home
+#settings.path=/api/home/settings
+
+# Coloured icons in the menus, the home pins and the mini-apps until the person chooses (Settings › Appearance).
+#look.coloured_icons=true
