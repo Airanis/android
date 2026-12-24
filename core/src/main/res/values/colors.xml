@@ -15,4 +15,18 @@
     <color name="airanis_primary">#F4F4F5</color>
     <color name="airanis_on_primary">#121214</color>
     <color name="airanis_icon_background">#8B5CF6</color>
+    <!-- The light theme (Settings › Appearance): same names, "light_" added. -->
+    <color name="airanis_light_background">#FFFFFF</color>
+    <color name="airanis_light_surface">#F4F4F6</color>
+    <color name="airanis_light_surface2">#E6E6EB</color>
+    <color name="airanis_light_line">#DADAE0</color>
+    <color name="airanis_light_on_background">#18181B</color>
+    <color name="airanis_light_muted">#5F5F69</color>
+    <color name="airanis_light_accent">#7C3AED</color>
+    <color name="airanis_light_danger">#C8283A</color>
+    <color name="airanis_light_ok">#1B8A50</color>
+    <color name="airanis_light_busy">#A86500</color>
+    <color name="airanis_light_user_bubble">#ECE6FB</color>
+    <color name="airanis_light_primary">#18181B</color>
+    <color name="airanis_light_on_primary">#FFFFFF</color>
 </resources>

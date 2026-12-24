@@ -29,7 +29,7 @@ What comes next: the [roadmap](https://github.com/Airanis/harness/blob/main/ROAD
    (`org.airanis.app`), built by `tools/build-generic.sh`.
 2. Put your images in `branding/` (see `branding/README.md`): `logo.png` for the home page and the drawer,
    `icon.png` for the launcher (the logo is used when there is none).
-3. Colors: override the `airanis_*` colors (`core/src/main/res/values/colors.xml`) in `app/src/main/res/values/`.
+3. Colors: override the `airanis_*` colors, and `airanis_light_*` for the light theme (`core/src/main/res/values/colors.xml`), in `app/src/main/res/values/`.
 4. Build: `bash gradlew :app:assembleDebug` (set `AIRANIS_DEBUG_KEYSTORE` to keep the same signing key between
    builds, so updates install over the previous version).
 
@@ -63,7 +63,7 @@ your own in `branding/menus.json` (checked when building) to replace it. It list
 - `composer` (the "+" menu), `conversation` (the "⋯" menu), `message` (long press on a message): sections with a
   `title` and `items`;
 - `settings.tabs`: the tabs of Settings and, in each, its groups in order: `personalisation`, `models`, `tools`,
-  `chat`, `appearance` (coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with.
+  `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with.
 
 An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e.g. `["admin"]`). Built-in actions:
 `photos`, `files`, `think`, `tools`, `temporary`, `chat_app` (the app attached to the open chat, or the offer to make one; it takes the place of `temporary` in a chat), `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,
@@ -217,7 +217,7 @@ chooses the phone, the server or a third-party API, with the phone taking over w
 point to are shown, with examples (`PhoneTools`, French and English); a small model still gets some of them wrong. Such answers are marked "Answered on the phone". GPU when the phone allows it, else CPU; arm64 phones.
 `LocalModel` in core.
 
-Without a server, Settings lists models that download without an account, their SHA-256 checked, on Wi-Fi
+Settings lists models that download without an account, beside the one the server offers if it does (the only one shown to a child), their SHA-256 checked, on Wi-Fi
 (or with mobile data, never roaming, once the person has agreed to it): Qwen 2.5 1.5B
 (1.6 GB) and Phi-4 mini (3.9 GB). Several can be kept: a touch chooses the
 one that answers, only one is in memory, given back three minutes after the last answer. Gemma asks for a Hugging Face account: its page opens, and the file is imported.

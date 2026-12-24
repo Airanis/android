@@ -15,4 +15,20 @@
     <style name="Airanis.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
         <item name="backgroundTint">@color/airanis_background</item>
     </style>
+    <style name="Theme.Airanis.Light" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">@color/airanis_light_background</item>
+        <item name="android:statusBarColor">@color/airanis_light_background</item>
+        <item name="android:navigationBarColor">@color/airanis_light_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="colorPrimary">@color/airanis_light_accent</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="bottomSheetDialogTheme">@style/Theme.Airanis.LightSheet</item>
+    </style>
+    <style name="Theme.Airanis.LightSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Airanis.LightSheet</item>
+    </style>
+    <style name="Airanis.LightSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/airanis_light_background</item>
+    </style>
 </resources>

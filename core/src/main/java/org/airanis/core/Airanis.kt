@@ -69,7 +69,7 @@ object Airanis {
         runCatching { Backup.recover(this.context) }        // before anything is read
         reconfigure(config)
         // On a TV, every screen shows the focus and starts with something focused (the remote: Tv.kt).
-        (context.applicationContext as? android.app.Application)?.let { org.airanis.core.ui.Tv.install(it) }
+        (context.applicationContext as? android.app.Application)?.let { org.airanis.core.ui.Look.install(it); org.airanis.core.ui.Tv.install(it) }
         // Mini-apps of Airanis itself, before the app's own: remove one with unregister(id).
         register(MiniApp("interpreter", context.getString(R.string.airanis_interpreter), R.drawable.airanis_ic_translate) {
             org.airanis.core.ui.InterpreterActivity.open(it)

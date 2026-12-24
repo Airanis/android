@@ -811,6 +811,8 @@
     <string name="airanis_local_downloading">Téléchargement (continue écran éteint)</string>
     <string name="airanis_local_none">Pas proposé par le serveur</string>
     <string name="airanis_local_none_hint">L\'administrateur peut en ajouter un ([updates] models, « phone-llm »).</string>
+    <string name="airanis_local_download_server">Télécharger le modèle de votre serveur</string>
+    <string name="airanis_local_server_model">Le modèle de votre serveur</string>
     <string name="airanis_local_download">Télécharger</string>
     <string name="airanis_local_download_hint">%1$s, une fois ; puis des réponses sans réseau (texte, sans outils)</string>
     <string name="airanis_local_failed">le dernier téléchargement a échoué</string>
@@ -1037,6 +1039,10 @@
     <string name="airanis_location_place_hint">Ville, quartier ou adresse</string>
     <string name="airanis_task_add_in">Ajouter une tâche à %1$s</string>
     <string name="airanis_appearance">Apparence</string>
+    <string name="airanis_theme">Thème</string>
+    <string name="airanis_theme_dark">Sombre</string>
+    <string name="airanis_theme_light">Clair</string>
+    <string name="airanis_theme_phone">Comme le téléphone</string>
     <string name="airanis_coloured_icons">Icônes en couleur</string>
     <string name="airanis_coloured_icons_hint">Chaque entrée des menus et chaque mini-app avec sa couleur</string>
     <string name="airanis_cloud">IA tierce (test)</string>

@@ -809,6 +809,8 @@
     <string name="airanis_local_downloading">Downloading (goes on with the screen off)</string>
     <string name="airanis_local_none">Not offered by the server</string>
     <string name="airanis_local_none_hint">The administrator can add one ([updates] models, "phone-llm").</string>
+    <string name="airanis_local_download_server">Download your server’s model</string>
+    <string name="airanis_local_server_model">Your server’s model</string>
     <string name="airanis_local_download">Download</string>
     <string name="airanis_local_download_hint">%1$s, once; then answers without a network (text, no tools)</string>
     <string name="airanis_local_failed">the last download failed</string>
@@ -1035,6 +1037,10 @@
     <string name="airanis_location_place_hint">Town, neighbourhood or address</string>
     <string name="airanis_task_add_in">Add a task to %1$s</string>
     <string name="airanis_appearance">Appearance</string>
+    <string name="airanis_theme">Theme</string>
+    <string name="airanis_theme_dark">Dark</string>
+    <string name="airanis_theme_light">Light</string>
+    <string name="airanis_theme_phone">Same as the phone</string>
     <string name="airanis_coloured_icons">Coloured icons</string>
     <string name="airanis_coloured_icons_hint">Each entry of the menus and each mini-app with its own colour</string>
     <string name="airanis_cloud">Third-party AI (test)</string>

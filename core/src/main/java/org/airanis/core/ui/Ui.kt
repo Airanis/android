@@ -29,16 +29,17 @@ import org.airanis.core.R
  * everything; titles use Source Serif 4, text Inter.
  */
 object Ui {
-    fun bg(c: Context) = ContextCompat.getColor(c, R.color.airanis_background)
-    fun surface(c: Context) = ContextCompat.getColor(c, R.color.airanis_surface)
-    fun surface2(c: Context) = ContextCompat.getColor(c, R.color.airanis_surface2)
-    fun line(c: Context) = ContextCompat.getColor(c, R.color.airanis_line)
-    fun fg(c: Context) = ContextCompat.getColor(c, R.color.airanis_on_background)
-    fun muted(c: Context) = ContextCompat.getColor(c, R.color.airanis_muted)
-    fun accent(c: Context) = ContextCompat.getColor(c, R.color.airanis_accent)
-    fun danger(c: Context) = ContextCompat.getColor(c, R.color.airanis_danger)
-    fun ok(c: Context) = ContextCompat.getColor(c, R.color.airanis_ok)
-    fun busy(c: Context) = ContextCompat.getColor(c, R.color.airanis_busy)
+    private fun color(c: Context, dark: Int, light: Int) = ContextCompat.getColor(c, if (Look.light(c)) light else dark)
+    fun bg(c: Context) = color(c, R.color.airanis_background, R.color.airanis_light_background)
+    fun surface(c: Context) = color(c, R.color.airanis_surface, R.color.airanis_light_surface)
+    fun surface2(c: Context) = color(c, R.color.airanis_surface2, R.color.airanis_light_surface2)
+    fun line(c: Context) = color(c, R.color.airanis_line, R.color.airanis_light_line)
+    fun fg(c: Context) = color(c, R.color.airanis_on_background, R.color.airanis_light_on_background)
+    fun muted(c: Context) = color(c, R.color.airanis_muted, R.color.airanis_light_muted)
+    fun accent(c: Context) = color(c, R.color.airanis_accent, R.color.airanis_light_accent)
+    fun danger(c: Context) = color(c, R.color.airanis_danger, R.color.airanis_light_danger)
+    fun ok(c: Context) = color(c, R.color.airanis_ok, R.color.airanis_light_ok)
+    fun busy(c: Context) = color(c, R.color.airanis_busy, R.color.airanis_light_busy)
 
     // ---- coloured icons (Settings › Appearance): each entry of the menus keeps its own colour --------------------
 
@@ -60,11 +61,13 @@ object Ui {
         val i = ICON_ORDER.indexOf(key).takeIf { it >= 0 } ?: Math.floorMod(key.hashCode(), ICON_COLOURS.size)
         return ICON_COLOURS[i % ICON_COLOURS.size]
     }
-    fun userBubble(c: Context) = ContextCompat.getColor(c, R.color.airanis_user_bubble)
-    fun primary(c: Context) = ContextCompat.getColor(c, R.color.airanis_primary)
-    fun onPrimary(c: Context) = ContextCompat.getColor(c, R.color.airanis_on_primary)
+    fun userBubble(c: Context) = color(c, R.color.airanis_user_bubble, R.color.airanis_light_user_bubble)
+    fun primary(c: Context) = color(c, R.color.airanis_primary, R.color.airanis_light_primary)
+    fun onPrimary(c: Context) = color(c, R.color.airanis_on_primary, R.color.airanis_light_on_primary)
 
     const val GUTTER = 16
+    /** Touch feedback seen on the light and the dark background alike. */
+    private const val TOUCH = 0x33888890
 
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
     fun dpf(c: Context, v: Float) = v * c.resources.displayMetrics.density
@@ -98,10 +101,10 @@ object Ui {
     fun oval(fill: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
 
     fun pressable(c: Context, shape: Drawable): Drawable =
-        RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), shape, shape.constantState?.newDrawable()?.mutate() ?: shape)
+        RippleDrawable(ColorStateList.valueOf(TOUCH), shape, shape.constantState?.newDrawable()?.mutate() ?: shape)
 
     /** Touch feedback only, drawn inside whatever holds the row (so a group keeps its rounded corners). */
-    fun ripple(): Drawable = RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt()))
+    fun ripple(): Drawable = RippleDrawable(ColorStateList.valueOf(TOUCH), null, android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt()))
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     fun bounce(v: View, scale: Float = 0.96f) = v.setOnTouchListener { view, e ->
@@ -119,6 +122,9 @@ object Ui {
     fun window(a: Activity) {
         a.window.decorView.setBackgroundColor(bg(a))
         @Suppress("DEPRECATION") run { a.window.statusBarColor = bg(a); a.window.navigationBarColor = bg(a) }
+        androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).apply {
+            isAppearanceLightStatusBars = Look.light(a); isAppearanceLightNavigationBars = Look.light(a)
+        }
     }
 
     /** Standard screen: top bar and scrolling content. Returns the content column. */
@@ -217,7 +223,7 @@ object Ui {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             val sw = SwitchCompat(c).apply {
                 isChecked = checked
-                thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(primary(c), muted(c)))
+                thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0xFFF4F4F5.toInt(), muted(c)))
                 trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(accent(c), surface2(c)))
                 setOnCheckedChangeListener { _, v -> onChange(v) }
             }

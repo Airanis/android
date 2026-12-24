@@ -149,6 +149,14 @@ def model_tab(p):
     if any(p.match(n, "^Model$", None) for n in p.nodes()) and any(p.match(n, "^General$", None) for n in p.nodes()): p.tap("^Model$")
 
 
+def light_theme(p):
+    """Settings, then the chat behind it, take the light theme at once."""
+    if any(p.match(n, "^Settings$", None) for n in p.nodes()): p.tap("^Settings$")      # the drawer is already open
+    else: settings(p)
+    p.tap("^Theme$", scroll=True); p.tap("^Light$"); p.find("^Theme$", scroll=True); time.sleep(1); p.shot("light-settings")
+    back_to_chat(p); time.sleep(1); p.shot("light-chat")
+
+
 def back_to_chat(p):
     for _ in range(4):
         if any(p.match(n, "^Message$", "EditText") for n in p.nodes()): return
@@ -256,6 +264,7 @@ def main():
         step("sheet « Sent to the API »", check_sheet, p)
         if o.names: step("names hidden from the API", names, p, o.names)
         step("restart: everything kept", lambda: (restart(p), check_kept(p, "Bonjour ecris")))
+        step("light theme", light_theme, p)
         if not o.attach: step("no known telemetry on the network", check_network, p)
         step("no crash", lambda: [(_ for _ in ()).throw(AssertionError(c)) for c in p.crashes()[:1]])
     except Exception: pass

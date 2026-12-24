@@ -62,7 +62,7 @@ open class SettingsActivity : AppCompatActivity() {
     private var peopleLoaded = false
 
     override fun onResume() {
-        super.onResume(); assistantLoadedFor = null; serverLoaded = null; peopleLoaded = false
+        super.onResume(); assistantLoadedFor = null; serverLoaded = null; peopleLoaded = false; offerAsked = false
         if (org.airanis.core.ParentalControl.locked(this)) { askParentCode(); return }
         render()
         if (!Airanis.config.local && Auth(this).profile?.profile == "admin") lifecycleScope.launch(Dispatchers.IO) {
@@ -111,40 +111,23 @@ open class SettingsActivity : AppCompatActivity() {
 
     private fun save(o: ChatOptions) { options = o; ChatOptions.save(this, o) }
 
-    /** The phone's own model (offline answers): download, state, when it answers. */
-    private fun phoneModel() {
-        val c = this
-        val m = org.airanis.core.LocalModel
-        val box = Ui.column(c)
-        page.addView(Ui.section(c, getString(R.string.airanis_local_model)))
-        page.addView(box, Ui.lp())
-        fun draw(offer: org.airanis.core.LocalModel.Offer?) {
-            box.removeAllViews()
-            val progress = m.progress(c)
-            val rows = mutableListOf<View>()
-            when {
-                m.ready(c) -> {
-                    rows += modelRows()
-                }
-                progress != null && !progress.second -> rows += Ui.listRow(c, getString(R.string.airanis_local_downloading),
-                    if (progress.first >= 0) "${progress.first} %" else "…") { render() }
-                offer == null -> rows += Ui.listRow(c, getString(R.string.airanis_local_none), getString(R.string.airanis_local_none_hint))
-                else -> rows += Ui.listRow(c, getString(R.string.airanis_local_download),
-                    getString(R.string.airanis_local_download_hint, android.text.format.Formatter.formatShortFileSize(c, offer.size)) +
-                        if (progress?.second == true) " · " + getString(R.string.airanis_local_failed) else "") {
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val ok = runCatching { m.download(c, getString(R.string.airanis_local_model)) }.isSuccess
-                        withContext(Dispatchers.Main) { if (!ok) android.widget.Toast.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_LONG).show(); render() }
-                    }
-                }
-            }
-            box.addView(Ui.group(c, *rows.toTypedArray()), Ui.lp())
-            box.addView(Ui.group(c, nerRow()), Ui.lp())
+    /** The model the server offers, asked once per visit. */
+    private var offer: org.airanis.core.LocalModel.Offer? = null
+    private var offerAsked = false
+    private fun askOffer() {
+        if (offerAsked || !Auth(this).isSignedIn) return
+        offerAsked = true
+        lifecycleScope.launch(Dispatchers.IO) {
+            val found = org.airanis.core.LocalModel.offer() ?: return@launch
+            withContext(Dispatchers.Main) { offer = found; if (tab == "model") render() }
         }
-        draw(null)
-        if (!m.ready(c) && Auth(c).isSignedIn) lifecycleScope.launch(Dispatchers.IO) {
-            val offer = m.offer()
-            withContext(Dispatchers.Main) { draw(offer) }
+    }
+
+    private fun getOffer() {
+        val c = this
+        lifecycleScope.launch(Dispatchers.IO) {
+            val ok = runCatching { org.airanis.core.LocalModel.download(c, getString(R.string.airanis_local_server_model)) }.isSuccess
+            withContext(Dispatchers.Main) { if (!ok) Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_LONG).show(); render() }
         }
     }
 
@@ -254,11 +237,15 @@ open class SettingsActivity : AppCompatActivity() {
         if (WhoAnswers.current(this) == null && org.airanis.core.CloudApi.ready(this)) org.airanis.core.CloudApi.setEnabled(this, true)
     }
 
-    /** The phone's own model without a server to offer it: a .task file imported or downloaded from an address. */
-    private fun localPhoneModel() {
+    /** The phone's own models: the server's when it offers one, those that download without an account, a .task file
+     *  imported or downloaded from an address. A child only gets the server's. */
+    private fun phoneModel() {
         val c = this
         val m = org.airanis.core.LocalModel
         val here = m.models(c)
+        val server = !Airanis.config.local
+        val child = org.airanis.core.ParentalControl.isChild(c)
+        if (server) askOffer()
         if (here.isNotEmpty()) group(getString(R.string.airanis_who_downloaded), *modelRows().toTypedArray())
         val progress = m.progress(c)
         val rows = mutableListOf<View>()
@@ -281,16 +268,20 @@ open class SettingsActivity : AppCompatActivity() {
             }
             else -> {
                 if (progress?.second == true) rows += Ui.listRow(c, getString(R.string.airanis_local_failed), color = Ui.danger(c))
+                offer?.takeIf { server && here.none { it.name == "${m.NAME}.task" } }?.let { o ->
+                    rows += Ui.listRow(c, getString(R.string.airanis_local_download_server), getString(R.string.airanis_local_download_hint,
+                        android.text.format.Formatter.formatShortFileSize(c, o.size))) { getOffer() }
+                }
                 val best = m.best(c)
-                m.CHOICES.filter { k -> here.none { m.choiceOf(it) == k } }.forEach { k ->
+                if (!child) m.CHOICES.filter { k -> here.none { m.choiceOf(it) == k } }.forEach { k ->
                     rows += Ui.listRow(c, getString(R.string.airanis_local_get, k.label), listOfNotNull(android.text.format.Formatter.formatShortFileSize(c, k.size), k.licence,
                         if (k == best) getString(R.string.airanis_local_recommended) else getString(R.string.airanis_local_needs, k.ram)).joinToString(" · ")) { getModel(k) }
                 }
-                rows += Ui.listRow(c, "Gemma 3n", getString(R.string.airanis_local_gemma_hint)) { open("https://huggingface.co/google/gemma-3n-E2B-it-litert-preview") }
-                rows += Ui.listRow(c, getString(R.string.airanis_local_import), getString(R.string.airanis_local_import_hint)) {
+                if (!child) rows += Ui.listRow(c, "Gemma 3n", getString(R.string.airanis_local_gemma_hint)) { open("https://huggingface.co/google/gemma-3n-E2B-it-litert-preview") }
+                if (!child) rows += Ui.listRow(c, getString(R.string.airanis_local_import), getString(R.string.airanis_local_import_hint)) {
                     pickModel.launch(arrayOf("*/*"))
                 }
-                rows += Ui.listRow(c, getString(R.string.airanis_local_download_url), getString(R.string.airanis_local_download_url_hint)) {
+                if (!child) rows += Ui.listRow(c, getString(R.string.airanis_local_download_url), getString(R.string.airanis_local_download_url_hint)) {
                     ask(R.string.airanis_local_download_url, "https://…/model.task", "") { url ->
                         if (url.isNotBlank()) runCatching { m.downloadFrom(c, url) }
                             .onFailure { Toast.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }
@@ -298,7 +289,9 @@ open class SettingsActivity : AppCompatActivity() {
                 }
             }
         }
-        group(getString(if (here.isEmpty()) R.string.airanis_local_model else R.string.airanis_who_more), *rows.toTypedArray())
+        if (rows.isEmpty() && here.isEmpty()) rows += Ui.listRow(c, getString(R.string.airanis_local_none), getString(R.string.airanis_local_none_hint))
+        if (rows.isNotEmpty()) group(getString(if (here.isEmpty()) R.string.airanis_local_model else R.string.airanis_who_more), *rows.toTypedArray())
+        if (server) page.addView(Ui.group(c, nerRow()), Ui.lp())
     }
 
     /** The models of this phone: a touch chooses the one that answers, the bin takes one off. */
@@ -507,6 +500,7 @@ open class SettingsActivity : AppCompatActivity() {
         val auth = Auth(this)
         when (id) {
             "appearance" -> group(getString(R.string.airanis_appearance),
+                Ui.listRow(c, getString(R.string.airanis_theme), themeLabel(Look.theme(c))) { chooseTheme() },
                 Ui.switchRow(c, getString(R.string.airanis_coloured_icons), getString(R.string.airanis_coloured_icons_hint), Ui.colouredIcons(c)) {
                     Ui.setColouredIcons(c, it)
                 })
@@ -522,7 +516,7 @@ open class SettingsActivity : AppCompatActivity() {
                 if (!org.airanis.core.ParentalControl.isChild(c)) cloudGroup() }
 
             // The phone's own model: answers without a network.
-            "phone_model" -> if (Airanis.config.local) localPhoneModel() else phoneModel()
+            "phone_model" -> phoneModel()
 
             "local_web" -> if (!org.airanis.core.ParentalControl.isChild(c)) localWeb()
 
@@ -742,6 +736,18 @@ open class SettingsActivity : AppCompatActivity() {
         "creative" -> R.string.airanis_style_creative
         else -> R.string.airanis_style_balanced
     })
+
+    private fun themeLabel(id: String) = getString(when (id) { Look.LIGHT -> R.string.airanis_theme_light; Look.PHONE -> R.string.airanis_theme_phone; else -> R.string.airanis_theme_dark })
+
+    private fun chooseTheme() {
+        val ids = listOf(Look.DARK, Look.LIGHT, Look.PHONE)
+        AlertDialog.Builder(this).setTitle(R.string.airanis_theme)
+            .setSingleChoiceItems(ids.map(::themeLabel).toTypedArray(), ids.indexOf(Look.theme(this))) { d, i ->
+                val before = Look.light(this)
+                Look.setTheme(this, ids[i]); d.dismiss()
+                if (Look.light(this) != before) recreate() else render()
+            }.show()
+    }
 
     private fun chooseStyle() {
         val ids = listOf("precise", "", "creative")
