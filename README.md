@@ -63,7 +63,7 @@ your own in `branding/menus.json` (checked when building) to replace it. It list
 - `composer` (the "+" menu), `conversation` (the "⋯" menu), `message` (long press on a message): sections with a
   `title` and `items`;
 - `settings.tabs`: the tabs of Settings and, in each, its groups in order: `personalisation`, `models`, `tools`,
-  `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `import` (conversations from ChatGPT or Claude), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with.
+  `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `import` (conversations from ChatGPT or Claude), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with, `installation` (administrators only) the server's models, who may use each tool, and the limits.
 
 An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e.g. `["admin"]`). Built-in actions:
 `photos`, `files`, `think`, `tools`, `temporary`, `chat_app` (the app attached to the open chat, or the offer to make one; it takes the place of `temporary` in a chat), `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,

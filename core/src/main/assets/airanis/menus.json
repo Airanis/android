@@ -314,6 +314,10 @@
         "title": "@airanis_people"
       },
       {
+        "id": "installation",
+        "title": "@airanis_this_server"
+      },
+      {
         "id": "usage",
         "title": "@airanis_usage"
       }

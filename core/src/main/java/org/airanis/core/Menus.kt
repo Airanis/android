@@ -65,7 +65,7 @@ object Menus {
         else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { t ->
             val g = t.optJSONArray("groups") ?: JSONArray()
             Tab(t.optString("id"), t.opt("title"), (0 until g.length()).map { g.optString(it) })
-        }.filter { it.id != "people" || Auth(c).profile?.profile == "admin" }       // the server refuses the others anyway
+        }.filter { it.id !in listOf("people", "installation") || Auth(c).profile?.profile == "admin" }       // the server refuses the others anyway
         val server = Airanis.config.settingsTab?.takeIf { Auth(c).profile?.profile == "admin" }
         return if (server == null) tabs else tabs + Tab("server", server.title, emptyList())
     }

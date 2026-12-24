@@ -60,13 +60,15 @@ open class SettingsActivity : AppCompatActivity() {
     private var serverLoaded: String? = null
     private val people by lazy { PeoplePanel(this) { if (tab == "people") render() } }
     private var peopleLoaded = false
+    private val installation by lazy { InstallationPanel(this, ::categoryLabel) { if (tab == "installation") render() } }
+    private var installationLoaded = false
     private val connections by lazy { ConnectionsPanel(this) { tools -> if (tools) toolGroups = null; if (tab == "tools") render() } }
     private var connectionsLoaded = false
     private var bringing: String? = null
     private val pickImport = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { it?.let(::importFrom) }
 
     override fun onResume() {
-        super.onResume(); assistantLoadedFor = null; serverLoaded = null; peopleLoaded = false; offerAsked = false; connectionsLoaded = false
+        super.onResume(); assistantLoadedFor = null; serverLoaded = null; peopleLoaded = false; installationLoaded = false; offerAsked = false; connectionsLoaded = false
         if (org.airanis.core.ParentalControl.locked(this)) { askParentCode(); return }
         render()
         if (!Airanis.config.local && Auth(this).profile?.profile == "admin") lifecycleScope.launch(Dispatchers.IO) {
@@ -93,7 +95,7 @@ open class SettingsActivity : AppCompatActivity() {
         val current = all.firstOrNull { it.id == tab } ?: all.firstOrNull() ?: return
         tab = current.id
         if (all.size > 1) all.forEach { t ->
-            tabs.addView(Ui.chip(this, t.title(this), t.id == tab) { if (tab != t.id) { assistantLoadedFor = null; serverLoaded = null; usageLoaded = null; peopleLoaded = false }; tab = t.id; render() }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@SettingsActivity, 8) })
+            tabs.addView(Ui.chip(this, t.title(this), t.id == tab) { if (tab != t.id) { assistantLoadedFor = null; serverLoaded = null; usageLoaded = null; peopleLoaded = false; installationLoaded = false }; tab = t.id; render() }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@SettingsActivity, 8) })
         }
         page.removeAllViews()
         when (current.id) {
@@ -103,6 +105,7 @@ open class SettingsActivity : AppCompatActivity() {
                 if (!connectionsLoaded) { connectionsLoaded = true; connections.load() } } }
             "server" -> { if (serverLoaded != tab) { serverLoaded = tab; server.load() }; server.render(page) }
             "people" -> { if (!peopleLoaded) { peopleLoaded = true; people.load() }; people.render(page) }
+            "installation" -> { if (!installationLoaded) { installationLoaded = true; installation.load() }; installation.render(page) }
             "assistant" -> { if (assistantLoadedFor != tab) { assistantLoadedFor = tab; assistant.load() }; assistant.render(page) }
             "usage" -> { (usage.view.parent as? android.view.ViewGroup)?.removeView(usage.view); page.addView(usage.view, Ui.lp())
                 if (usageLoaded != tab) { usageLoaded = tab; usage.load() } }
