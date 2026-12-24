@@ -19,6 +19,7 @@ class ExampleApp : Application() {
             adminGroups = groups(BuildConfig.ADMIN_GROUPS),
             childGroups = groups(BuildConfig.CHILD_GROUPS),
             updatesPath = BuildConfig.UPDATES_PATH,
+            releasesRepo = BuildConfig.RELEASES_REPO,
             memoryName = BuildConfig.MEMORY_NAME,
             documentsMemory = BuildConfig.DOCUMENTS_MEMORY,
             settingsTab = BuildConfig.SETTINGS_PATH.takeIf { it.isNotBlank() }

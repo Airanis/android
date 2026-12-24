@@ -28,6 +28,7 @@ data class AiranisConfig(
     // the assistant knows about the person, searched by the chat too.
     val documentsMemory: String = "documents",
     val updatesPath: String = "/app/android",       // in-app updates from the gateway; empty = none
+    val releasesRepo: String = "",                  // GitHub repository of the published app ("Airanis/android"): NewVersion
     val settingsTab: SettingsTab? = null,           // a tab of Settings the server describes (ServerPanel)
     val colouredIcons: Boolean = false,             // coloured icons until the person chooses (Settings › Appearance)
     // A generic app: built without a gateway, the person chooses the server (ServerConfig, ServerActivity) and may

@@ -195,6 +195,13 @@
     <string name="airanis_mini_app_recompose">Compose this screen again</string>
     <string name="airanis_mini_apps_hint">Mini-apps shown when you touch the logo on the home page.</string>
     <string name="airanis_check_updates">Check for updates</string>
+    <string name="airanis_check_updates_hint">Check now. GitHub sees your IP address, nothing else is sent.</string>
+    <string name="airanis_check_weekly">Check every week</string>
+    <string name="airanis_check_weekly_hint">Off by default. A mark appears here when a version is out; nothing is downloaded.</string>
+    <string name="airanis_new_version">%1$s available</string>
+    <string name="airanis_check_failed">GitHub cannot be reached, try again later.</string>
+    <string name="airanis_server_new_version">New version of %1$s: %2$s</string>
+    <string name="airanis_server_installed">Installed on the server: %1$s</string>
     <string name="airanis_open">Open</string>
     <string name="airanis_install">Install</string>
     <string name="airanis_continue">Continue</string>

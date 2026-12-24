@@ -471,6 +471,7 @@ open class ChatActivity : AppCompatActivity() {
         if (store.warm) renderDrawer()          // a setting changed meanwhile (coloured icons…) shows at once
         refreshGrid()
         Updates.check(this)
+        org.airanis.core.NewVersion.checkIfDue(this)
         // A generic app reads its server's settings once signed in (memory names, groups…: never public).
         if (Airanis.config.serverChoice && auth.isSignedIn) lifecycleScope.launch(Dispatchers.IO) {
             if (org.airanis.core.ServerConfig.refresh(this@ChatActivity)) withContext(Dispatchers.Main) { render(); renderDrawer(); refreshGrid() }

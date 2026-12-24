@@ -301,6 +301,12 @@ When the gateway publishes an APK (`[updates] android_apk` in gateway.toml), the
 when it comes to the foreground (at most every 4 hours, or Settings › Check for updates), downloads it, checks its
 SHA-256 and opens Android's install screen. Raise `app.version_code` in airanis.properties for every release.
 
+The published app without a server can look for a newer version on GitHub (`updates.github`): when the person touches
+Settings › About › Check for updates, or once a week if they turn that on (off by default). GitHub sees the phone's IP
+address; the versions are compared on the phone and the request is listed with what left it. A mark beside the version
+opens the release's page; nothing is downloaded. With a server the phone never asks GitHub: the gateway does, if its
+administrator set `[updates] check_releases`, and tells administrators only.
+
 ## Write a mini-app
 
 ```kotlin

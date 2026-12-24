@@ -135,6 +135,7 @@ android {
         buildConfigField("String", "ADMIN_GROUPS", "\"${prop("profiles.admin_groups", "admins")}\"")
         buildConfigField("String", "CHILD_GROUPS", "\"${prop("profiles.child_groups")}\"")
         buildConfigField("String", "UPDATES_PATH", "\"${prop("updates.path", "/app/android")}\"")
+        buildConfigField("String", "RELEASES_REPO", "\"${prop("updates.github")}\"")
         buildConfigField("String", "MEMORY_NAME", "\"${prop("memory.name", "chat")}\"")
         buildConfigField("String", "DOCUMENTS_MEMORY", "\"${prop("memory.documents", "documents")}\"")
         buildConfigField("String", "SETTINGS_TAB", "\"${prop("settings.tab")}\"")

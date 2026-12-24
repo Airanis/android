@@ -34,6 +34,9 @@ oidc.redirect_scheme=org.airanis.example
 # In-app updates: the gateway path that publishes this app's APK ([updates] in gateway.toml). A second app served by
 # the same gateway uses /app/android/<name> ([updates.apps] <name> = "<apk>"). Empty: no in-app updates.
 #updates.path=/app/android
+# Published on GitHub releases (tags v1.2.3): "owner/repository". Without a server, Settings › About can then look for a
+# newer version, when the person asks. Empty: never.
+#updates.github=
 
 # Groups (from the provider) that change the interface; the gateway enforces access on its own.
 profiles.admin_groups=admins

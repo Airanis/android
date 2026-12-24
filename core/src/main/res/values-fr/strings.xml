@@ -195,6 +195,13 @@
     <string name="airanis_mini_app_recompose">Recomposer cet écran</string>
     <string name="airanis_mini_apps_hint">Mini-apps affichées quand on touche le logo de l\'accueil.</string>
     <string name="airanis_check_updates">Rechercher une mise à jour</string>
+    <string name="airanis_check_updates_hint">Vérifier maintenant. GitHub voit votre adresse IP, rien d\'autre n\'est envoyé.</string>
+    <string name="airanis_check_weekly">Vérifier chaque semaine</string>
+    <string name="airanis_check_weekly_hint">Désactivé par défaut. Une marque s\'affiche ici quand une version sort ; rien n\'est téléchargé.</string>
+    <string name="airanis_new_version">%1$s disponible</string>
+    <string name="airanis_check_failed">Impossible de joindre GitHub, réessayez plus tard.</string>
+    <string name="airanis_server_new_version">Nouvelle version de %1$s : %2$s</string>
+    <string name="airanis_server_installed">Installée sur le serveur : %1$s</string>
     <string name="airanis_open">Ouvrir</string>
     <string name="airanis_install">Installer</string>
     <string name="airanis_continue">Continuer</string>

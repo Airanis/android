@@ -63,6 +63,10 @@ open class SettingsActivity : AppCompatActivity() {
         super.onResume(); assistantLoadedFor = null; serverLoaded = null
         if (org.airanis.core.ParentalControl.locked(this)) { askParentCode(); return }
         render()
+        if (!Airanis.config.local && Auth(this).profile?.profile == "admin") lifecycleScope.launch(Dispatchers.IO) {
+            val news = runCatching { org.airanis.core.NewVersion.server(this@SettingsActivity) }.getOrNull() ?: return@launch
+            withContext(Dispatchers.Main) { if (news.isNotEmpty() || serverNews.isNotEmpty() || org.airanis.core.NewVersion.available(this@SettingsActivity).isNotEmpty()) { serverNews = news; render() } }
+        }
         // The groups that share a memory may have changed on the server.
         val before = org.airanis.core.SharedMemories.groups(this)
         lifecycleScope.launch(Dispatchers.IO) {
@@ -545,9 +549,16 @@ open class SettingsActivity : AppCompatActivity() {
             }
 
             "about" -> {
-                val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
-                val rows = mutableListOf(Ui.listRow(c, getString(R.string.airanis_app_name), getString(R.string.airanis_version, version)))
-                if (Airanis.config.updatesPath.isNotBlank()) rows += Ui.listRow(c, getString(R.string.airanis_check_updates)) { Updates.checkNow(this) }
+                val news = org.airanis.core.NewVersion
+                val newer = news.available(c)
+                val version = android.text.SpannableStringBuilder(getString(R.string.airanis_version, news.installed(c)))
+                if (newer.isNotEmpty()) version.append("  ").append("● " + getString(R.string.airanis_new_version, newer),
+                    android.text.style.ForegroundColorSpan(Ui.accent(c)), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val rows = mutableListOf(Ui.listRow(c, getString(R.string.airanis_app_name), version, onClick = if (newer.isEmpty()) null else ({ open(news.page(newer)) })))
+                if (news.direct) {
+                    rows += Ui.listRow(c, getString(R.string.airanis_check_updates), getString(R.string.airanis_check_updates_hint)) { checkVersion() }
+                    rows += Ui.switchRow(c, getString(R.string.airanis_check_weekly), getString(R.string.airanis_check_weekly_hint), news.weekly(c)) { news.setWeekly(c, it) }
+                } else if (Airanis.config.updatesPath.isNotBlank()) rows += Ui.listRow(c, getString(R.string.airanis_check_updates)) { Updates.checkNow(this) }
                 // A generic app may move to another server: everything it kept for this one goes (sign-in, chats,
                 // caches), the way a new installation would start.
                 val local = Airanis.config.local
@@ -561,6 +572,8 @@ open class SettingsActivity : AppCompatActivity() {
                             (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData()
                         }.setNegativeButton(android.R.string.cancel, null).show()
                 } else Ui.listRow(c, getString(R.string.airanis_server), Airanis.config.gatewayUrl)
+                serverNews.forEach { s -> rows += Ui.listRow(c, getString(R.string.airanis_server_new_version, s.name, s.latest),
+                    getString(R.string.airanis_server_installed, s.installed), Ui.accent(c)) { open(s.url) } }
                 rows += Ui.listRow(c, getString(R.string.airanis_legal_title), getString(R.string.airanis_legal_hint)) { LegalNotice.show(this) }
                 rows += Ui.listRow(c, getString(R.string.airanis_website), "airanis.org") {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://airanis.org")))
@@ -569,6 +582,27 @@ open class SettingsActivity : AppCompatActivity() {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/airanis")))
                 }
                 group(getString(R.string.airanis_about), *rows.toTypedArray())
+            }
+        }
+    }
+
+    private fun open(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+
+    /** The server's services that have a new version (administrators, when the server checks). */
+    private var serverNews = emptyList<org.airanis.core.NewVersion.Service>()
+
+    /** Settings › Check for updates, without a server: asks GitHub, now. */
+    private fun checkVersion() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val news = org.airanis.core.NewVersion
+            val failed = runCatching { news.check(this@SettingsActivity) }.isFailure
+            withContext(Dispatchers.Main) {
+                val text = when {
+                    failed -> getString(R.string.airanis_check_failed)
+                    news.available(this@SettingsActivity).isEmpty() -> getString(R.string.airanis_up_to_date, news.installed(this@SettingsActivity))
+                    else -> null
+                }
+                if (text != null) Toast.makeText(this@SettingsActivity, text, Toast.LENGTH_LONG).show() else render()
             }
         }
     }
