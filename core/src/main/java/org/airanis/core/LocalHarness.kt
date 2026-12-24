@@ -57,12 +57,13 @@ object LocalHarness {
         .put("properties", JSONObject().apply { props.forEach { (k, v) -> put(k, v) } }).put("required", JSONArray(required))
     private fun str(desc: String) = JSONObject().put("type", "string").put("description", desc)
 
-    private fun tools(c: Context, canWrite: Boolean, canRead: Boolean): List<LocalLlm.ToolSpec> = buildList {
+    fun tools(c: Context, canWrite: Boolean, canRead: Boolean, turn: LocalTurn, unattended: Boolean): List<LocalLlm.ToolSpec> = buildList {
         if (canRead) add(LocalLlm.ToolSpec("memory_search", c.getString(R.string.airanis_local_tool_search),
             obj("query" to str(c.getString(R.string.airanis_local_tool_search_query)), required = listOf("query"))))
         if (canWrite) add(LocalLlm.ToolSpec("memory_save", c.getString(R.string.airanis_local_tool_save),
             obj("text" to str(c.getString(R.string.airanis_local_tool_save_text)), required = listOf("text"))))
-        add(LocalLlm.ToolSpec("phone_action", c.getString(R.string.airanis_local_tool_phone),
+        // Nobody holds the phone while a scheduled task runs.
+        if (!unattended) add(LocalLlm.ToolSpec("phone_action", c.getString(R.string.airanis_local_tool_phone),
             obj("type" to JSONObject().put("type", "string").put("enum", JSONArray(listOf("timer", "flashlight", "volume", "call", "sms", "directions", "settings", "app", "camera"))),
                 "seconds" to JSONObject().put("type", "integer").put("description", "timer"),
                 "label" to str("timer"),
@@ -74,28 +75,44 @@ object LocalHarness {
                 "name" to str("app: the application's name"),
                 "mode" to str("camera: photo, video"),
                 required = listOf("type"))))
+        if (!unattended) add(LocalLlm.ToolSpec("home_widget", "Makes a widget for the phone's home screen from blocks, like [{type: tasks}, {type: weather, place: Quimper}]. To change one, give it again whole with the same title. " +
+            "Blocks: {type: text, text}; {type: tasks, category?, max?}; {type: calendar, days?, max?}; {type: reminders, max?}; {type: note, note: its title}; " +
+            "{type: weather, place, days?}; {type: countdown, date: YYYY-MM-DD, label}; {type: button, label, action: chat|assistant|tasks|calendar|notes, prompt?}. Nothing private: others see the screen.",
+            obj("title" to str("Short title"), "blocks" to JSONObject().put("type", "array").put("description", "1 to 8, in order")
+                .put("items", JSONObject().put("type", "object").put("properties", JSONObject().put("type", JSONObject().put("type", "string")
+                    .put("enum", JSONArray(listOf("text", "tasks", "calendar", "reminders", "note", "weather", "countdown", "button"))))).put("required", JSONArray(listOf("type")))),
+                required = listOf("title", "blocks"))))
         addAll(LocalTools.specs(c))
+        addAll(LocalWork.specs(c, turn, unattended))
     }
 
-    private fun runTool(c: Context, use: LocalLlm.ToolUse, memories: List<String>, conversation: String, onEvent: (HarnessApi.Event) -> Unit): Pair<Boolean, String> = runCatching {
+    private fun runTool(c: Context, use: LocalLlm.ToolUse, turn: LocalTurn): Pair<Boolean, String> = runCatching {
         val a = use.arguments
+        val memories = turn.memories
         when (use.name) {
             "memory_search" -> LocalMemory.search(memories, a.optString("query"), 8).joinToString("\n") { "- " + it.second.text }
                 .ifBlank { c.getString(R.string.airanis_local_tool_nothing) }
             "memory_save" -> {
                 val text = a.optString("text").trim()
                 require(text.isNotBlank() && memories.isNotEmpty()) { "nothing to save" }
-                LocalMemory.remember(memories.first(), text, conversation = conversation)
+                LocalMemory.remember(memories.first(), text, conversation = turn.conversation)
                 c.getString(R.string.airanis_local_tool_saved)
             }
-            "phone_action" -> { onEvent(HarnessApi.Event.Device(a)); c.getString(R.string.airanis_local_tool_done) }
-            else -> LocalTools.run(c, use.name, a, conversation) ?: error("unknown tool ${use.name}")
+            "phone_action" -> { turn.onEvent(HarnessApi.Event.Device(a)); c.getString(R.string.airanis_local_tool_done) }
+            "home_widget" -> {
+                val w = HomeWidget.check(a)             // refused here, so that the model reads why
+                require(LocalTools.web(c) || w.blocks.none { it.optString("type") == "weather" }) { "no weather: the person turned the web off in the settings" }
+                turn.onEvent(HarnessApi.Event.Device(JSONObject().put("type", "widget").put("title", w.title).put("blocks", JSONArray(w.blocks))))
+                "Android now asks the person to place it on the home screen (one of the same title is changed at once). Say in one sentence what it shows."
+            }
+            "unreadable" -> error("the call is not valid JSON: write it again")
+            else -> LocalTools.run(c, use.name, a, turn.conversation) ?: LocalWork.run(c, use.name, a, turn) ?: error("unknown tool ${use.name}")
         }
     }.fold({ true to it }, { false to (it.message ?: it.javaClass.simpleName) })
 
     // ---- the chat ---------------------------------------------------------------------------------------------
 
-    private fun system(c: Context, memories: List<String>, query: String, options: ChatOptions, instructions: String, capture: Boolean, assistant: String, tools: Boolean): String {
+    private fun system(c: Context, memories: List<String>, query: String, options: ChatOptions, instructions: String, capture: Boolean, assistant: String, tools: Boolean, short: Boolean): String {
         val parts = mutableListOf(c.getString(R.string.airanis_local_harness_system, c.getString(R.string.airanis_app_name),
             DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(Date())))
         UserLocation.current(c)?.let { loc ->
@@ -106,8 +123,9 @@ object LocalHarness {
         }
         if (tools) parts += c.getString(R.string.airanis_local_harness_tools)
         if (memories.isNotEmpty() && query.isNotBlank()) {
-            val known = LocalMemory.search(memories, query, 8)
-            if (known.isNotEmpty()) parts += c.getString(R.string.airanis_local_harness_known) + "\n" + known.joinToString("\n") { "- " + it.second.text.take(800) }
+            // The phone's model reads little at once.
+            val known = LocalMemory.search(memories, query, if (short) 5 else 8)
+            if (known.isNotEmpty()) parts += c.getString(R.string.airanis_local_harness_known) + "\n" + known.joinToString("\n") { "- " + it.second.text.take(if (short) 350 else 800) }
         }
         if (capture) parts += c.getString(R.string.airanis_local_harness_capture)
         if (assistant.isNotBlank()) parts += c.getString(R.string.airanis_local_harness_voice, assistant)
@@ -116,12 +134,12 @@ object LocalHarness {
     }
 
     fun chat(messages: List<Message>, options: ChatOptions, memories: List<String>, instructions: String,
-             conversationId: String, assistant: String, capture: Boolean,
+             conversationId: String, assistant: String, capture: Boolean, projectId: String = "", unattended: Boolean = false,
              onCall: (okhttp3.Call) -> Unit, onEvent: (HarnessApi.Event) -> Unit) {
         // Whatever goes wrong (an Error too: the screens catch only exceptions, and an Error would close the app)
         // ends this answer with what it was.
         try {
-            answer(messages, options, memories, instructions, conversationId, assistant, capture, onCall, onEvent)
+            answer(messages, options, memories, instructions, conversationId, assistant, capture, projectId, unattended, onCall, onEvent)
         } catch (e: java.io.IOException) {
             throw e                                   // stopped by the person (LocalCall), or the network
         } catch (e: Throwable) {
@@ -131,7 +149,7 @@ object LocalHarness {
     }
 
     private fun answer(messages: List<Message>, options: ChatOptions, memories: List<String>, instructions: String,
-             conversationId: String, assistant: String, capture: Boolean,
+             conversationId: String, assistant: String, capture: Boolean, projectId: String, unattended: Boolean,
              onCall: (okhttp3.Call) -> Unit, onEvent: (HarnessApi.Event) -> Unit) {
         val c = Airanis.context
         val call = LocalCall()
@@ -151,8 +169,10 @@ object LocalHarness {
         busy.withLock {
             call.check()
             val autoMemories = if (options.memoryMode == "explicit") emptyList() else readable
-            val specs = if (provider.tools) tools(c, writable, readable.isNotEmpty()) else emptyList()
-            val sys = system(c, autoMemories, query, options, instructions, capture, assistant, specs.isNotEmpty())
+            val turn = LocalTurn(conversationId, readable, projectId, onEvent)
+            val specs = (if (provider.tools) tools(c, writable, readable.isNotEmpty(), turn, unattended) else emptyList())
+                .filter { provider.leavesPhone || it.name !in LocalWork.heavy }
+            val sys = system(c, autoMemories, query, options, instructions, capture, assistant, specs.isNotEmpty(), short = !provider.leavesPhone)
             val chat = messages.filter { (it.role == "user" || it.role == "assistant") && (it.modelContent().isNotBlank() || it.images.isNotEmpty()) }
             val lastUser = chat.indexOfLast { it.role == "user" }
 
@@ -177,6 +197,7 @@ object LocalHarness {
                 else LocalLlm.Turn.Assistant(masked[i + 1])
             }.toMutableList()
             val used = mutableListOf<String>()
+            val done = mutableSetOf<String>()
             val answer = StringBuilder()
             try {
                 for (round in 0 until MAX_ROUNDS) {
@@ -193,7 +214,9 @@ object LocalHarness {
                     }
                     val restorer = table?.let { StreamRestorer(it) }
                     if (round > 0 && answer.isNotEmpty() && !answer.endsWith("\n")) { answer.append("\n\n"); onEvent(HarnessApi.Event.Text("\n\n")) }
-                    val reply = provider.round(masked[0], turns, specs, options.temperature(), call) { piece ->
+                    // The phone's model may go round in circles: its last round is for the answer.
+                    val offered = if (!provider.leavesPhone && round == MAX_ROUNDS - 1) emptyList() else specs
+                    val reply = provider.round(masked[0], turns, offered, options.temperature(), call) { piece ->
                         val out = restorer?.feed(piece) ?: piece
                         if (out.isNotEmpty()) { answer.append(out); onEvent(HarnessApi.Event.Text(out)) }
                     }
@@ -204,17 +227,24 @@ object LocalHarness {
                         call.check()
                         // The tools that send their arguments out of the phone get them anonymized, as the model wrote
                         // them: a hidden name is never given back to go elsewhere. The others work on the phone's data.
-                        val outward = use.name in LocalTools.outward
+                        // A widget's forecast is asked outside too, with the town as the model knows it.
+                        val outward = use.name in LocalTools.outward ||
+                            (use.name == "home_widget" && use.arguments.optJSONArray("blocks")?.let { b -> (0 until b.length()).any { i ->
+                                b.optJSONObject(i)?.let { it.optString("type") == "weather" && SentRequest.TOKEN.containsMatchIn(it.optString("place")) } == true } } == true)
                         val args = if (table != null && !outward) runCatching { JSONObject(restore(use.arguments.toString())) }.getOrElse { use.arguments } else use.arguments
                         onEvent(HarnessApi.Event.Status("tool", use.name))
                         val (ok, result) = if (outward && table != null && SentRequest.TOKEN.containsMatchIn(args.toString()))
                             false to c.getString(R.string.airanis_local_tool_hidden)
-                        else runTool(c, use.copy(arguments = args), readable, conversationId, onEvent)
+                        else if (!provider.leavesPhone && !done.add(use.name + args)) false to "You already did this with the same arguments: answer the person now."
+                        else runTool(c, use.copy(arguments = args), turn)
                         used += use.name
                         val group = when {
                             use.name.startsWith("memory") -> "memory"
-                            use.name == "phone_action" -> "phone"
+                            use.name == "phone_action" || use.name == "home_widget" -> "phone"
                             use.name in LocalTools.outward -> "web"
+                            use.name.startsWith("page_") || use.name == "checklist" -> "artifacts"
+                            use.name.startsWith("document") || use.name.startsWith("workdoc") -> "documents"
+                            use.name.startsWith("schedule") -> "schedule"
                             else -> "planner"
                         }
                         onEvent(HarnessApi.Event.Called(ToolCall(group, group, use.name, args.toString(), ok, result)))
@@ -233,6 +263,18 @@ object LocalHarness {
                 Thread { busy.withLock { runCatching { learnFrom(c, provider, target, query, answer.toString(), conversationId) } } }.start()
             }
         }
+    }
+
+    /** Blocking: one question to the model, anonymized as the chat is, no tools (the interpreter's translations). */
+    fun once(c: Context, system: String, prompt: String, temperature: Double): String = busy.withLock {
+        val provider = LocalLlm.provider(c) ?: error(c.getString(R.string.airanis_local_no_model))
+        val masking = provider.leavesPhone && anonymize(c)
+        val anon = if (masking) anonymizer(c) else null
+        val table = anon?.table()
+        val (sys, sent) = if (anon != null) kotlinx.coroutines.runBlocking { anon.texts(listOf(system, prompt), table!!) } else listOf(system, prompt)
+        if (provider.leavesPhone) Outgoing.log(c, provider.label, masking, table?.summary()?.values?.sum() ?: 0, sent)
+        val reply = provider.round(sys, listOf(LocalLlm.Turn.User(sent)), emptyList(), temperature, LocalCall()) {}
+        table?.restore(reply.text) ?: reply.text
     }
 
     /** Asks the model what is worth remembering about the person in the last exchange, and keeps it. */

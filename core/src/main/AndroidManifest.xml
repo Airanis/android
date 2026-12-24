@@ -151,6 +151,20 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- Scheduled tasks without a server (LocalWork.kt). -->
+        <receiver android:name="org.airanis.core.LocalScheduleReceiver" android:exported="false" />
+        <!-- Home screen widgets made by the assistant (HomeWidgets.kt). The provider is called by the system only, its
+             configuration screen by the home screen. -->
+        <receiver android:name="org.airanis.core.HomeWidgetProvider" android:exported="false" android:label="@string/airanis_app_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/airanis_home_widget" />
+        </receiver>
+        <service android:name="org.airanis.core.HomeWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity android:name="org.airanis.core.ui.HomeWidgetsActivity" android:exported="true" android:theme="@style/Theme.Airanis">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <activity android:name="org.airanis.core.ui.HomeWidgetActActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
         <!-- Instant notifications through a UnifiedPush distributor (Push.kt). -->
         <service android:name="org.airanis.core.AiranisPushService" android:exported="false">
             <intent-filter><action android:name="org.unifiedpush.android.connector.PUSH_EVENT" /></intent-filter>

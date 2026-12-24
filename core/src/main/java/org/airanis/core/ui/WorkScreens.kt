@@ -197,7 +197,7 @@ class ScheduledTasksActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { render() } }
     }
 
-    private fun changed() { render(); lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { render() } } }
+    private fun changed() { render(); org.airanis.core.LocalSchedule.schedule(this); lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { render() } } }
 
     private fun render() {
         val c = this

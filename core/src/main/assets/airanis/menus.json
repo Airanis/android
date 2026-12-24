@@ -71,6 +71,13 @@
               "admin",
               "user"
             ]
+          },
+          {
+            "action": "home_widgets",
+            "profiles": [
+              "admin",
+              "user"
+            ]
           }
         ]
       },

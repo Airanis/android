@@ -244,29 +244,39 @@ object LocalLlm {
     // ---- the phone's model ------------------------------------------------------------------------------------
 
     class Phone(private val c: Context) : Provider {
+        private companion object { const val RESULT_MAX = 1800 }
         override val label get() = c.getString(R.string.airanis_local_model)
-        override val tools = false
+        override val tools = true                       // written in its text (ToolText)
         override val leavesPhone = false
 
         override fun round(system: String, turns: List<Turn>, tools: List<ToolSpec>, temperature: Double?, call: LocalCall, onText: (String) -> Unit): Reply {
             val history = turns.mapNotNull { t -> when (t) {
                 is Turn.User -> Message("user", t.text)
-                is Turn.Assistant -> Message("assistant", t.text)
-                is Turn.Result -> null
+                is Turn.Assistant -> Message("assistant", (t.text + t.calls.joinToString("") { "\n" + ToolText.call(it) }).trim())
+                is Turn.Result -> Message("user", ToolText.result(t, RESULT_MAX))
             } }
             val text = StringBuilder()
+            val reader = ToolText.Reader(tools.map { it.name }.toSet())
+            fun show(s: String) { if (s.isNotEmpty()) { text.append(s); onText(s) } }
+            val instructions = if (tools.isEmpty()) system else system + "\n\n" + ToolText.instructions(tools)
             var failure: Throwable? = null
             runBlocking {
                 val job = launch {
                     try {
-                        LocalModel.answer(c, system, history, onLoading = {}, temperature = (temperature ?: 0.7).toFloat()) { text.append(it); onText(it) }
+                        LocalModel.answer(c, instructions, history, onLoading = {}, temperature = (temperature ?: 0.7).toFloat()) {
+                            if (tools.isEmpty()) show(it)
+                            else if (!reader.complete) { show(reader.feed(it)); if (reader.complete) coroutineContext[Job]?.cancel() }
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { failure = e }
                 }
                 call.attach(job)
                 job.join()
             }
             failure?.let { throw it }
-            return Reply(text.toString(), emptyList())
+            if (tools.isEmpty()) return Reply(text.toString(), emptyList())
+            val (rest, use) = reader.finish()
+            show(rest)
+            return Reply(text.toString(), listOfNotNull(use))
         }
     }
 }

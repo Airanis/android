@@ -30,11 +30,13 @@ open class EntityStore(context: Context, private val kind: String, private val s
         val id = j.optString("id")
         File(dir, "$id.json").writeText(j.toString())
         pending.edit().putBoolean("put:$id", true).apply()
+        HomeWidgets.changed(app, kind)
     }
 
     fun delete(id: String) {
         File(dir, "$id.json").delete()
         pending.edit().remove("put:$id").putBoolean("del:$id", true).apply()
+        HomeWidgets.changed(app, kind)
     }
 
     /** Blocking (Dispatchers.IO): sends local changes, then takes newer copies from the store. */
@@ -49,12 +51,14 @@ open class EntityStore(context: Context, private val kind: String, private val s
             }
         }
         val local = all().associateBy { it.optString("id") }
+        var news = false
         for (r in StoreApi.list(kind, space)) {
-            if (r.deleted) { if (!pending.contains("put:${r.id}")) File(dir, "${r.id}.json").delete(); continue }
+            if (r.deleted) { if (!pending.contains("put:${r.id}") && File(dir, "${r.id}.json").delete()) news = true; continue }
             val remote = r.data ?: continue
             val id = remote.optString("id")
             if (id.isBlank() || pending.contains("del:$id")) continue
-            if ((local[id]?.optLong("updatedAt") ?: -1) < remote.optLong("updatedAt")) File(dir, "$id.json").writeText(remote.toString())
+            if ((local[id]?.optLong("updatedAt") ?: -1) < remote.optLong("updatedAt")) { File(dir, "$id.json").writeText(remote.toString()); news = true }
         }
+        if (news) HomeWidgets.changed(app, kind)
     }
 }

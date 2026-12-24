@@ -83,7 +83,7 @@ object Background {
         var failed = false
         runCatching { ConversationStore(app).sync() }.onFailure { failed = true; SyncHealth.failed(app, "conversations", it) }
         runCatching { Sharing.refresh(app) }.onFailure { Log.w(TAG, "sharing", it) }
-        for ((name, store) in listOf("tasks" to TaskStore(app), "events" to EventStore(app), "projects" to ProjectStore(app), "captures" to CaptureStore(app)))
+        for ((name, store) in listOf("tasks" to TaskStore(app), "events" to EventStore(app), "notes" to NoteStore(app), "projects" to ProjectStore(app), "captures" to CaptureStore(app)))
             runCatching { store.sync() }.onFailure { failed = true; SyncHealth.failed(app, name, it) }
         runCatching { SharedMemories.refresh(app) }
         runCatching { Connectors.announce(app) }.onFailure { Log.w(TAG, "device", it) }

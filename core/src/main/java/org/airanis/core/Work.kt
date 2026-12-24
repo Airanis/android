@@ -92,6 +92,7 @@ class ScheduledTaskStore(context: Context) : EntityStore(context, "scheduled_tas
     companion object {
         /** Blocking: asks the harness to carry the task out now. */
         fun runNow(id: String) {
+            if (Airanis.config.local) { LocalSchedule.enqueue(Airanis.context, id); return }
             Gateway.json(Gateway.request("${Airanis.config.harnessPath}/schedule/run/$id").post(Gateway.body(JSONObject())))
         }
     }
@@ -134,9 +135,18 @@ object VoiceApi {
 /** Translation of one turn of a spoken conversation (harness POST /interpret): the interpreter's server side. */
 object InterpretApi {
     fun translate(text: String, source: String, target: String, sourceName: String, targetName: String, context: List<String>): String =
-        Gateway.json(Gateway.request("${Airanis.config.harnessPath}/interpret").post(Gateway.body(JSONObject()
+        if (Airanis.config.local) local(text, sourceName, targetName, context) else Gateway.json(Gateway.request("${Airanis.config.harnessPath}/interpret").post(Gateway.body(JSONObject()
             .put("text", text).put("source", source).put("target", target).put("source_name", sourceName)
             .put("target_name", targetName).put("context", JSONArray(context.takeLast(4)))))).optString("translation").trim()
+
+    /** Without a server: the same instructions (harness texts, [interpret]) to the model of the settings. */
+    private fun local(text: String, source: String, target: String, context: List<String>): String {
+        val c = Airanis.context
+        val before = context.takeLast(4).filter { it.isNotBlank() }.joinToString("\n") { "- " + it.take(300) }
+        return LocalHarness.once(c, c.getString(R.string.airanis_local_interpret_system),
+            c.getString(R.string.airanis_local_interpret, source, target, text.take(3000)) +
+                (if (before.isEmpty()) "" else "\n\n" + c.getString(R.string.airanis_local_interpret_context) + "\n" + before), 0.2).trim().trim('"', '«', '»', '“', '”', ' ')
+    }
 }
 
 /**
@@ -260,6 +270,7 @@ object HelpApi {
     data class Help(val groups: List<Group>, val pending: Int)
 
     fun get(): Help {
+        if (Airanis.config.local) return local()
         val j = Gateway.json(Gateway.request("${Airanis.config.harnessPath}/help"))
         val g = j.optJSONArray("groups") ?: JSONArray()
         return Help((0 until g.length()).map { i ->
@@ -268,6 +279,14 @@ object HelpApi {
             Group(o.optString("id"), o.optString("label"), o.optString("description"), (0 until ex.length()).map { ex.optString(it) })
         }, j.optInt("pending"))
     }
+}
+
+/** Local mode's help: what its tools do, with sentences to try. */
+private fun local(): HelpApi.Help {
+    val r = Airanis.context.resources
+    // Each line: id | label | description | examples…
+    return HelpApi.Help(r.getStringArray(R.array.airanis_local_help).filter { !it.startsWith("web|") || LocalTools.web(Airanis.context) }.map { l ->
+        l.split('|').let { HelpApi.Group(it[0], it[1], it[2], it.drop(3)) } }, 0)
 }
 
 /** The assistant's personalities (GET/PUT <harness>/assistant…, airanis_harness/personas.py). */

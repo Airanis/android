@@ -65,6 +65,8 @@ object LocalTools {
         add(LocalLlm.ToolSpec("reminder_add", "A reminder on this phone at a given time: a notification, or an alarm that rings.",
             obj("text" to str("What to remind"), "at" to str("YYYY-MM-DDTHH:MM, local time"), "alarm" to bool("Ring like an alarm clock"),
                 required = listOf("text", "at"))))
+        add(LocalLlm.ToolSpec("calculate", "Computes an arithmetic expression exactly. Use it for any calculation.",
+            obj("expression" to str("e.g. (12.5 + 3) * 4, 20% * 85, sqrt(2)"), required = listOf("expression"))))
         if (web(c)) {
             add(LocalLlm.ToolSpec("web_search", "Searches the web: titles, addresses and extracts of the first results. The query leaves the phone.",
                 obj("query" to str("What to search"), required = listOf("query"))))
@@ -156,6 +158,7 @@ object LocalTools {
             Alarms.schedule(c)
             "Set for ${SimpleDateFormat("EEE yyyy-MM-dd HH:mm", Locale.ENGLISH).format(Date(at))}."
         }
+        "calculate" -> a.optString("expression").let { "$it = ${Calculator.text(Calculator.eval(it))}" }
         "web_search" -> search(c, a.optString("query").trim().also { require(it.isNotBlank()) { "query missing" } })
         "web_read" -> read(c, a.optString("url").trim())
         "wikipedia" -> wikipedia(c, a.optString("query").trim(), a.optString("lang").trim().ifBlank { Locale.getDefault().language })
@@ -271,7 +274,8 @@ object LocalTools {
             .joinToString("\n\n") { "${it.optString("title")} (${it.optString("fullurl")})\n${it.optString("extract").take(2500)}" }
     }
 
-    private fun weather(c: Context, place: String, days: Int): String {
+    /** Blocking (network): the weather now and the next days at [place], from Open-Meteo. */
+    fun forecast(c: Context, place: String, days: Int): Forecast {
         require(place.isNotBlank()) { "place missing" }
         val geo = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrlOrNull()!!.newBuilder()
             .addQueryParameter("name", place.substringBefore(',').trim()).addQueryParameter("count", "5")
@@ -287,17 +291,19 @@ object LocalTools {
             .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max")
             .addQueryParameter("timezone", "auto").addQueryParameter("forecast_days", days.toString()).build()
         val w = JSONObject(get(c, Request.Builder().url(url).build()))
-        val now = w.optJSONObject("current") ?: JSONObject()
+        val now = w.optJSONObject("current") ?: error("no forecast")
         val d = w.optJSONObject("daily") ?: JSONObject()
-        val dates = d.optJSONArray("time") ?: JSONArray()
-        return "${p.optString("name")}, ${p.optString("admin1")}, ${p.optString("country")}\n" +
-            "Now: ${now.optDouble("temperature_2m")} °C (feels ${now.optDouble("apparent_temperature")} °C), ${wmo(now.optInt("weather_code"))}, " +
-            "wind ${now.optDouble("wind_speed_10m")} km/h, precipitation ${now.optDouble("precipitation")} mm\n" +
-            (0 until dates.length()).joinToString("\n") { i ->
-                "${dates.optString(i)}: ${wmo(d.optJSONArray("weather_code")?.optInt(i) ?: 0)}, ${d.optJSONArray("temperature_2m_min")?.optDouble(i)}–" +
-                    "${d.optJSONArray("temperature_2m_max")?.optDouble(i)} °C, rain ${d.optJSONArray("precipitation_sum")?.optDouble(i)} mm " +
-                    "(${d.optJSONArray("precipitation_probability_max")?.optInt(i)} %)"
-            }
+        fun at(k: String, i: Int) = d.optJSONArray(k)?.optDouble(i, 0.0) ?: 0.0
+        return Forecast(p.optString("name"), listOf(p.optString("admin1"), p.optString("country")).filter { it.isNotBlank() }.joinToString(", "),
+            System.currentTimeMillis(), now.optDouble("temperature_2m", 0.0), now.optDouble("apparent_temperature", 0.0), now.optInt("weather_code"),
+            now.optDouble("wind_speed_10m", 0.0), now.optDouble("precipitation", 0.0), (0 until (d.optJSONArray("time")?.length() ?: 0)).map { i ->
+                Forecast.Day(d.getJSONArray("time").optString(i), at("weather_code", i).toInt(), at("temperature_2m_min", i), at("temperature_2m_max", i),
+                    at("precipitation_sum", i), at("precipitation_probability_max", i).toInt()) })
+    }
+
+    private fun weather(c: Context, place: String, days: Int): String = forecast(c, place, days).let { f ->
+        "${f.place}, ${f.region}\nNow: ${f.now} °C (feels ${f.feels} °C), ${wmo(f.code)}, wind ${f.wind} km/h, precipitation ${f.wet} mm\n" +
+            f.days.joinToString("\n") { "${it.date}: ${wmo(it.code)}, ${it.min}–${it.max} °C, rain ${it.wet} mm (${it.rain} %)" }
     }
 
     private fun wmo(code: Int) = when (code) {
@@ -305,6 +311,22 @@ object LocalTools {
         51, 53, 55 -> "drizzle"; 56, 57 -> "freezing drizzle"; 61, 63, 65 -> "rain"; 66, 67 -> "freezing rain"
         71, 73, 75 -> "snow"; 77 -> "snow grains"; 80, 81, 82 -> "showers"; 85, 86 -> "snow showers"
         95 -> "thunderstorm"; 96, 99 -> "thunderstorm with hail"; else -> "code $code"
+    }
+}
+
+/** The weather at a place, as asked [at] that time. Codes are WMO's; a day's [Day.rain] is its probability (%), [Day.wet] in mm. */
+data class Forecast(val place: String, val region: String, val at: Long, val now: Double, val feels: Double, val code: Int,
+                    val wind: Double, val wet: Double, val days: List<Day>) {
+    data class Day(val date: String, val code: Int, val min: Double, val max: Double, val wet: Double, val rain: Int)
+
+    fun toJson(): JSONObject = JSONObject().put("place", place).put("region", region).put("at", at).put("now", now).put("feels", feels).put("code", code)
+        .put("wind", wind).put("wet", wet).put("days", JSONArray(days.map { JSONObject().put("date", it.date).put("code", it.code).put("min", it.min)
+            .put("max", it.max).put("wet", it.wet).put("rain", it.rain) }))
+
+    companion object {
+        fun from(j: JSONObject) = Forecast(j.optString("place"), j.optString("region"), j.optLong("at"), j.optDouble("now"), j.optDouble("feels"), j.optInt("code"),
+            j.optDouble("wind"), j.optDouble("wet"), j.getJSONArray("days").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                .map { Day(it.optString("date"), it.optInt("code"), it.optDouble("min"), it.optDouble("max"), it.optDouble("wet"), it.optInt("rain")) })
     }
 }
 

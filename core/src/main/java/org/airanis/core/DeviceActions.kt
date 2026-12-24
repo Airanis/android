@@ -22,7 +22,7 @@ import java.text.Normalizer
 /**
  * Actions on this phone asked by the assistant (harness builtin/phone.py, "device" events): open an app, a timer,
  * the flashlight, the volume, a call or a text made ready (the person presses call or send), directions in the
- * maps app chosen on the phone, a settings panel, the camera. Run here only, with no other service; contacts are
+ * maps app chosen on the phone, a settings panel, the camera, a home screen widget. Run here only, with no other service; contacts are
  * looked up on the phone and never leave it (READ_CONTACTS is asked the first time it is needed).
  */
 object DeviceActions {
@@ -51,6 +51,8 @@ object DeviceActions {
                 }.start()
                 c.getString(R.string.airanis_device_mini_app, a.optString("label").ifBlank { id })
             }
+            // A home screen widget: kept, then Android asks the person where to put it.
+            "widget" -> try { HomeWidgets.offer(c, a) } catch (e: IllegalArgumentException) { c.getString(R.string.airanis_widget_refused, e.message) }
             "timer" -> {
                 activity.startActivity(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, a.optInt("seconds"))
                     .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label").ifBlank { c.getString(R.string.airanis_app_name) })

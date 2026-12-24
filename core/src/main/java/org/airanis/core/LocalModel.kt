@@ -15,7 +15,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * The phone's own language model: answers without a network (or always, if the person wants), text only, no tools.
+ * The phone's own language model: answers without a network (or always, if the person wants), text only. In
+ * local mode it calls the phone's tools too (ToolText).
  * The gateway offers it as the model "phone-llm" ([updates] models: a MediaPipe .task file such as Gemma 3n); the
  * phone downloads it once with Android's download manager (it goes on with the screen off and resumes after a
  * cut), into the app's own storage. Runs on the GPU when the phone allows it, else on the CPU.
@@ -26,7 +27,7 @@ object LocalModel {
     const val OFFLINE = "offline"
     const val ALWAYS = "always"
     private const val MAX_TOKENS = 4096
-    private const val PROMPT_CHARS = 8000            // ~3 characters a token; the rest is for the answer
+    const val PROMPT_CHARS = 8000            // ~3 characters a token; the rest is for the answer
 
     private val lock = Mutex()
     private var engine: LlmInference? = null
@@ -155,17 +156,20 @@ object LocalModel {
     /** The conversation in Gemma's turn format (system text before the first user turn), the latest turns that fit. */
     fun prompt(system: String, messages: List<Message>): String {
         val turns = messages.filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }
+        val room = (PROMPT_CHARS - system.length).coerceAtLeast(PROMPT_CHARS / 4)      // for one message
         val kept = ArrayDeque<Message>()
         var size = system.length
         for (m in turns.asReversed()) {
             if (kept.isNotEmpty() && size + m.content.length > PROMPT_CHARS) break
-            kept.addFirst(m); size += m.content.length
+            kept.addFirst(m); size += minOf(m.content.length, room)
         }
+        // The system text goes with the person's words: never without them.
+        while (kept.size > 1 && kept.first().role != "user") kept.removeFirst()
         return buildString {
             kept.forEachIndexed { i, m ->
                 append(if (m.role == "user") "<start_of_turn>user\n" else "<start_of_turn>model\n")
                 if (i == 0 && m.role == "user" && system.isNotBlank()) append(system.trim()).append("\n\n")
-                append(m.content.takeLast(PROMPT_CHARS).trim()).append("<end_of_turn>\n")
+                append(m.content.takeLast(room).trim()).append("<end_of_turn>\n")
             }
             append("<start_of_turn>model\n")
         }
@@ -184,6 +188,7 @@ object LocalModel {
                 .setModelSuffix("").setSystemPrefix("").setSystemSuffix("").build())
             .build())
         session = s
+        var writing: java.util.concurrent.Future<String>? = null
         try {
             s.addQueryChunk(prompt(system, messages))
             suspendCancellableCoroutine { cont ->
@@ -191,11 +196,15 @@ object LocalModel {
                     if (!partial.isNullOrEmpty()) onText(partial)
                     if (done && cont.isActive) cont.resume(Unit)
                 }
+                writing = future
                 future.addListener({ runCatching { future.get() }.exceptionOrNull()?.let { if (cont.isActive) cont.resumeWithException(it) } }, Runnable::run)
                 cont.invokeOnCancellation { runCatching { s.cancelGenerateResponseAsync() } }
             }
         } finally {
             session = null
+            // Stopped halfway (a tool call read): the engine must be free before the next round starts.
+            writing?.takeIf { !it.isDone }?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { f.get(5, java.util.concurrent.TimeUnit.SECONDS) } } }
             runCatching { s.close() }
         }
     }

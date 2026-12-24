@@ -21,6 +21,7 @@ import org.airanis.core.HarnessApi
 import org.airanis.core.LibraryStore
 import org.airanis.core.Project
 import org.airanis.core.ProjectStore
+import org.airanis.core.Airanis
 import org.airanis.core.R
 
 /** Small round color mark of a project, in lists and the drawer. */
@@ -252,16 +253,17 @@ class ProjectActivity : AppCompatActivity() {
         (window.decorView.findViewWithTag<android.widget.TextView>("title"))?.text = p.name
         page.removeAllViews()
         val docs = LibraryStore(this).list(projectId).size
-        page.addView(Ui.group(this,
+        page.addView(Ui.group(this, *listOfNotNull<View>(
             Ui.listRow(this, getString(R.string.airanis_new_chat), getString(R.string.airanis_new_chat_in_project)) { ChatActivity.open(this, projectId = projectId) },
             Ui.listRow(this, getString(R.string.airanis_library), resources.getQuantityString(R.plurals.airanis_documents, docs, docs)) { LibraryActivity.open(this, projectId) },
             Ui.listRow(this, getString(R.string.airanis_memory), getString(R.string.airanis_project_memory_hint)) { MemoryActivity.open(this, p.memoryName, p.name) },
-            Ui.switchRow(this, getString(R.string.airanis_project_to_main), getString(R.string.airanis_project_to_main_hint), p.toMainMemory) { on ->
+            // Done by the server, each week.
+            if (Airanis.config.local) null else Ui.switchRow(this, getString(R.string.airanis_project_to_main), getString(R.string.airanis_project_to_main_hint), p.toMainMemory) { on ->
                 store.project(projectId)?.let { store.save(it.copy(toMainMemory = on)) }
             },
             Ui.listRow(this, getString(R.string.airanis_workdoc), getString(R.string.airanis_workdoc_hint)) { WorkDocActivity.open(this, projectId, p.name) },
             Ui.listRow(this, getString(R.string.airanis_project_settings), p.instructions.ifBlank { getString(R.string.airanis_project_no_instructions) }) { ProjectEditActivity.edit(this, projectId) },
-        ), Ui.lp().apply { topMargin = Ui.dp(this@ProjectActivity, 8) })
+        ).toTypedArray()), Ui.lp().apply { topMargin = Ui.dp(this@ProjectActivity, 8) })
         val subs = store.list().filter { it.parentId == projectId && !it.archived }
         if (subs.isNotEmpty()) {
             page.addView(Ui.section(this, getString(R.string.airanis_sub_projects)))

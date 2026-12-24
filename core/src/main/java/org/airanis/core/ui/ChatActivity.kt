@@ -1058,8 +1058,8 @@ open class ChatActivity : AppCompatActivity() {
         send.contentDescription = getString(if (isSending()) R.string.airanis_stop else R.string.airanis_send)
     }
 
-    /** The assistant can make one: it is the server's tools that do, for a chat that is kept and led by the model. */
-    private fun mayMakeApp() = !conversation.isTheirs && !Airanis.config.local && !conversation.temporary && Auth(this).isSignedIn &&
+    /** The assistant can make one, with its tools (the server's, or the phone's in local mode), for a chat that is kept and led by the model. */
+    private fun mayMakeApp() = !conversation.isTheirs && !conversation.temporary && Auth(this).isSignedIn &&
         conversation.extra.optJSONObject("miniapp")?.let { it.has("responder") || it.optBoolean("only") } != true
 
     /** The top bar's button: opens this chat's app; without one, asks the assistant to make it. */
@@ -1200,6 +1200,9 @@ open class ChatActivity : AppCompatActivity() {
      *  visible on top of each other. */
     private val hintPrefs by lazy { getSharedPreferences("airanis_hints", MODE_PRIVATE) }
 
+    private var pressLogo: () -> Unit = {}
+    private val pressAgain = Runnable { pressLogo() }
+
     /** The finger pressing the logo (home page), shown until the mini-app grid has been opened once. */
     private fun logoHint(show: Boolean) {
         val finger = homeFace.findViewWithTag<View>("logo_finger") ?: return
@@ -1207,6 +1210,7 @@ open class ChatActivity : AppCompatActivity() {
         val on = show && !hintPrefs.getBoolean("grid_opened", false)
         caption?.visibility = if (on) View.VISIBLE else View.GONE
         finger.animate().cancel()
+        finger.removeCallbacks(pressAgain)        // else each return to the home page adds one more loop
         if (!on) { finger.alpha = 0f; return }
         val d = resources.displayMetrics.density
         fun press() {
@@ -1218,13 +1222,14 @@ open class ChatActivity : AppCompatActivity() {
                         .withEndAction { l.animate().scaleX(1f).scaleY(1f).setDuration(160) } }
                     finger.animate().scaleX(1f).scaleY(1f).setDuration(160).withEndAction {
                         finger.animate().alpha(0f).setStartDelay(500).setDuration(400).withEndAction {
-                            finger.animate().setStartDelay(0); finger.postDelayed({ press() }, 1400)
+                            finger.animate().setStartDelay(0); finger.postDelayed(pressAgain, 1400)
                         }
                     }
                 }
             }
         }
-        finger.post { press() }
+        pressLogo = { press() }
+        finger.post(pressAgain)
     }
 
     private fun flip(toGrid: Boolean) {
@@ -2007,6 +2012,7 @@ open class ChatActivity : AppCompatActivity() {
             "interpreter" -> item(R.string.airanis_interpreter, R.drawable.airanis_ic_translate) { InterpreterActivity.open(this) }
             "jobs" -> item(R.string.airanis_jobs, R.drawable.airanis_ic_jobs) { startActivity(Intent(this, JobsActivity::class.java)) }
             "scheduled" -> item(R.string.airanis_scheduled, R.drawable.airanis_ic_schedule) { startActivity(Intent(this, ScheduledTasksActivity::class.java)) }
+            "home_widgets" -> item(R.string.airanis_widgets, R.drawable.airanis_ic_tune) { startActivity(Intent(this, HomeWidgetsActivity::class.java)) }
             "archives" -> item(R.string.airanis_archives, R.drawable.airanis_ic_archive) { startActivity(Intent(this, ArchivedActivity::class.java)) }
             "artifacts" -> item(R.string.airanis_artifacts, R.drawable.airanis_ic_apps) { startActivity(Intent(this, ArtifactsActivity::class.java)) }
             "copy" -> if (m == null) null else item(R.string.airanis_copy, R.drawable.airanis_ic_copy) { copyMessage(position) }

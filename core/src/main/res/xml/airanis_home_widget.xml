@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets made by the assistant (HomeWidgets.kt): one kind, updated each hour and when what it shows changes. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="org.airanis.core.ui.HomeWidgetsActivity"
+    android:description="@string/airanis_widgets_hint"
+    android:initialLayout="@layout/airanis_widget"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="60dp"
+    android:previewImage="@drawable/airanis_logo"
+    android:previewLayout="@layout/airanis_widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="3600000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

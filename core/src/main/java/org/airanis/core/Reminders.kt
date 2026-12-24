@@ -85,6 +85,7 @@ object Alarms {
         }
         for (old in prefs.getStringSet("ids", emptySet()).orEmpty() - wanted) am.cancel(intent(app, old))
         prefs.edit().putStringSet("ids", wanted).apply()
+        LocalSchedule.schedule(app)
     }
 
     private fun open(c: Context) = PendingIntent.getActivity(c, 1, Intent(c, RemindersActivity::class.java),

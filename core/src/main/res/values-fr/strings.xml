@@ -1200,4 +1200,61 @@
     <string name="airanis_invite_failed">Non envoyé, pas de partage avec %1$s : %2$s</string>
     <string name="airanis_message_shared_hint">Message, @ pour mentionner</string>
     <string name="airanis_delete_shared_confirm">Cette conversation est partagée : elle disparaîtra pour tout le monde. La supprimer ?</string>
+    <string name="airanis_local_page_made">création</string>
+    <string name="airanis_local_page_changed">modification</string>
+    <string name="airanis_local_checklist_found">trouvés</string>
+    <string name="airanis_local_checklist_all">Tout est trouvé</string>
+    <string name="airanis_local_interpret_system">Tu es interprète entre deux personnes qui se parlent. Tu traduis ce que l’une dit dans la langue de l’autre, comme un interprète le dirait à voix haute : naturel, fidèle, même registre (tutoiement, politesse), sans rien ajouter ni expliquer. Réponds uniquement par la traduction.</string>
+    <string name="airanis_local_interpret">Traduis de cette langue (%1$s) vers celle-ci (%2$s) ce que la personne vient de dire.\n\nCe qu’elle a dit : %3$s</string>
+    <string name="airanis_local_interpret_context">Derniers échanges (contexte, à ne pas traduire) :</string>
+    <string name="airanis_widgets">Widgets d’accueil</string>
+    <string name="airanis_widgets_hint">Widgets faits par l’assistant : décrivez celui que vous voulez dans le chat (tâches, calendrier, météo, note, compte à rebours, boutons).</string>
+    <string name="airanis_widgets_none">Aucun widget pour le moment</string>
+    <string name="airanis_widget_new">Décrire un widget dans le chat</string>
+    <string name="airanis_widget_new_prompt">"Fais-moi un widget pour l’écran d’accueil avec "</string>
+    <string name="airanis_widget_choose">Choisissez le widget à afficher ici</string>
+    <string name="airanis_widget_nothing">Rien à afficher</string>
+    <string name="airanis_widget_place">Mettre sur l’écran d’accueil</string>
+    <string name="airanis_widget_placed">Sur l’écran d’accueil</string>
+    <string name="airanis_widget_confirm">Confirmez pour le mettre sur l’écran d’accueil</string>
+    <string name="airanis_widget_by_hand">Gardé. Appuyez longuement sur l’écran d’accueil, Widgets, Airanis, puis choisissez-le</string>
+    <string name="airanis_widget_changed">Widget modifié : %1$s</string>
+    <string name="airanis_widget_refused">Widget non créé : %1$s</string>
+    <string name="airanis_widget_delete_confirm">Supprimer le widget « %1$s » ?</string>
+    <string name="airanis_widget_change_prompt">"Dans le widget « %1$s », "</string>
+    <string name="airanis_widget_change_context">La personne veut modifier ce widget de l’écran d’accueil. Appelle home_widget avec le même titre et tous ses blocs, modifiés comme demandé. Le widget actuel : %1$s</string>
+    <string name="airanis_widget_weather">météo à %1$s</string>
+    <string name="airanis_widget_weather_note">La météo est demandée par le téléphone à Open-Meteo, qui reçoit la ville et l’adresse IP du téléphone.</string>
+    <string name="airanis_widget_weather_wait">Prévisions en route</string>
+    <string name="airanis_widget_weather_at">Prévisions du %1$s</string>
+    <string name="airanis_widget_no_task">Aucune tâche</string>
+    <string name="airanis_widget_no_event">Aucun événement</string>
+    <string name="airanis_widget_no_reminder">Aucun rappel</string>
+    <string name="airanis_widget_no_note">Pas de note « %1$s »</string>
+    <string name="airanis_widget_more">%1$d de plus</string>
+    <string name="airanis_widget_tick">Fait : %1$s</string>
+    <string name="airanis_widget_ticked">Tâche faite</string>
+    <string name="airanis_widget_today">Aujourd’hui</string>
+    <string name="airanis_widget_tomorrow">Demain</string>
+    <string name="airanis_sky_clear">ciel clair</string>
+    <string name="airanis_sky_cloudy">éclaircies</string>
+    <string name="airanis_sky_overcast">couvert</string>
+    <string name="airanis_sky_fog">brouillard</string>
+    <string name="airanis_sky_drizzle">bruine</string>
+    <string name="airanis_sky_rain">pluie</string>
+    <string name="airanis_sky_snow">neige</string>
+    <string name="airanis_sky_showers">averses</string>
+    <string name="airanis_sky_storm">orage</string>
+    <plurals name="airanis_widget_in_days"><item quantity="one">Dans %d jour</item><item quantity="other">Dans %d jours</item></plurals>
+    <plurals name="airanis_widget_days_ago"><item quantity="one">Il y a %d jour</item><item quantity="other">Il y a %d jours</item></plurals>
+    <!-- id | label | description | sentences to try… -->
+    <string-array name="airanis_local_help">
+        <item>memory|Mémoire|Ce que l’assistant retient de vous, sur ce téléphone.|Retiens que je suis allergique aux noix|Que sais-tu de ma sœur ?</item>
+        <item>documents|Documents|Les fichiers de votre bibliothèque, lus par l’assistant.|Que dit mon bail sur le préavis ?|Résume la notice du lave-linge</item>
+        <item>planner|Organisation|Tâches, notes, calendrier et rappels de ce téléphone.|Ajoute du pain et du lait à mes tâches|Qu’est-ce que j’ai cette semaine ?|Rappelle-moi d’appeler le garage demain à 9 h</item>
+        <item>schedule|Tâches planifiées|Des consignes exécutées seules, à l’heure choisie.|Chaque matin à 8 h, résume ma journée et mes tâches ouvertes</item>
+        <item>artifacts|Pages et listes|De petites apps attachées à une conversation.|Fais une liste à cocher pour ma valise|Transforme cette conversation en mini-app</item>
+        <item>phone|Ce téléphone|Minuteur, lampe, appels et SMS préparés, itinéraire, widgets de l’écran d’accueil.|Mets un minuteur de 10 minutes|Fais-moi un widget avec mes tâches du jour et la météo à Quimper</item>
+        <item>web|Web|Recherches, pages, Wikipédia et météo, depuis le téléphone.|Quel temps fera-t-il demain à Lyon ?|Cherche les horaires du Louvre</item>
+    </string-array>
 </resources>

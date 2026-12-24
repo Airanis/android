@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/airanis_widget_background"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:padding="14dp">
+    <TextView
+        android:id="@+id/airanis_widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingBottom="6dp"
+        android:text="@string/airanis_app_name"
+        android:textColor="@color/airanis_accent"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+    <ListView
+        android:id="@+id/airanis_widget_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@null"
+        android:scrollbars="none" />
+    <TextView
+        android:id="@+id/airanis_widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="@string/airanis_widget_choose"
+        android:textColor="@color/airanis_muted"
+        android:textSize="14sp" />
+</LinearLayout>

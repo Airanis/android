@@ -46,6 +46,9 @@ class LibraryStore(context: Context) : EntityStore(context, "library") {
     fun list(projectId: String?): List<LibraryDoc> = all().map(LibraryDoc::from).filter { it.id.isNotBlank() && it.projectId == projectId }
     fun everything(): List<LibraryDoc> = all().map(LibraryDoc::from).filter { it.id.isNotBlank() }
 
+    /** Local mode: the files themselves, on the phone. */
+    private fun kept(id: String) = java.io.File(java.io.File(app.filesDir, "library-files").apply { mkdirs() }, java.io.File(id).name)
+
     /** Blocking (network): reads the file, keeps it in the store, indexes its passages in [memory]. */
     fun add(uri: Uri, projectId: String?, memory: String): LibraryDoc {
         val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -56,7 +59,8 @@ class LibraryStore(context: Context) : EntityStore(context, "library") {
         val text = TextExtract.text(app, name, mime, bytes) ?: throw IllegalArgumentException("unsupported")
         if (text.isBlank()) throw IllegalArgumentException("empty")
         val doc = LibraryDoc(name = name, mime = mime, size = bytes.size.toLong(), projectId = projectId, memory = memory)
-        Gateway.json(Gateway.request("${Airanis.config.storePath}/attachments/${doc.id}")
+        if (Airanis.config.local) kept(doc.id).writeBytes(bytes)
+        else Gateway.json(Gateway.request("${Airanis.config.storePath}/attachments/${doc.id}")
             .header("X-Airanis-Filename", name.filter { it.code in 32..126 }.ifBlank { "document" })
             .put(bytes.toRequestBody(mime.toMediaTypeOrNull())))
         val passages = TextExtract.passages(text).map { it to JSONObject().put("title", name).put("doc", doc.id) }
@@ -69,12 +73,13 @@ class LibraryStore(context: Context) : EntityStore(context, "library") {
     /** Blocking (network): removes the passages, the file and the entry. */
     fun remove(doc: LibraryDoc) {
         runCatching { MemoryApi.index(doc.memory, doc.group, emptyList()) }
-        runCatching { Gateway.json(Gateway.request("${Airanis.config.storePath}/attachments/${doc.id}").delete()) }
+        if (Airanis.config.local) kept(doc.id).delete()
+        else runCatching { Gateway.json(Gateway.request("${Airanis.config.storePath}/attachments/${doc.id}").delete()) }
         delete(doc.id)
     }
 
     /** Blocking (network): the original file. */
-    fun file(doc: LibraryDoc): ByteArray = Gateway.http.newCall(Gateway.request("${Airanis.config.storePath}/attachments/${doc.id}").build())
+    fun file(doc: LibraryDoc): ByteArray = if (Airanis.config.local) kept(doc.id).readBytes() else Gateway.http.newCall(Gateway.request("${Airanis.config.storePath}/attachments/${doc.id}").build())
         .execute().use { r -> check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.bytes() }
 }
 

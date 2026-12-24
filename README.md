@@ -175,12 +175,37 @@ server: transcription, editing…), and stays with the conversation, like the so
 end" works on the last one. A sound a tool made plays under its answer (touch to play or stop, long press to open
 it in another app).
 
+## Without a server
+
+Everything stays on the phone (`Local*.kt`), with a third-party API or the phone's own model:
+
+- the memory, tasks, notes, calendar and reminders, read and written by the assistant; projects and their work document;
+- the library: the documents' files and their text, searched and read by the assistant;
+- pages, checklists and the app of a chat; the interpreter and the voice assistant (with the phone's own voices);
+- scheduled tasks, carried out at their time by the phone, even asleep (Android may delay them to save the battery);
+  the answer comes as a notification. Nothing acts on the phone while nobody is there;
+- web search, pages, Wikipedia and the weather, asked by the phone itself (Settings turns them off).
+
+Without a third-party API and with the web off, nothing leaves the phone.
+
+## Home screen widgets
+
+"Make me a widget with my tasks and the weather in Quimper": the assistant describes it with ready-made blocks (text,
+tasks, calendar, reminders, a note, weather, a countdown, buttons), the app checks the description and draws it, no
+code is ever run (`HomeWidgets.kt`; the tool is the harness's `phone` extension, or the phone's own without a server).
+Android asks where to put it. A task is ticked from the widget, a button opens the chat with a sentence ready. Asking
+for a change replaces the widget of the same title; Data › Home screen widgets lists them. Updated when what it shows
+changes, and each hour; the last forecast is kept offline. The weather is asked by the phone to Open-Meteo. What a
+widget shows is seen by anyone who sees the screen: nothing of the vault, the messages or the memory can go in one.
+
 ## The phone's own model
 
 Settings › Model on the phone downloads, once, the language model the gateway offers as `phone-llm` (`[updates]
 models`, a MediaPipe `.task` file such as Gemma 3n E4B, about 4 GB) with Android's download manager. The chat then
-answers on the phone when there is no network (or always, or never: Settings), text only, without tools, web or
-memory; such answers are marked "Answered on the phone". GPU when the phone allows it, else CPU; arm64 phones.
+answers on the phone when there is no network (or always, or never: Settings), text only; with a server, without
+tools, web or memory. Without a server it uses the phone's tools like a third-party API does, except writing whole
+pages: MediaPipe has no tool calls, so they are written in the text (`ToolText`); a small model still gets some of
+them wrong. Such answers are marked "Answered on the phone". GPU when the phone allows it, else CPU; arm64 phones.
 `LocalModel` in core.
 
 ## Anonymizer

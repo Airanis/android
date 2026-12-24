@@ -38,7 +38,7 @@ object HarnessApi {
     }
 
     /** Publishing artifacts (harness builtin/artifacts.py): {"enabled", "url"}. */
-    fun publishing(): JSONObject = Gateway.json(Gateway.request("$base/artifacts/publishing"))
+    fun publishing(): JSONObject = if (Airanis.config.local) JSONObject() else Gateway.json(Gateway.request("$base/artifacts/publishing"))
 
     /** Publishes the latest version of an artifact (or replaces its copy, same address): {"slug", "url", "version", "at"}. */
     fun publish(id: String): JSONObject = Gateway.json(Gateway.request("$base/artifacts/${android.net.Uri.encode(id)}/publish").post(Gateway.body(JSONObject())))
@@ -73,7 +73,7 @@ object HarnessApi {
         if (Airanis.config.local) {
             KeepAliveService.around(Airanis.context) {
                 LocalHarness.chat(messages, options, if (options.temporary) emptyList() else memories, instructions,
-                    conversationId, assistant, capture, onCall, onEvent)
+                    conversationId, assistant, capture, projectId, onCall = onCall, onEvent = onEvent)
             }
             return
         }

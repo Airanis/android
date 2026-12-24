@@ -13,7 +13,11 @@ object StoreApi {
     private fun enc(s: String) = Uri.encode(s)
     private fun space(s: String) = if (s.isBlank()) "" else "?space=${enc(s)}"
 
+    /** Local mode: the same documents, on the phone only. */
+    private fun phone(kind: String) = if (Airanis.config.local) EntityStore(Airanis.context, kind) else null
+
     fun list(kind: String, space: String = ""): List<Record> {
+        phone(kind)?.let { s -> return s.all().map { Record(it.optString("id"), it, 0, false) } }
         val j = Gateway.json(Gateway.request("$base/entities/${enc(kind)}${space(space)}"))
         val arr = j.optJSONArray("records") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
@@ -49,6 +53,7 @@ object StoreApi {
 
     /** Saves a document; the store keeps the newest by `updatedAt` when no version is given. */
     fun put(kind: String, id: String, data: JSONObject, space: String = "") {
+        phone(kind)?.let { it.save(data); return }
         Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${space(space)}").put(Gateway.body(data)))
     }
 
@@ -84,6 +89,7 @@ object StoreApi {
         record(Gateway.json(Gateway.request("$base/shared/${enc(owner)}/${enc(kind)}/${enc(id)}")))
 
     fun delete(kind: String, id: String, space: String = "") {
+        phone(kind)?.let { it.delete(id); return }
         Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${space(space)}").delete())
     }
 

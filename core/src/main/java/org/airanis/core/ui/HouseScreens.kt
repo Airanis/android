@@ -470,7 +470,8 @@ class ArtifactsActivity : AppCompatActivity() {
 
 fun libraryTabs(a: Activity, current: String): View = Ui.row(a).apply {
     setPadding(Ui.dp(a, Ui.GUTTER), Ui.dp(a, 2), Ui.dp(a, Ui.GUTTER), Ui.dp(a, 6))
-    listOf("documents" to R.string.airanis_documents_tab, "captures" to R.string.airanis_captures, "creations" to R.string.airanis_creations,
+    // Without a server: the documents only.
+    if (!org.airanis.core.Airanis.config.local) listOf("documents" to R.string.airanis_documents_tab, "captures" to R.string.airanis_captures, "creations" to R.string.airanis_creations,
         "vault" to R.string.airanis_vault).forEach { (id, label) ->
         addView(Ui.chip(a, a.getString(label), id == current) {
             if (id == current) return@chip

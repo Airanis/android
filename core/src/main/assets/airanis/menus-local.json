@@ -5,6 +5,12 @@
       "action": "temporary"
     },
     {
+      "action": "chat_app"
+    },
+    {
+      "action": "assistant"
+    },
+    {
       "action": "erase"
     }
   ],
@@ -17,6 +23,9 @@
           },
           {
             "action": "projects"
+          },
+          {
+            "action": "library"
           }
         ]
       },
@@ -37,6 +46,15 @@
           },
           {
             "action": "reminders"
+          },
+          {
+            "action": "artifacts"
+          },
+          {
+            "action": "scheduled"
+          },
+          {
+            "action": "home_widgets"
           }
         ]
       }
