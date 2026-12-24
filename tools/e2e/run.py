@@ -129,7 +129,7 @@ def first_launch(p, api, old=False):
     if any(n["package"].endswith("permissioncontroller") for n in p.nodes()):
         assert old, "a permission is asked at the first launch"
         p.tap("^Don.t allow$")
-    settings(p)
+    settings(p); model_tab(p)
     p.tap("^API address$", scroll=True); p.tap(cls="EditText"); p.type(f"http://10.0.2.2:{api}/v1"); p.tap("^OK$")
     p.tap("^API key$", scroll=True); p.tap(cls="EditText"); p.type(KEY); p.tap("^OK$")
     p.find("fake-model|Automatic|10\\.0\\.2\\.2", scroll=True); p.shot("settings")
@@ -142,6 +142,11 @@ def settings(p):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", bounds[0]["bounds"]))
     p.sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"); time.sleep(.8)
     p.tap("^Settings$")
+
+
+def model_tab(p):
+    """Since 0.3.0 what answers (phone, server, API) has its own tab in Settings."""
+    if any(p.match(n, "^Model$", None) for n in p.nodes()) and any(p.match(n, "^General$", None) for n in p.nodes()): p.tap("^Model$")
 
 
 def back_to_chat(p):
@@ -177,12 +182,12 @@ def check_sheet(p):
 def names(p, source):
     """The name finder (GLiNER): downloaded from the settings like a person ("download"), or a folder put on the phone."""
     if source == "download":
-        settings(p); p.tap("^Name finder", scroll=True); p.find("^Ready: names", wait=600); p.shot("name-finder"); back_to_chat(p)
+        settings(p); model_tab(p); p.tap("^Name finder", scroll=True); p.find("^Ready: names", wait=600); p.shot("name-finder"); back_to_chat(p)
     else:
         folder = f"/sdcard/Android/data/{PKG}/files/phone-ner"
         p.adb("root"); time.sleep(3); p.adb("wait-for-device"); p.sh(f"mkdir -p {folder}")
         for f in ("model.onnx", "model.onnx.data", "tokenizer.json"): p.adb("push", os.path.join(source, f), f"{folder}/{f}", timeout=300)
-        p.sh(f"touch {folder}/.complete"); settings(p); p.find("^Ready: names", scroll=True); p.shot("name-finder"); back_to_chat(p)
+        p.sh(f"touch {folder}/.complete"); settings(p); model_tab(p); p.find("^Ready: names", scroll=True); p.shot("name-finder"); back_to_chat(p)
     before = len(SEEN)
     p.tap(cls="EditText"); p.type("Je suis Bastien Kermadec et ma soeur Helene habite a Quimper"); p.tap("^Send$")
     p.find("RECEIVED.*Bastien Kermadec.*END", wait=120); p.shot("names-restored")

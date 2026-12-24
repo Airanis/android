@@ -59,8 +59,8 @@ object Menus {
     fun settingsTabs(c: Context): List<Tab> {
         val arr = root(c).optJSONObject("settings")?.optJSONArray("tabs")
         val tabs = if (arr == null) listOf(
-            Tab("general", "@airanis_tab_general", listOf("models", "chat", "messages", "notifications", "app", "parental", "account", "about")),
-            Tab("tools", "@airanis_tab_tools", emptyList()),
+            Tab("general", "@airanis_tab_general", listOf("chat", "messages", "notifications", "app", "parental", "account", "about")),
+            Tab("model", "@airanis_tab_model", listOf("models", "phone_model")), Tab("tools", "@airanis_tab_tools", emptyList()),
             Tab("assistant", "@airanis_assistant", emptyList()), Tab("miniapps", "@airanis_mini_apps", emptyList()))
         else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { t ->
             val g = t.optJSONArray("groups") ?: JSONArray()

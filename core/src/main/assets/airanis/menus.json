@@ -149,6 +149,9 @@
       "title": "@airanis_way_of_answering",
       "items": [
         {
+          "action": "who_answers"
+        },
+        {
           "action": "think"
         },
         {
@@ -273,8 +276,6 @@
         "id": "general",
         "title": "@airanis_tab_general",
         "groups": [
-          "models",
-          "phone_model",
           "chat",
           "appearance",
           "messages",
@@ -285,6 +286,14 @@
           "parental",
           "account",
           "about"
+        ]
+      },
+      {
+        "id": "model",
+        "title": "@airanis_tab_model",
+        "groups": [
+          "models",
+          "phone_model"
         ]
       },
       {

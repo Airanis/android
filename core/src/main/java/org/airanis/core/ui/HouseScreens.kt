@@ -470,9 +470,9 @@ class ArtifactsActivity : AppCompatActivity() {
 
 fun libraryTabs(a: Activity, current: String): View = Ui.row(a).apply {
     setPadding(Ui.dp(a, Ui.GUTTER), Ui.dp(a, 2), Ui.dp(a, Ui.GUTTER), Ui.dp(a, 6))
-    // Without a server: the documents only.
-    if (!org.airanis.core.Airanis.config.local) listOf("documents" to R.string.airanis_documents_tab, "captures" to R.string.airanis_captures, "creations" to R.string.airanis_creations,
-        "vault" to R.string.airanis_vault).forEach { (id, label) ->
+    // Without a server: the documents and the vault.
+    listOf("documents" to R.string.airanis_documents_tab, "captures" to R.string.airanis_captures, "creations" to R.string.airanis_creations,
+        "vault" to R.string.airanis_vault).filter { !org.airanis.core.Airanis.config.local || it.first in setOf("documents", "vault") }.forEach { (id, label) ->
         addView(Ui.chip(a, a.getString(label), id == current) {
             if (id == current) return@chip
             val target = when (id) { "creations" -> CreationsActivity::class.java; "vault" -> VaultActivity::class.java
@@ -541,7 +541,7 @@ class VaultActivity : AppCompatActivity() {
             !Auth(c).isSignedIn -> page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_sign_in_first))), Ui.lp())
             s == null -> page.addView(Ui.group(c, Ui.listRow(c, getString(if (failed) R.string.airanis_unavailable else R.string.airanis_loading))), Ui.lp())
             !s.exists -> {
-                page.addView(c.note(getString(R.string.airanis_vault_intro)))
+                page.addView(c.note(getString(if (org.airanis.core.Airanis.config.local) R.string.airanis_vault_intro_local else R.string.airanis_vault_intro)))
                 page.addView(Ui.button(c, getString(R.string.airanis_vault_create)) { create() }, Ui.lp())
             }
             !s.open -> {

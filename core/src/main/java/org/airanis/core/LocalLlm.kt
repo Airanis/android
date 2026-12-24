@@ -41,8 +41,23 @@ object LocalLlm {
     }
 
     /** The one this message uses: the API when it is on and filled in, else the phone's model (null: none yet). */
+    /** Who answers without a server: [LocalModel.ALWAYS] the phone, [LocalModel.NEVER] the API, [LocalModel.OFFLINE] the API
+     *  and, without a network, the phone; null: nobody yet. What is missing leaves its place to the other. */
+    fun source(c: Context): String? = when {
+        CloudApi.active(c) -> if (LocalModel.ready(c)) LocalModel.mode else LocalModel.NEVER
+        LocalModel.ready(c) -> LocalModel.ALWAYS
+        else -> null
+    }
+
+    /** The next answer is the API's. */
+    fun byApi(c: Context): Boolean = when (source(c)) {
+        LocalModel.NEVER -> true
+        LocalModel.OFFLINE -> Net.online(c)
+        else -> false
+    }
+
     fun provider(c: Context): Provider? = when {
-        CloudApi.active(c) -> if (CloudApi.isClaude(CloudApi.url(c))) Claude(CloudApi.url(c), CloudApi.model(c).ifBlank { CLAUDE_DEFAULT }, CloudApi.key(c))
+        byApi(c) -> if (CloudApi.isClaude(CloudApi.url(c))) Claude(CloudApi.url(c), CloudApi.model(c).ifBlank { CLAUDE_DEFAULT }, CloudApi.key(c))
             else OpenAi(CloudApi.url(c), CloudApi.model(c), CloudApi.key(c))
         LocalModel.ready(c) -> Phone(c)
         else -> null
@@ -257,15 +272,22 @@ object LocalLlm {
             } }
             val text = StringBuilder()
             val reader = ToolText.Reader(tools.map { it.name }.toSet())
-            fun show(s: String) { if (s.isNotEmpty()) { text.append(s); onText(s) } }
+            val repeats = ToolText.Repeats()
+            fun put(s: String) { if (s.isNotEmpty()) { text.append(s); onText(s) } }
+            fun show(s: String) = put(repeats.feed(s))
             val instructions = if (tools.isEmpty()) system else system + "\n\n" + ToolText.instructions(tools)
             var failure: Throwable? = null
+            var extra = 0
             runBlocking {
                 val job = launch {
                     try {
-                        LocalModel.answer(c, instructions, history, onLoading = {}, temperature = (temperature ?: 0.7).toFloat()) {
-                            if (tools.isEmpty()) show(it)
-                            else if (!reader.complete) { show(reader.feed(it)); if (reader.complete) coroutineContext[Job]?.cancel() }
+                        LocalModel.answer(c, instructions, history, onLoading = {}, temperature = (temperature ?: 0.7).toFloat().let { if (tools.isEmpty()) it else minOf(it, 0.1f) }) {
+                            if (repeats.stuck) coroutineContext[Job]?.cancel()
+                            else if (tools.isEmpty()) show(it)
+                            else if (!reader.complete) show(reader.feed(it))
+                            // The call is whole: the model mostly stops there by itself. Cut only if it goes on, since
+                            // MediaPipe never gives back the memory of a model whose answer was cancelled.
+                            else if (++extra > 40) coroutineContext[Job]?.cancel()
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { failure = e }
                 }
@@ -273,9 +295,9 @@ object LocalLlm {
                 job.join()
             }
             failure?.let { throw it }
-            if (tools.isEmpty()) return Reply(text.toString(), emptyList())
+            if (tools.isEmpty()) { put(repeats.finish()); return Reply(text.toString(), emptyList()) }
             val (rest, use) = reader.finish()
-            show(rest)
+            show(rest); put(repeats.finish())
             return Reply(text.toString(), listOfNotNull(use))
         }
     }

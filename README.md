@@ -71,7 +71,7 @@ An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e
 `add_to_library`, `memory`, `email`, `search`, `tasks`, `calendar`, `notes`, `pin`, `archive` (the open conversation),
 `archives`, `artifacts` (pages and small apps the assistant made: changed with it, published when the server allows it), `jobs` (work in progress), `scheduled` (scheduled tasks), `reminders`, `move` (the open conversation to a
 project), `to_project` (a project made of it), `share_conversation` (with people of the server), `assistant` (voice assistant), `interpreter` (spoken translation between two people),
-`pin_message` (message menu), `pinned_messages`, `action` (action mode, in the "+" menu), `actions`, `help`.
+`who_answers` (the phone's model, the server or an API), `pin_message` (message menu), `pinned_messages`, `action` (action mode, in the "+" menu), `actions`, `help`.
 Titled sections of the drawer fold, folded by default (the choice is remembered).
 
 A long press on an entry of the drawer pins it under the message field of the home page (4 at most); the pins
@@ -186,7 +186,15 @@ Everything stays on the phone (`Local*.kt`), with a third-party API or the phone
   the answer comes as a notification. Nothing acts on the phone while nobody is there;
 - web search, pages, Wikipedia and the weather, asked by the phone itself (Settings turns them off).
 
+- archives, pinned messages, and a vault kept on the phone (`LocalVault`): files encrypted, opened by a code or by the
+  recovery key shown once.
+
 Without a third-party API and with the web off, nothing leaves the phone.
+
+Settings › Back up everything writes chats, memory, tasks, notes, documents, vault and settings into one file encrypted
+with a password (`Backup`: AES-256-GCM, key by PBKDF2), wherever Android's file picker can put it; Restore a backup
+replaces what the phone holds with it, all or nothing. The API key and the model are not in it. Without the password the
+file cannot be read.
 
 ## Home screen widgets
 
@@ -204,9 +212,15 @@ Settings › Model on the phone downloads, once, the language model the gateway 
 models`, a MediaPipe `.task` file such as Gemma 3n E4B, about 4 GB) with Android's download manager. The chat then
 answers on the phone when there is no network (or always, or never: Settings), text only; with a server, without
 tools, web or memory. Without a server it uses the phone's tools like a third-party API does, except writing whole
-pages: MediaPipe has no tool calls, so they are written in the text (`ToolText`); a small model still gets some of
-them wrong. Such answers are marked "Answered on the phone". GPU when the phone allows it, else CPU; arm64 phones.
+pages; Settings › Model (also "Who answers" in the "+" of the chat)
+chooses the phone, the server or a third-party API, with the phone taking over without a network, and deletes nothing. MediaPipe has no tool calls, so they are written in the text (`ToolText`), and only the tools that the person's words
+point to are shown, with examples (`PhoneTools`, French and English); a small model still gets some of them wrong. Such answers are marked "Answered on the phone". GPU when the phone allows it, else CPU; arm64 phones.
 `LocalModel` in core.
+
+Without a server, Settings lists models that download without an account, their SHA-256 checked, on Wi-Fi
+(or with mobile data, never roaming, once the person has agreed to it): Qwen 2.5 1.5B
+(1.6 GB) and Phi-4 mini (3.9 GB). Several can be kept: a touch chooses the
+one that answers, only one is in memory, given back three minutes after the last answer. Gemma asks for a Hugging Face account: its page opens, and the file is imported.
 
 ## Anonymizer
 

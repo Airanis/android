@@ -1490,11 +1490,14 @@ open class ChatActivity : AppCompatActivity() {
         job = lifecycleScope.launch(Dispatchers.IO) {
             val buffer = StringBuilder()
             var failed: String? = null
+            val repeats = org.airanis.core.ToolText.Repeats()
             try {
                 org.airanis.core.LocalModel.answer(this@ChatActivity, system, history,
                     onLoading = { update(buffer.toString(), getString(R.string.airanis_local_loading)) }) { piece ->
-                    buffer.append(piece); update(buffer.toString(), null)
+                    buffer.append(repeats.feed(piece)); update(buffer.toString(), null)
+                    if (repeats.stuck) job?.cancel()          // going round in circles: what was written stays
                 }
+                buffer.append(repeats.finish())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // stopped: what was written stays
             } catch (e: Throwable) {
@@ -1789,8 +1792,9 @@ open class ChatActivity : AppCompatActivity() {
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT).format(java.util.Date())
         val base = conversation.title.ifBlank { getString(R.string.airanis_answer) }.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().take(40).ifBlank { "message" }
         lifecycleScope.launch(Dispatchers.IO) {
-            val ok = runCatching { org.airanis.core.Vault.add(org.airanis.core.Files.Picked("$base $stamp.md", "text/markdown", m.content.toByteArray()), "chat") }.isSuccess
-            withContext(Dispatchers.Main) { toast(if (ok) R.string.airanis_sent_to_vault else R.string.airanis_unavailable) }
+            val r = runCatching { org.airanis.core.Vault.add(org.airanis.core.Files.Picked("$base $stamp.md", "text/markdown", m.content.toByteArray()), "chat") }
+            val none = (r.exceptionOrNull() as? org.airanis.core.ApiError)?.status == 409
+            withContext(Dispatchers.Main) { toast(if (r.isSuccess) R.string.airanis_sent_to_vault else if (none) R.string.airanis_vault_none_yet else R.string.airanis_unavailable) }
         }
     }
 
@@ -1985,6 +1989,7 @@ open class ChatActivity : AppCompatActivity() {
                 // A second touch (top bar) leaves the temporary chat for a new one.
                 remember(); if (!conversation.temporary) newChat(temporary = true) else newChat()
             }
+            "who_answers" -> if (!Airanis.config.local && !org.airanis.core.LocalModel.ready(this) && !org.airanis.core.CloudApi.ready(this)) null else Sheet.Item(e.label(this, getString(R.string.airanis_who)) + " · " + WhoAnswers.label(this), Menus.icon(this, e.icon, R.drawable.airanis_ic_tune), false, false) { WhoAnswers.choose(this) }
             "chat_app" -> item(R.string.airanis_chat_app_open, R.drawable.airanis_ic_apps) { openChatApp() }
             "new_chat" -> item(R.string.airanis_new_chat, R.drawable.airanis_ic_new_chat) { remember(); newChat() }
             // Always given (the top bar is built once, empty): hidden by render() while there is nothing to erase.

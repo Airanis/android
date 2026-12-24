@@ -66,6 +66,7 @@ object Airanis {
     fun init(context: Context, config: AiranisConfig) {
         this.context = context.applicationContext
         CrashLog.install(this.context)
+        runCatching { Backup.recover(this.context) }        // before anything is read
         reconfigure(config)
         // On a TV, every screen shows the focus and starts with something focused (the remote: Tv.kt).
         (context.applicationContext as? android.app.Application)?.let { org.airanis.core.ui.Tv.install(it) }

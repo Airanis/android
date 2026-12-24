@@ -172,6 +172,8 @@ object LocalHarness {
             val turn = LocalTurn(conversationId, readable, projectId, onEvent)
             val specs = (if (provider.tools) tools(c, writable, readable.isNotEmpty(), turn, unattended) else emptyList())
                 .filter { provider.leavesPhone || it.name !in LocalWork.heavy }
+                // The last two things said: "and tomorrow?" is about the one before.
+                .let { all -> if (provider.leavesPhone) all else PhoneTools.pick(all, messages.filter { it.role == "user" }.takeLast(2).joinToString("\n") { it.content }) }
             val sys = system(c, autoMemories, query, options, instructions, capture, assistant, specs.isNotEmpty(), short = !provider.leavesPhone)
             val chat = messages.filter { (it.role == "user" || it.role == "assistant") && (it.modelContent().isNotBlank() || it.images.isNotEmpty()) }
             val lastUser = chat.indexOfLast { it.role == "user" }
@@ -192,9 +194,14 @@ object LocalHarness {
             fun mask(s: String) = if (anon != null) kotlinx.coroutines.runBlocking { anon.text(s, table!!).first } else s
             fun restore(s: String) = table?.restore(s) ?: s
 
-            val turns = chat.mapIndexed { i, m ->
-                if (m.role == "user") LocalLlm.Turn.User(masked[i + 1], if (i == lastUser) m.images else emptyList())
-                else LocalLlm.Turn.Assistant(masked[i + 1])
+            val turns = chat.flatMapIndexed { i, m ->
+                if (m.role == "user") listOf(LocalLlm.Turn.User(masked[i + 1], if (i == lastUser) m.images else emptyList()))
+                // The phone's model copies what it reads: shown "added" without the call that did it, it says "added"
+                // the next time and calls nothing.
+                else (if (provider.leavesPhone) emptyList() else m.tools.takeLast(3).filter { it.ok }.flatMap { t ->
+                    listOf(LocalLlm.Turn.Assistant("", listOf(LocalLlm.ToolUse("", t.tool, runCatching { JSONObject(t.arguments) }.getOrElse { JSONObject() }))),
+                        LocalLlm.Turn.Result("", t.tool, t.result.take(300)))
+                }) + LocalLlm.Turn.Assistant(masked[i + 1])
             }.toMutableList()
             val used = mutableListOf<String>()
             val done = mutableSetOf<String>()
@@ -236,6 +243,7 @@ object LocalHarness {
                         val (ok, result) = if (outward && table != null && SentRequest.TOKEN.containsMatchIn(args.toString()))
                             false to c.getString(R.string.airanis_local_tool_hidden)
                         else if (!provider.leavesPhone && !done.add(use.name + args)) false to "You already did this with the same arguments: answer the person now."
+                        else if (!provider.leavesPhone && PhoneTools.copied(use, query)) false to "That is the example, not what the person asked: \"${query.take(200)}\". Call the tool again with their words."
                         else runTool(c, use.copy(arguments = args), turn)
                         used += use.name
                         val group = when {

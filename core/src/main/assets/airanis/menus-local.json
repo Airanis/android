@@ -55,6 +55,15 @@
           },
           {
             "action": "home_widgets"
+          },
+          {
+            "action": "vault"
+          },
+          {
+            "action": "pinned_messages"
+          },
+          {
+            "action": "archives"
           }
         ]
       }
@@ -84,6 +93,9 @@
       "title": "@airanis_conversation",
       "items": [
         {
+          "action": "who_answers"
+        },
+        {
           "action": "temporary"
         }
       ]
@@ -96,7 +108,13 @@
           "action": "pin"
         },
         {
+          "action": "move"
+        },
+        {
           "action": "to_project"
+        },
+        {
+          "action": "archive"
         },
         {
           "action": "rename"
@@ -123,6 +141,9 @@
           "action": "share_message"
         },
         {
+          "action": "to_vault"
+        },
+        {
           "action": "read_aloud"
         },
         {
@@ -133,6 +154,9 @@
         },
         {
           "action": "regenerate"
+        },
+        {
+          "action": "pin_message"
         },
         {
           "action": "delete_message"
@@ -146,13 +170,21 @@
         "id": "general",
         "title": "@airanis_tab_general",
         "groups": [
-          "models",
-          "phone_model",
+          "local_web",
           "local_memory",
+          "local_backup",
           "personalisation",
           "chat",
           "appearance",
           "about"
+        ]
+      },
+      {
+        "id": "model",
+        "title": "@airanis_tab_model",
+        "groups": [
+          "models",
+          "phone_model"
         ]
       }
     ]

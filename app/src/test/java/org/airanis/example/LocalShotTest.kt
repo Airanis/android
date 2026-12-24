@@ -67,11 +67,25 @@ class LocalShotTest {
                 .openDrawer(android.view.Gravity.START, false)
             idle(); snap(a.window.decorView, "local-2-drawer")
 
-            val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+            fun settings(tab: String) = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_TAB, tab)).setup().get()
+            val s = settings("model")
             idle(); snap(s.window.decorView, "local-3-settings")
-            val shown = texts(s.window.decorView)
+            val general = settings("general"); idle()
+            val shown = texts(s.window.decorView) + texts(general.window.decorView)
             assertTrue(shown.toString(), shown.any { it == s.getString(org.airanis.core.R.string.airanis_local_api) })
             assertTrue(shown.toString(), shown.any { it == s.getString(org.airanis.core.R.string.airanis_local_import) })
+            for (t in listOf(s.getString(org.airanis.core.R.string.airanis_local_get, "Qwen 2.5 1.5B"), s.getString(org.airanis.core.R.string.airanis_backup_make), s.getString(org.airanis.core.R.string.airanis_backup_restore)))
+                assertTrue("$t in $shown", t in shown)
+            // The scrolled part: the phone's model and the backup.
+            fun scroller(v: View): android.widget.ScrollView? = if (v is android.widget.ScrollView) v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { scroller(g.getChildAt(it)) } }
+            scroller(s.window.decorView)!!.scrollTo(0, 2300); idle(); snap(s.window.decorView, "local-3-settings-2")
+            org.airanis.core.LocalModel.file(s).apply { parentFile!!.mkdirs(); writeText("model"); java.io.RandomAccessFile(java.io.File(parentFile, "qwen2.5-1.5b.task"), "rw").use { it.setLength(1_598_556_720) } }
+            val s2 = settings("model"); idle(); snap(s2.window.decorView, "local-6-who"); scroller(s2.window.decorView)!!.scrollTo(0, 3300); idle(); snap(s2.window.decorView, "local-8-models")
+            org.airanis.core.ui.WhoAnswers.choose(s2); idle(); snap(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView, "local-7-who")
+            org.airanis.core.LocalModel.models(s2).forEach { org.airanis.core.LocalModel.delete(s2, it) }
+            val vault = Robolectric.buildActivity(org.airanis.core.ui.VaultActivity::class.java).setup().get()
+            idle(); snap(vault.window.decorView, "local-5-vault")
+            assertTrue(vault.getString(org.airanis.core.R.string.airanis_vault_intro_local) in texts(vault.window.decorView))
 
             LocalMemory.clear()
             LocalMemory.remember("chat", "Likes hiking in the Alps")

@@ -112,6 +112,24 @@ object LocalMemory {
         } finally { d.endTransaction() }
     }
 
+    private val COLUMNS = listOf("id", "memory", "text", "kind", "title", "grp", "conversation", "meta", "ts")
+
+    /** Every row, for a backup. */
+    fun dump(): org.json.JSONArray = db().query("items", COLUMNS.toTypedArray(), null, null, null, null, "ts").use { c ->
+        org.json.JSONArray().apply { while (c.moveToNext()) put(JSONObject().apply { COLUMNS.forEachIndexed { i, k -> put(k, c.getString(i)) } }) } }
+
+    /** Puts the rows of a backup in place of all those kept; all or nothing. */
+    fun load(rows: org.json.JSONArray) {
+        val d = db()
+        d.beginTransaction()
+        try {
+            d.delete("items", null, null)
+            for (i in 0 until rows.length()) rows.getJSONObject(i).let { r ->
+                d.insertOrThrow("items", null, ContentValues().apply { COLUMNS.forEach { k -> put(k, r.getString(k)) } }) }
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+    }
+
     /** Everything, in every memory (Settings › Local mode › Erase the memory). */
     fun clear() { db().delete("items", null, null) }
 }

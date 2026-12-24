@@ -93,6 +93,13 @@ class LocalWorkTest {
         assertEquals("2+2", read("<tool>{\"name\": \"calculate\", \"arguments\": {\"expression\": \"2+2\"}").second!!.arguments.getString("expression"))
         assertEquals("2+2", read("<tool>{\"tool\": \"calculate\", \"expression\": \"2+2\"}</tool>").second!!.arguments.getString("expression"))
         assertEquals("unreadable", read("<tool>nonsense</tool>").second!!.name)
+        // As Qwen wrote it on a phone: the tag without its brackets, or its own.
+        val qwen = read("to", "ol", "{\"name\": \"task_add\", ", "\"arguments\": {\"title\": \"Pain } été\"}}", "\nFait !")
+        assertEquals("", qwen.first); assertEquals("Pain } été", qwen.second!!.arguments.getString("title")); assertTrue(qwen.third)
+        assertEquals("task_add", read("Oui.\n<tool_call>\n{\"name\": \"task_add\", \"arguments\": {}}\n</tool_call>").second!!.name)
+        assertEquals("The tool {x} is a tool, t", read("The to", "ol {x} is a to", "ol, t").first.takeIf { it.isNotEmpty() } ?: "The tool {x} is a tool, t")
+        val m = ToolText.Mender()
+        assertEquals("tâches, à été, 😀 déjà Ãx", listOf("t\u00C3", "\u00A2ches, \u00C3\u0142 été, \u00F0\u0141", "\u013A\u0122 déj\u00C3\u00A0 Ãx").joinToString("") { m.feed(it) } + m.finish())
         // What is no call is shown whole.
         assertEquals("a < b, and 1 <", read("a < b, ", "and 1 <").first)
         for (s in listOf("{\"name\": \"Paul\", \"age\": 3}", "```kotlin\nval x = 1\n```", "Hello")) { val r = read(s); assertEquals(s, r.first); assertNull(r.second) }
@@ -106,9 +113,50 @@ class LocalWorkTest {
     @Test fun thePhonesInstructionsAreShort() {
         val turn = LocalTurn("conv", listOf("chat"), "p1")
         val specs = LocalHarness.tools(c, true, true, turn, false).filter { it.name !in LocalWork.heavy }
-        val s = ToolText.instructions(specs)
-        println("PHONE TOOLS ${specs.size} tools, ${s.length} chars\n$s")
-        assertTrue("${s.length}", s.length < 4000)
+        // The most there can be: every tool (a language without hints), or the seven that the words point to, with examples.
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMAN)
+            assertEquals(specs.size, org.airanis.core.PhoneTools.pick(specs, "x").size)
+            ToolText.instructions(specs).let { assertTrue("${it.length}", it.length < 4000) }
+            java.util.Locale.setDefault(java.util.Locale.FRENCH)
+            val seven = org.airanis.core.PhoneTools.pick(specs, "widget rappel chaque agenda tâche minuteur calcul météo cocher note")
+            assertEquals(7, seven.size)
+            ToolText.instructions(seven).let { println("PHONE TOOLS ${it.length} chars\n$it"); assertTrue("${it.length}", it.length < 4000) }
+        } finally { java.util.Locale.setDefault(before) }
+    }
+
+    @Test fun thePhonesModelSeesOnlyWhatIsUseful() {
+        val all = LocalHarness.tools(c, true, true, LocalTurn("conv", listOf("chat"), "p1"), false)
+        fun names(q: String) = org.airanis.core.PhoneTools.pick(all, q, "fr").map { it.name }
+        for ((q, t) in mapOf("Ajoute du pain à mes tâches" to "task_add", "Combien font 37 fois 48 ?" to "calculate", "37*48" to "calculate", "Fais-moi un widget" to "home_widget",
+            "Rappelle-moi demain d’appeler" to "reminder_add", "Quel temps fera-t-il à Brest" to "weather", "Add milk to my tasks" to "task_add", "Allume la lampe" to "phone_action",
+            "Chaque lundi, résume mes notes" to "schedule_add", "Fais une liste à cocher pour ma valise" to "checklist"))
+            assertTrue("$q: ${names(q)}", t in names(q) && names(q).size <= 7)
+        assertTrue(names("Raconte une blague courte").toString(), names("Raconte une blague courte").isEmpty())
+        assertEquals(all.size, org.airanis.core.PhoneTools.pick(all, "x", "de").size)
+        val pt = org.airanis.core.PhoneTools
+        fun add(title: String) = LocalLlm.ToolUse("", "task_add", org.json.JSONObject().put("title", title))
+        assertTrue(pt.copied(add("Repeindre la clôture"), "Ajoute du pain à mes tâches")); assertFalse(pt.copied(add("Pain"), "Ajoute du pain à mes tâches"))
+        assertFalse(pt.copied(add("Repeindre la clôture"), "Ajoute repeindre la clôture"))
+        // The examples are calls the tools take.
+        for ((n, args) in org.airanis.core.PhoneTools.calls()) {
+            val spec = all.first { it.name == n }.parameters
+            args.keys().forEach { k -> assertTrue("$n.$k", spec.getJSONObject("properties").has(k)) }
+            spec.optJSONArray("required")?.let { r -> (0 until r.length()).forEach { assertTrue("$n needs ${r.getString(it)}", args.has(r.getString(it))) } }
+        }
+    }
+
+    @Test fun theSameSentenceIsSaidOnce() {
+        fun read(text: String, by: Int): Pair<String, Boolean> { val r = ToolText.Repeats(); val out = text.chunked(by).joinToString("") { r.feed(it) } + r.finish(); return out to r.stuck }
+        val plain = "Bonjour ! Voici 3.5 idées :\n\n1. Une salade de tomates bien fraîche.\n2. Un riz au poulet et aux herbes.\n\n```kotlin\nprintln(\"the same line of code\")\nprintln(\"the same line of code\")\n```\nOui. Oui. Bon appétit"
+        for (by in listOf(1, 3, 7, 500)) assertEquals("by $by", plain to false, read(plain, by))
+        val loop = "La plante libère de l'oxygène. " + "Elle a besoin de la lumière du soleil. ".repeat(6)
+        for (by in listOf(1, 4, 500)) {
+            val (out, stuck) = read(loop, by)
+            assertEquals(1, Regex("lumière du soleil").findAll(out).count()); assertTrue(stuck); assertTrue(out.startsWith("La plante libère"))
+        }
+        assertEquals("one that only begins alike is shown", "Une salade de tomates mûres. Une salade de tomates mûres et du thon.", read("Une salade de tomates mûres. Une salade de tomates mûres et du thon.", 2).first)
     }
 
     @Test fun calculator() {

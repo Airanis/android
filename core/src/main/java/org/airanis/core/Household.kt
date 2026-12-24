@@ -179,7 +179,7 @@ class CreationStore(context: Context) : EntityStore(context, "creation") {
 }
 
 /**
- * The vault: private files, encrypted on the server, opened with a code (see airanis_store/vault.py). The session
+ * The vault: private files, encrypted on the server (on the phone in local mode: LocalVault), opened with a code (see airanis_store/vault.py). The session
  * stays in memory only, and is dropped after 10 minutes without use (the server closes it too).
  */
 object Vault {
@@ -197,7 +197,11 @@ object Vault {
     private fun req(path: String) = Gateway.request("$base$path").also { if (isOpen) it.header("X-Airanis-Vault", session) }
         .also { lastUse = System.currentTimeMillis() }
 
+    /** Local mode: the phone's vault, closed after the same time without use; null with a server. */
+    private fun phone(): LocalVault? = if (!Airanis.config.local) null else LocalVault.also { if (!isOpen) it.close(); lastUse = System.currentTimeMillis() }
+
     fun state(): State {
+        phone()?.let { return State(it.exists, it.open) }
         val j = Gateway.json(req("/state"))
         if (!j.optBoolean("open")) session = ""
         return State(j.optBoolean("exists"), j.optBoolean("open"))
@@ -205,42 +209,47 @@ object Vault {
 
     /** Creates the vault; returns the recovery key (shown once). */
     fun create(code: String): String {
+        phone()?.let { v -> return v.create(code).also { session = "phone" } }
         val j = Gateway.json(req("/create").post(Gateway.body(JSONObject().put("code", code))))
         session = j.optString("session"); lastUse = System.currentTimeMillis()
         return j.optString("recovery")
     }
 
     fun open(code: String = "", recovery: String = "") {
+        phone()?.let { it.open(code, recovery); session = "phone"; return }
         val body = if (recovery.isNotBlank()) JSONObject().put("recovery", recovery) else JSONObject().put("code", code)
         session = Gateway.json(req("/open").post(Gateway.body(body))).optString("session"); lastUse = System.currentTimeMillis()
     }
 
     fun close() {
+        phone()?.let { it.close(); session = ""; return }
         runCatching { Gateway.json(req("/close").post(Gateway.body(JSONObject()))) }
         session = ""
     }
 
     /** Deletes the whole vault (open). */
-    fun destroy() { Gateway.json(req("").delete()); session = "" }
+    fun destroy() { phone()?.destroy() ?: Gateway.json(req("").delete()); session = "" }
 
-    fun changeCode(code: String) { Gateway.json(req("/code").post(Gateway.body(JSONObject().put("code", code)))) }
+    fun changeCode(code: String) { phone()?.changeCode(code) ?: Gateway.json(req("/code").post(Gateway.body(JSONObject().put("code", code)))) }
 
     fun list(): List<Item> {
+        phone()?.let { return it.list() }
         val a = Gateway.json(req("/items")).optJSONArray("items") ?: JSONArray()
         return (0 until a.length()).map { a.getJSONObject(it) }.map {
             Item(it.optString("id"), it.optString("name"), it.optString("type"), it.optLong("size"), it.optLong("at"), it.optString("source"))
         }
     }
 
-    fun get(id: String): ByteArray = Gateway.http.newCall(req("/items/$id").build()).execute().use { r ->
+    fun get(id: String): ByteArray = phone()?.get(id) ?: Gateway.http.newCall(req("/items/$id").build()).execute().use { r ->
         if (r.code == 401) session = ""
         check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.bytes()
     }
 
-    fun delete(id: String) { Gateway.json(req("/items/$id").delete()) }
+    fun delete(id: String) { phone()?.delete(id) ?: Gateway.json(req("/items/$id").delete()) }
 
     /** Adds a file: works with the vault closed. */
     fun add(p: Files.Picked, source: String = "") {
+        phone()?.let { it.add(p.name, p.mime, source, p.bytes); return }
         Gateway.json(req("/items").header("X-Airanis-Filename", Uri.encode(p.name)).header("X-Airanis-Source", Uri.encode(source))
             .put(p.bytes.toRequestBody(p.mime.toMediaTypeOrNull())))
     }

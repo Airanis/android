@@ -276,7 +276,7 @@ object LocalSchedule {
 
     /** Now, whatever its time. */
     fun enqueue(c: Context, id: String) {
-        val network = Constraints.Builder().setRequiredNetworkType(if (CloudApi.active(c)) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED).build()
+        val network = Constraints.Builder().setRequiredNetworkType(if (LocalLlm.source(c) == LocalModel.NEVER) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED).build()
         WorkManager.getInstance(c).enqueueUniqueWork("airanis-task-$id", ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<LocalScheduleWorker>().setInputData(workDataOf("id" to id)).setConstraints(network)
                 // At its time even when the phone sleeps (Android 12+; before, it would need a notification of its own).

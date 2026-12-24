@@ -118,27 +118,13 @@ open class SettingsActivity : AppCompatActivity() {
         val box = Ui.column(c)
         page.addView(Ui.section(c, getString(R.string.airanis_local_model)))
         page.addView(box, Ui.lp())
-        fun modeLabel(v: String) = getString(when (v) {
-            m.ALWAYS -> R.string.airanis_local_mode_always; m.NEVER -> R.string.airanis_local_mode_never; else -> R.string.airanis_local_mode_offline
-        })
         fun draw(offer: org.airanis.core.LocalModel.Offer?) {
             box.removeAllViews()
             val progress = m.progress(c)
             val rows = mutableListOf<View>()
             when {
                 m.ready(c) -> {
-                    rows += Ui.listRow(c, getString(R.string.airanis_local_ready), android.text.format.Formatter.formatShortFileSize(c, m.file(c).length()))
-                    rows += Ui.listRow(c, getString(R.string.airanis_local_when), modeLabel(m.mode)) {
-                        val modes = listOf(m.OFFLINE, m.ALWAYS, m.NEVER)
-                        AlertDialog.Builder(c).setTitle(R.string.airanis_local_when)
-                            .setSingleChoiceItems(modes.map(::modeLabel).toTypedArray(), modes.indexOf(m.mode)) { d, i -> m.mode = modes[i]; d.dismiss(); render() }
-                            .show()
-                    }
-                    rows += Ui.listRow(c, getString(R.string.airanis_local_delete), color = Ui.danger(c)) {
-                        AlertDialog.Builder(c).setMessage(R.string.airanis_local_delete_confirm)
-                            .setPositiveButton(R.string.airanis_delete) { _, _ -> m.delete(c); render() }
-                            .setNegativeButton(android.R.string.cancel, null).show()
-                    }
+                    rows += modelRows()
                 }
                 progress != null && !progress.second -> rows += Ui.listRow(c, getString(R.string.airanis_local_downloading),
                     if (progress.first >= 0) "${progress.first} %" else "…") { render() }
@@ -191,6 +177,14 @@ open class SettingsActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
+    /** The phone's model, the server or an API, and whether the phone takes over without a network. */
+    private fun whoAnswers() {
+        val rows = WhoAnswers.rows(this) { render() }.toMutableList()
+        if (org.airanis.core.LocalModel.ready(this) && WhoAnswers.current(this) != WhoAnswers.Source.PHONE)
+            rows += Ui.switchRow(this, getString(R.string.airanis_who_fallback), getString(R.string.airanis_who_fallback_hint), WhoAnswers.fallback(this)) { WhoAnswers.setFallback(it) }
+        group(getString(R.string.airanis_who), *rows.toTypedArray())
+    }
+
     /** Which model answers: the phone's, or a third-party API called by the phone (anonymized first), and the
      *  answering style. */
     private fun localModels() {
@@ -202,24 +196,12 @@ open class SettingsActivity : AppCompatActivity() {
         val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
         val model = cloud.model(c).ifBlank { if (claude) org.airanis.core.LocalLlm.CLAUDE_DEFAULT else "" }
         val phoneReady = org.airanis.core.LocalModel.ready(c)
-        val now = when {
-            cloud.active(c) -> getString(R.string.airanis_local_source_api, host, model)
-            phoneReady -> getString(R.string.airanis_local_source_phone)
-            else -> getString(R.string.airanis_local_no_model)
-        }
-        group(getString(R.string.airanis_models),
-            Ui.listRow(c, getString(R.string.airanis_local_source), now, if (!cloud.active(c) && !phoneReady) Ui.danger(c) else Ui.fg(c)),
-            Ui.listRow(c, getString(R.string.airanis_style), styleLabel(options.style)) { chooseStyle() })
+        whoAnswers()
+        group(getString(R.string.airanis_way_of_answering), Ui.listRow(c, getString(R.string.airanis_style), styleLabel(options.style)) { chooseStyle() })
         val child = org.airanis.core.ParentalControl.isChild(c)
         if (child) return
         val plain = url.startsWith("http://")
         group(getString(R.string.airanis_local_api),
-            Ui.switchRow(c, getString(R.string.airanis_local_api_use),
-                if (cloud.ready(c)) getString(R.string.airanis_local_api_use_hint, host, model) else getString(R.string.airanis_local_api_incomplete),
-                cloud.enabled(c) && cloud.ready(c)) { on ->
-                if (on && !cloud.ready(c)) { Toast.makeText(c, R.string.airanis_local_api_incomplete, Toast.LENGTH_LONG).show(); render() }
-                else { cloud.setEnabled(c, on); render() }
-            },
             Ui.listRow(c, getString(R.string.airanis_cloud_url), url.ifBlank { getString(R.string.airanis_local_api_url_hint) } +
                 if (plain) " · " + getString(R.string.airanis_local_api_plain) else "") {
                 ask(R.string.airanis_cloud_url, "https://api.openai.com/v1", url) { cloud.setUrl(c, it); enableWhenComplete() }
@@ -250,6 +232,11 @@ open class SettingsActivity : AppCompatActivity() {
             },
             Ui.listRow(c, getString(R.string.airanis_local_outgoing), getString(R.string.airanis_local_outgoing_hint,
                 org.airanis.core.Outgoing.entries(c).size)) { SentSheet.history(this) { render() } })
+    }
+
+    /** Local mode: what the phone asks the web itself. */
+    private fun localWeb() {
+        val c = this
         val tools = org.airanis.core.LocalTools
         val searx = tools.searchUrl(c)
         group(getString(R.string.airanis_local_web),
@@ -261,44 +248,179 @@ open class SettingsActivity : AppCompatActivity() {
             })
     }
 
-    /** Filling in the API turns it on once it is complete: a switch left off was the usual "no model" (it refuses to
-     *  turn on before, and nothing turned it on after). It can still be turned off. */
+    /** Filling in the API chooses it when nobody answers yet (the usual "no model"); else only the person does, above:
+     *  their messages never start leaving for it by themselves. */
     private fun enableWhenComplete() {
-        if (org.airanis.core.CloudApi.ready(this)) org.airanis.core.CloudApi.setEnabled(this, true)
+        if (WhoAnswers.current(this) == null && org.airanis.core.CloudApi.ready(this)) org.airanis.core.CloudApi.setEnabled(this, true)
     }
 
     /** The phone's own model without a server to offer it: a .task file imported or downloaded from an address. */
     private fun localPhoneModel() {
         val c = this
         val m = org.airanis.core.LocalModel
+        val here = m.models(c)
+        if (here.isNotEmpty()) group(getString(R.string.airanis_who_downloaded), *modelRows().toTypedArray())
         val progress = m.progress(c)
         val rows = mutableListOf<View>()
         when {
             importing != null -> rows += Ui.listRow(c, getString(R.string.airanis_local_importing), "${importing} %")
-            m.ready(c) -> {
-                rows += Ui.listRow(c, getString(R.string.airanis_local_ready), android.text.format.Formatter.formatShortFileSize(c, m.file(c).length()))
-                rows += Ui.listRow(c, getString(R.string.airanis_local_delete), color = Ui.danger(c)) {
-                    AlertDialog.Builder(c).setMessage(R.string.airanis_local_delete_confirm)
-                        .setPositiveButton(R.string.airanis_delete) { _, _ -> m.delete(c); render() }
-                        .setNegativeButton(android.R.string.cancel, null).show()
-                }
+            progress != null && !progress.second -> {
+                fun now(p: Int) = when { p >= 100 -> getString(R.string.airanis_local_checking); p >= 0 -> "$p %"; else -> getString(if (m.mobile(c)) R.string.airanis_local_waiting_network else R.string.airanis_local_waiting) }
+                val row = Ui.listRow(c, getString(R.string.airanis_local_downloading), now(progress.first))
+                rows += row
+                rows += Ui.listRow(c, getString(R.string.airanis_local_cancel), color = Ui.danger(c)) { m.cancel(c); render() }
+                // Its line follows the download; the screen is drawn again only once it is over.
+                val line = (row as android.view.ViewGroup).getChildAt(1) as android.widget.TextView
+                row.postDelayed(object : Runnable {
+                    override fun run() {
+                        if (!row.isAttachedToWindow) return
+                        val p = m.progress(c)
+                        if (p == null || p.second) render() else { line.text = now(p.first); row.postDelayed(this, 1500) }
+                    }
+                }, 1500)
             }
-            progress != null && !progress.second -> rows += Ui.listRow(c, getString(R.string.airanis_local_downloading),
-                if (progress.first >= 0) "${progress.first} %" else "…") { render() }
             else -> {
                 if (progress?.second == true) rows += Ui.listRow(c, getString(R.string.airanis_local_failed), color = Ui.danger(c))
+                val best = m.best(c)
+                m.CHOICES.filter { k -> here.none { m.choiceOf(it) == k } }.forEach { k ->
+                    rows += Ui.listRow(c, getString(R.string.airanis_local_get, k.label), listOfNotNull(android.text.format.Formatter.formatShortFileSize(c, k.size), k.licence,
+                        if (k == best) getString(R.string.airanis_local_recommended) else getString(R.string.airanis_local_needs, k.ram)).joinToString(" · ")) { getModel(k) }
+                }
+                rows += Ui.listRow(c, "Gemma 3n", getString(R.string.airanis_local_gemma_hint)) { open("https://huggingface.co/google/gemma-3n-E2B-it-litert-preview") }
                 rows += Ui.listRow(c, getString(R.string.airanis_local_import), getString(R.string.airanis_local_import_hint)) {
                     pickModel.launch(arrayOf("*/*"))
                 }
                 rows += Ui.listRow(c, getString(R.string.airanis_local_download_url), getString(R.string.airanis_local_download_url_hint)) {
                     ask(R.string.airanis_local_download_url, "https://…/model.task", "") { url ->
-                        if (url.isNotBlank()) runCatching { m.downloadFrom(c, url, getString(R.string.airanis_local_model)) }
+                        if (url.isNotBlank()) runCatching { m.downloadFrom(c, url) }
                             .onFailure { Toast.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }
                     }
                 }
             }
         }
-        group(getString(R.string.airanis_local_model), *rows.toTypedArray())
+        group(getString(if (here.isEmpty()) R.string.airanis_local_model else R.string.airanis_who_more), *rows.toTypedArray())
+    }
+
+    /** The models of this phone: a touch chooses the one that answers, the bin takes one off. */
+    private fun modelRows(): List<View> {
+        val c = this
+        val m = org.airanis.core.LocalModel
+        val current = m.file(c)
+        return m.models(c).map { f ->
+            val label = m.label(c, f)
+            val need = m.choiceOf(f)?.ram?.takeIf { it > m.ram(c) }
+            Ui.row(c).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(android.widget.RadioButton(c).apply { isChecked = f == current; isClickable = false; isFocusable = false
+                    buttonTintList = android.content.res.ColorStateList.valueOf(Ui.accent(c)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, Ui.lp(-2).apply { marginStart = Ui.dp(c, 10) })
+                addView(Ui.listRow(c, label, listOfNotNull(android.text.format.Formatter.formatShortFileSize(c, f.length()), if (f == current) getString(R.string.airanis_who_used) else null,
+                    need?.let { getString(R.string.airanis_who_too_big, it) }).joinToString(" · ")), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(Ui.iconButton(c, R.drawable.airanis_ic_delete, getString(R.string.airanis_who_delete_one, label)) {
+                    AlertDialog.Builder(c).setTitle(getString(R.string.airanis_who_delete_one, label)).setMessage(R.string.airanis_who_delete_confirm)
+                        .setPositiveButton(R.string.airanis_delete) { _, _ -> m.delete(c, f); render() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }, LinearLayout.LayoutParams(Ui.dp(c, 42), Ui.dp(c, 42)).apply { marginEnd = Ui.dp(c, 12) })
+                contentDescription = label; isSelected = f == current; tag = "model_${f.name}"
+                setOnClickListener { m.choose(c, f); render() }
+            }
+        }
+    }
+
+    private fun getModel(k: org.airanis.core.LocalModel.Choice) {
+        val c = this
+        val m = org.airanis.core.LocalModel
+        val size = android.text.format.Formatter.formatShortFileSize(c, k.size)
+        if (!m.fits(c, k)) { AlertDialog.Builder(c).setMessage(getString(R.string.airanis_local_no_room, size)).setPositiveButton(android.R.string.ok, null).show(); return }
+        val small = m.ram(c) < k.ram
+        val warning = if (small) "\n\n" + getString(R.string.airanis_local_too_small, k.ram, m.ram(c)) else ""
+        fun start(mobile: Boolean) { runCatching { m.download(c, k, mobile) }.onFailure { Toast.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }; render() }
+        val ask = AlertDialog.Builder(c).setTitle(k.label)
+        if (m.metered(c)) ask.setMessage(getString(R.string.airanis_local_get_mobile, size) + warning)
+            .setPositiveButton(R.string.airanis_local_get_wait) { _, _ -> start(false) }
+            .setNeutralButton(R.string.airanis_local_get_anyway) { _, _ -> start(true) }
+        else ask.setMessage(getString(R.string.airanis_local_get_confirm, size) + warning)
+            .setPositiveButton(R.string.airanis_local_get_now) { _, _ -> start(false) }
+        ask.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    // ---- backup (local mode) -------------------------------------------------------------------------------------
+
+    private var backupPassword: String? = null
+    private var backupBusy = false
+
+    private val pickBackupTarget = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val password = backupPassword; backupPassword = null
+        if (uri == null) return@registerForActivityResult
+        val c = this
+        // The screen was made again meanwhile and the password is gone: an empty file is no backup.
+        if (password == null) { runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) }; say(R.string.airanis_backup_failed); return@registerForActivityResult }
+        backupBusy = true; render()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val r = runCatching { org.airanis.core.KeepAliveService.around(c) {
+                contentResolver.openOutputStream(uri, "wt")!!.buffered().use { org.airanis.core.Backup.write(c, it, password) } }
+                org.airanis.core.Backup.done(c) }
+            if (r.isFailure) { android.util.Log.e("AiranisBackup", "failed", r.exceptionOrNull()); runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } }
+            withContext(Dispatchers.Main) { backupBusy = false; say(if (r.isSuccess) R.string.airanis_backup_done else R.string.airanis_backup_failed); render() }
+        }
+    }
+
+    private val pickBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) passwordDialog(R.string.airanis_backup_restore, getString(R.string.airanis_backup_restore_confirm), twice = false) { restoreFrom(uri, it) }
+    }
+
+    private fun say(text: Int) = AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
+
+    private fun restoreFrom(uri: Uri, password: String) {
+        val c = this
+        backupBusy = true; render()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val r = runCatching { contentResolver.openInputStream(uri)!!.buffered().use { org.airanis.core.Backup.restore(c, it, password) } }
+            withContext(Dispatchers.Main) {
+                backupBusy = false
+                val e = r.exceptionOrNull()
+                if (e == null) AlertDialog.Builder(c).setMessage(R.string.airanis_backup_restored).setCancelable(false)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> org.airanis.core.Backup.startAgain(c) }.show()
+                else {
+                    android.util.Log.e("AiranisBackup", "restore failed", e)
+                    say(when (e) { is org.airanis.core.Backup.WrongPassword -> R.string.airanis_backup_wrong; is org.airanis.core.Backup.NotABackup -> R.string.airanis_backup_not_one
+                        else -> R.string.airanis_backup_restore_failed })
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun passwordDialog(title: Int, message: String, twice: Boolean, done: (String) -> Unit) {
+        val c = this
+        fun field(hint: Int) = Ui.field(c, getString(hint)).apply { isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val one = field(R.string.airanis_backup_password); val two = field(R.string.airanis_backup_password_again)
+        AlertDialog.Builder(c).setTitle(title).setMessage(message).setView(Ui.column(c).apply {
+            setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(one, Ui.lp())
+            if (twice) addView(two, Ui.lp().apply { topMargin = Ui.dp(c, 8) })
+        }).setPositiveButton(android.R.string.ok) { _, _ ->
+            val p = one.text.toString()
+            when {
+                twice && p.length < 8 -> say(R.string.airanis_backup_short)
+                twice && p != two.text.toString() -> say(R.string.airanis_backup_mismatch)
+                p.isNotEmpty() -> done(p)
+            }
+        }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun localBackup() {
+        val c = this
+        val last = org.airanis.core.Backup.last(c)
+        if (backupBusy) { group(getString(R.string.airanis_backup), Ui.listRow(c, getString(R.string.airanis_backup_running))); return }
+        group(getString(R.string.airanis_backup),
+            Ui.listRow(c, getString(R.string.airanis_backup_make), if (last == 0L) getString(R.string.airanis_backup_never)
+                else getString(R.string.airanis_backup_last, android.text.format.DateUtils.getRelativeTimeSpanString(last))) {
+                passwordDialog(R.string.airanis_backup_make, getString(R.string.airanis_backup_hint), twice = true) {
+                    backupPassword = it
+                    pickBackupTarget.launch("airanis-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()) + ".airbak")
+                }
+            },
+            Ui.listRow(c, getString(R.string.airanis_backup_restore), getString(R.string.airanis_backup_restore_hint)) { pickBackup.launch(arrayOf("*/*")) })
     }
 
     private fun localMemory() {
@@ -335,21 +457,15 @@ open class SettingsActivity : AppCompatActivity() {
         val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
         val model = cloud.model(c).ifBlank { if (cloud.isClaude(url)) "claude-opus-5-5" else "" }
         group(getString(R.string.airanis_cloud),
-            Ui.switchRow(c, getString(R.string.airanis_cloud_use),
-                if (cloud.ready(c)) getString(R.string.airanis_cloud_use_hint, host, model) else getString(R.string.airanis_cloud_incomplete),
-                cloud.enabled(c) && cloud.ready(c)) { on ->
-                if (on && !cloud.ready(c)) { Toast.makeText(c, R.string.airanis_cloud_incomplete, Toast.LENGTH_LONG).show(); render() }
-                else cloud.setEnabled(c, on)
-            },
             Ui.listRow(c, getString(R.string.airanis_cloud_url), url.ifBlank { getString(R.string.airanis_cloud_url_hint) }) {
-                edit(R.string.airanis_cloud_url, "https://api.anthropic.com", url, false) { cloud.setUrl(c, it) }
+                edit(R.string.airanis_cloud_url, "https://api.anthropic.com", url, false) { cloud.setUrl(c, it); enableWhenComplete() }
             },
             Ui.listRow(c, getString(R.string.airanis_cloud_model), cloud.model(c).ifBlank {
                 if (cloud.isClaude(url)) getString(R.string.airanis_cloud_model_default, model) else getString(R.string.airanis_cloud_model_hint) }) {
-                edit(R.string.airanis_cloud_model, if (cloud.isClaude(url)) "claude-opus-5-5" else "gpt-5", cloud.model(c), false) { cloud.setModel(c, it) }
+                edit(R.string.airanis_cloud_model, if (cloud.isClaude(url)) "claude-opus-5-5" else "gpt-5", cloud.model(c), false) { cloud.setModel(c, it); enableWhenComplete() }
             },
             Ui.listRow(c, getString(R.string.airanis_cloud_key), getString(if (cloud.hasKey(c)) R.string.airanis_cloud_key_set else R.string.airanis_cloud_key_none)) {
-                edit(R.string.airanis_cloud_key, getString(R.string.airanis_cloud_key_hint), "", true) { cloud.setKey(c, it) }
+                edit(R.string.airanis_cloud_key, getString(R.string.airanis_cloud_key_hint), "", true) { cloud.setKey(c, it); enableWhenComplete() }
             })
     }
 
@@ -399,17 +515,22 @@ open class SettingsActivity : AppCompatActivity() {
                 Ui.listRow(c, getString(R.string.airanis_instructions),
                     options.instructions.ifBlank { getString(R.string.airanis_instructions_hint) }) { editInstructions() })
 
-            "models" -> if (Airanis.config.local) localModels() else group(getString(R.string.airanis_models),
+            "models" -> if (Airanis.config.local) localModels() else { whoAnswers(); group(getString(R.string.airanis_models),
                 Ui.listRow(c, getString(R.string.airanis_model), options.model.ifBlank { getString(R.string.airanis_model_default) }) { chooseModel() },
                 Ui.listRow(c, getString(R.string.airanis_style), styleLabel(options.style)) { chooseStyle() },
                 Ui.switchRow(c, getString(R.string.airanis_think), getString(R.string.airanis_think_hint), options.think) { save(options.copy(think = it)) })
-                .also { if (!org.airanis.core.ParentalControl.isChild(c)) cloudGroup() }
+                if (!org.airanis.core.ParentalControl.isChild(c)) cloudGroup() }
 
             // The phone's own model: answers without a network.
             "phone_model" -> if (Airanis.config.local) localPhoneModel() else phoneModel()
 
+            "local_web" -> if (!org.airanis.core.ParentalControl.isChild(c)) localWeb()
+
             // Local mode: what the phone remembers, and whether it learns from the chats by itself.
             "local_memory" -> localMemory()
+
+            // Local mode: the phone holds the only copy.
+            "local_backup" -> localBackup()
 
             // This device for the others (name, receives, shared screen) and the connectors of the app.
             "device" -> group(getString(R.string.airanis_this_device),
