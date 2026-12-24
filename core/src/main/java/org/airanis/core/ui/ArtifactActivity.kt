@@ -69,6 +69,17 @@ class ArtifactStore(context: Context) : EntityStore(context, "artifact") {
     }
 }
 
+/** What the person did in an artifact's page (boxes ticked, a score…): entity "artifact_state", apart from the artifact
+ *  so that a new version made by the assistant keeps it, and saving it makes no version. */
+class ArtifactStateStore(context: Context) : EntityStore(context, "artifact_state") {
+    fun state(id: String): String? = get(id)?.optString("state")?.takeIf { it.isNotBlank() }
+
+    fun keep(id: String, state: String) =
+        save(JSONObject().put("id", id).put("state", state).put("updatedAt", System.currentTimeMillis()))
+
+    companion object { const val MAX = 200_000 }
+}
+
 /**
  * An artifact: a page, a small app, a picture (SVG), a diagram (Mermaid) or a document (Markdown) made by the
  * assistant or kept from a block of code, with its versions. Preview, code (changed here as a new version), copy,
@@ -76,11 +87,22 @@ class ArtifactStore(context: Context) : EntityStore(context, "artifact") {
  *
  * The preview is an isolated WebView: JavaScript on (that is the point), but the page has no origin (about:blank),
  * no file access, a Content-Security-Policy set by the app, and every request outside the public CDNs is refused, so
- * a page reaches neither the gateway nor the network.
+ * a page reaches neither the gateway nor the network. All it gets from the app is window.airanis: its own saved state
+ * ([ArtifactStateStore]).
+ *
+ * Opened from its conversation ([EXTRA_APP]), it is an app: the page alone, without the preview and code buttons. In a
+ * shared conversation it may be in someone else's account, and what is done in it common to everyone ([SharedApp]):
+ * then what the others do shows by itself.
  */
 class ArtifactActivity : AppCompatActivity() {
     private val store by lazy { ArtifactStore(this) }
     private lateinit var id: String
+    private val states by lazy { ArtifactStateStore(this) }
+    private var loadedState: String? = null       // the state the page on screen started with, or was given since
+    private var shared: org.airanis.core.SharedApp? = null       // when its conversation is shared
+    private val sending = java.util.concurrent.Executors.newSingleThreadExecutor()      // one exchange at a time
+    @Volatile private var touched = false         // the page saved something since
+    private val asApp by lazy { intent.getBooleanExtra(EXTRA_APP, false) }
     private var artifact: JSONObject? = null
     private var shown = 0                 // version on screen
     private var code = false
@@ -94,6 +116,9 @@ class ArtifactActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         id = intent.getStringExtra(EXTRA_ID).orEmpty()
         shown = intent.getIntExtra(EXTRA_VERSION, 0)
+        val owner = intent.getStringExtra(EXTRA_OWNER).orEmpty()
+        val conversation = intent.getStringExtra(EXTRA_CONVERSATION).orEmpty()
+        if (owner.isNotEmpty() && conversation.isNotEmpty()) shared = org.airanis.core.SharedApp(this, owner, conversation, id)
         Ui.window(this)
         val c = this
         caption = Ui.text(c, "", Ui.T.CAPTION, Ui.muted(c)).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, Ui.dp(c, 6)) }
@@ -105,8 +130,8 @@ class ArtifactActivity : AppCompatActivity() {
                 Ui.Action(R.drawable.airanis_ic_schedule, getString(R.string.airanis_artifact_versions)) { versions() },
                 Ui.Action(R.drawable.airanis_ic_message, getString(R.string.airanis_artifact_work)) { work() },
                 Ui.Action(R.drawable.airanis_ic_more, getString(R.string.airanis_options)) { more() })), Ui.lp())
-            addView(caption, Ui.lp())
-            addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(bar) }, Ui.lp())
+            if (!asApp) addView(caption, Ui.lp())
+            if (!asApp) addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(bar) }, Ui.lp())
             addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         })
         load()
@@ -118,6 +143,43 @@ class ArtifactActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (started && editor == null) load() else started = true
+        if (shared != null) body.postDelayed(follow, FOLLOW_MS)
+    }
+
+    /** While the app is on screen, what the others do in it. */
+    private val follow: Runnable = object : Runnable {
+        override fun run() { if (shared?.common == true) exchange(); body.postDelayed(this, FOLLOW_MS) }
+    }
+
+    private fun stateNow(): String? = shared?.takeIf { it.common }?.state ?: if (shared?.common == true) null else states.state(id)
+
+    /** Sends what was done here and shows what the others did. */
+    private fun exchange() {
+        val s = shared ?: return
+        if (sending.isShutdown) return
+        sending.execute {
+            val before = s.common
+            runCatching { s.sync() }
+            runOnUiThread { if (!isFinishing && !isDestroyed && editor == null) { if (s.common != before) paint() else if (s.common) give(s.state) } }
+        }
+    }
+
+    /** The common state given to the page on screen, unless it has it; a page that does not listen is drawn again. */
+    private fun give(state: String?) {
+        val w = web ?: return
+        w.evaluateJavascript("window.airanis&&window.airanis._take?window.airanis._take(${quoted(state ?: "null")}):0") { done ->
+            if (done == "false" && !isFinishing && web === w) paint()
+        }
+    }
+
+    /** What was done in the page goes to the store when leaving it; without network, at the next sync. */
+    override fun onPause() {
+        super.onPause()
+        body.removeCallbacks(follow)
+        if (shared?.common == true) { exchange(); return }
+        if (!touched) return
+        states.state(id)?.let { states.keep(id, it) }       // sent even if a sync was running at the last touch
+        kotlin.concurrent.thread { runCatching { states.sync() } }
     }
 
     /** A chat with the artifacts tools, about this one: the assistant reads it and changes it (a version each time). */
@@ -192,17 +254,25 @@ class ArtifactActivity : AppCompatActivity() {
     }
 
     private fun load() {
-        artifact = store.get(id)
+        artifact = store.get(id) ?: shared?.artifact
         if (artifact != null) paint()
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { store.sync() }
+            runCatching { states.sync() }
+            val s = shared
+            if (s != null) runCatching { sending.submit { s.sync() }.get() }.exceptionOrNull()?.let { e ->
+                val status = (e.cause as? org.airanis.core.ApiError)?.status
+                if (status == 403 || status == 404) s.forget()             // no longer shared with this person
+            }
             withContext(Dispatchers.Main) {
-                val fresh = store.get(id)
+                val fresh = store.get(id) ?: s?.artifact
                 if (fresh == null) {
-                    if (artifact == null) { Toast.makeText(c(), R.string.airanis_artifact_missing, Toast.LENGTH_LONG).show(); finish() }
+                    if (artifact == null || s != null) { Toast.makeText(c(), R.string.airanis_artifact_missing, Toast.LENGTH_LONG).show(); finish() }
                     return@withContext
                 }
-                if (editor == null && (artifact == null || fresh.optLong("updatedAt") != artifact?.optLong("updatedAt"))) {
+                // Drawn again for a new version, or for what was done on another device (never over what is done here).
+                val elsewhere = web != null && !touched && !org.airanis.core.SharedApp.same(stateNow(), loadedState)
+                if (editor == null && (artifact == null || elsewhere || fresh.optLong("updatedAt") != artifact?.optLong("updatedAt"))) {
                     artifact = fresh; paint()
                 }
             }
@@ -223,6 +293,9 @@ class ArtifactActivity : AppCompatActivity() {
         shown = v.optInt("n")
         val last = all().last().optInt("n")
         (window.decorView.findViewWithTag<android.widget.TextView>("title"))?.text = a.optString("title").ifBlank { getString(R.string.airanis_artifact) }
+        // Changing it, its versions, publishing: for the person whose account holds it.
+        val held = store.get(id) != null
+        for (i in 0..2) window.decorView.findViewWithTag<android.view.View>("action_$i")?.visibility = if (held) android.view.View.VISIBLE else android.view.View.GONE
         caption.text = listOf(label(this, type()), getString(R.string.airanis_artifact_version, shown) +
             (if (shown == last) "" else " · " + getString(R.string.airanis_artifact_old)),
             v.optString("note"), DateUtils.getRelativeTimeSpanString(v.optLong("at")).toString(),
@@ -236,7 +309,10 @@ class ArtifactActivity : AppCompatActivity() {
         if (shown != last) bar.addView(Ui.chip(this, getString(R.string.airanis_artifact_restore), false) { restore(v) }, chipLp())
         body.removeAllViews()
         web?.destroy(); web = null; editor = null
-        if (code || !previewable) codeView(v.optString("content")) else body.addView(webView(document(type(), v.optString("content"), a.optString("title"))), LinearLayout.LayoutParams(-1, -1))
+        if (code || !previewable) codeView(v.optString("content")) else {
+            loadedState = stateNow(); touched = false
+            body.addView(webView(document(type(), v.optString("content"), a.optString("title"), loadedState)), LinearLayout.LayoutParams(-1, -1))
+        }
     }
 
     private fun chipLp() = Ui.lp(-2).apply { marginEnd = Ui.dp(this@ArtifactActivity, 8) }
@@ -299,6 +375,17 @@ class ArtifactActivity : AppCompatActivity() {
         org.airanis.core.ConversationExport.share(this, file, mime)
     }
 
+    /** The only thing the page can call: keeps its state (JSON), bounded. Called on a thread of the WebView. */
+    inner class StateBridge {
+        @android.webkit.JavascriptInterface
+        fun save(json: String, before: String) {
+            if (json.length > ArtifactStateStore.MAX || runCatching { org.json.JSONTokener(json).nextValue() }.isFailure) return
+            shared?.takeIf { it.common }?.let { it.keep(before, json); runOnUiThread { exchange() }; return }
+            touched = true
+            states.keep(id, json)
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun webView(html: String): WebView = WebView(this).apply {
         web = this
@@ -307,13 +394,15 @@ class ArtifactActivity : AppCompatActivity() {
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.setGeolocationEnabled(false)
+        if (type() == "html") addJavascriptInterface(StateBridge(), "AiranisState")
         setBackgroundColor(Color.WHITE)
         background = Ui.round(Color.WHITE, 14f, this@ArtifactActivity)
         clipToOutline = true
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url
-                val allowed = url.scheme == "https" && url.host in CDN_HOSTS
+                // data: is the page itself (loadDataWithBaseURL) and its inline pictures: nothing leaves the phone.
+                val allowed = url.scheme in setOf("data", "blob", "about") || url.scheme == "https" && url.host in CDN_HOSTS
                 return if (allowed) null else WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -325,11 +414,15 @@ class ArtifactActivity : AppCompatActivity() {
         loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
 
-    override fun onDestroy() { web?.destroy(); super.onDestroy() }
+    override fun onDestroy() { web?.destroy(); sending.shutdown(); super.onDestroy() }
 
     companion object {
         const val EXTRA_ID = "artifact_id"
         const val EXTRA_VERSION = "artifact_version"
+        const val EXTRA_APP = "artifact_app"
+        const val EXTRA_OWNER = "artifact_owner"
+        const val EXTRA_CONVERSATION = "artifact_conversation"
+        private const val FOLLOW_MS = 4_000L
         private val CDN_HOSTS = setOf("cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com")
         private const val CDN = "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com"
         private const val CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' $CDN; style-src 'unsafe-inline' $CDN https://fonts.googleapis.com; " +
@@ -339,6 +432,13 @@ class ArtifactActivity : AppCompatActivity() {
         fun open(c: Context, id: String, version: Int = 0) =
             c.startActivity(Intent(c, ArtifactActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_VERSION, version))
 
+        /** The app attached to [conv]: its latest version, the page alone. */
+        fun openApp(c: Context, id: String, conv: org.airanis.core.Conversation) =
+            c.startActivity(Intent(c, ArtifactActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_APP, true).apply {
+                if (org.airanis.core.Sharing.isShared(c, conv))
+                    putExtra(EXTRA_OWNER, conv.sharedOwner.ifEmpty { org.airanis.core.Sharing.me(c) }).putExtra(EXTRA_CONVERSATION, conv.id)
+            })
+
         fun label(c: Context, type: String): String = c.getString(when (type) {
             "svg" -> R.string.airanis_artifact_svg; "mermaid" -> R.string.airanis_artifact_mermaid
             "markdown" -> R.string.airanis_artifact_markdown; "code" -> R.string.airanis_canvas; else -> R.string.airanis_artifact_html
@@ -346,9 +446,25 @@ class ArtifactActivity : AppCompatActivity() {
 
         private fun esc(s: String) = android.text.Html.escapeHtml(s)
 
-        /** A self-contained page for the preview, with the app's CSP in it. */
-        fun document(type: String, content: String, title: String): String {
-            val meta = "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">"
+        /** window.airanis for the page: {state, save(object)}. The state is JSON put in a script: "<" and the two line
+         *  separators are escaped, so nothing in it ends the script. */
+        private fun quoted(json: String) = JSONObject.quote(json).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+        private fun bridge(state: String?): String {
+            val json = state?.takeIf { runCatching { org.json.JSONTokener(it).nextValue() }.isSuccess } ?: "null"
+            // "known": the state as the page last had it, so the app sees what the page changed and nothing else. _take
+            // gives it what someone else changed: false when the page does not listen (onchange) and must be drawn again.
+            return "<script>window.airanis=(function(){var known=${quoted(json)};function read(t){try{return JSON.parse(t)}catch(e){return null}}" +
+                "function plain(v){return v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().map(function(k){return [k,plain(v[k])]}):Array.isArray(v)?[0,v.map(plain)]:v}" +
+                "var a={state:read(known),save:function(s){var t=JSON.stringify(s),b=known;known=t;a.state=read(t);if(window.AiranisState)AiranisState.save(t,b)}," +
+                "_take:function(t){if(JSON.stringify(plain(read(t)))===JSON.stringify(plain(read(known))))return true;" +
+                "if(typeof a.onchange!=='function')return false;known=t;a.state=read(t);a.onchange(read(t));return true}};return a})();</script>"
+        }
+
+        /** A self-contained page for the preview, with the app's CSP in it; an HTML page gets its [state] too. */
+        fun document(type: String, content: String, title: String, state: String? = null): String {
+            val policy = "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">"
+            val meta = if (type == "html") policy + bridge(state) else policy
             return when (type) {
                 "svg" -> "<!doctype html><html><head>$meta<title>${esc(title)}</title><style>$BASE_CSS body{display:grid;place-items:center;min-height:90vh}</style></head><body>$content</body></html>"
                 "mermaid" -> "<!doctype html><html><head>$meta<title>${esc(title)}</title><style>$BASE_CSS</style></head><body><pre class=\"mermaid\">${esc(content)}</pre>" +
@@ -374,7 +490,10 @@ class ArtifactActivity : AppCompatActivity() {
             listOf(label(c, data.optString("type")), c.getString(R.string.airanis_artifact_version, data.optInt("version", 1)),
                 if (data.optInt("lines") > 0) c.resources.getQuantityString(R.plurals.airanis_artifact_lines, data.optInt("lines"), data.optInt("lines")) else "")
                 .filter { it.isNotBlank() }.joinToString(" · ")) {
-            open(c, data.optString("id"), data.optInt("version"))
+            val id = data.optString("id")
+            // Someone else's, shown in the shared conversation on screen.
+            val conv = org.airanis.core.Sharing.open
+            if (conv != null && ArtifactStore(c).get(id) == null) openApp(c, id, conv) else open(c, id, data.optInt("version"))
         }
 
         /** Keeps a block of code of an answer as an artifact, then opens it. */

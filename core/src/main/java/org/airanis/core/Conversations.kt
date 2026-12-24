@@ -113,6 +113,10 @@ data class Conversation(
     val isTheirs: Boolean get() = sharedOwner.isNotEmpty()
     /** The updatedAt of the store's copy this one comes from (null: not known): two people writing at once lose nothing. */
     val base: Long? get() = if (extra.has("base")) extra.optLong("base") else null
+    /** The app attached to it: the last page the assistant made or changed in it (its artifact's id). */
+    val app: String? get() = messages.asReversed().firstNotNullOfOrNull { m ->
+        m.widgets.lastOrNull { it.type == "artifact" && it.data.optString("type") == "html" }?.data?.optString("id")?.takeIf { it.isNotBlank() }
+    }
     val storeVersion: Long get() = extra.optLong("storeVersion")
 
     /** The same, now that the store has it as [base], version [version]. */

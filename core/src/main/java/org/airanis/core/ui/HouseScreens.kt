@@ -444,6 +444,7 @@ class ArtifactsActivity : AppCompatActivity() {
                     if (url.isNotBlank()) runCatching { HarnessApi.unpublish(id) }   // its page goes with it
                     withContext(Dispatchers.Main) { store.delete(id); render() }
                     runCatching { store.sync() }
+                    ArtifactStateStore(this@ArtifactsActivity).run { delete(id); runCatching { sync() } }
                 }
             }))
     }

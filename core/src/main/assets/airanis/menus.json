@@ -9,7 +9,7 @@
       ]
     },
     {
-      "action": "messages"
+      "action": "chat_app"
     },
     {
       "action": "assistant"
@@ -36,6 +36,9 @@
       {
         "title": "@airanis_data",
         "items": [
+          {
+            "action": "messages"
+          },
           {
             "action": "memory",
             "profiles": [
@@ -288,6 +291,10 @@
       {
         "id": "miniapps",
         "title": "@airanis_mini_apps"
+      },
+      {
+        "id": "people",
+        "title": "@airanis_people"
       },
       {
         "id": "usage",

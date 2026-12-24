@@ -63,6 +63,9 @@ object StoreApi {
         j.optString("data").takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { JSONObject(it) }.getOrNull() },
         j.optLong("version"), j.optBoolean("deleted"))
 
+    /** The app attached to a shared conversation ([SharedApp]). */
+    internal fun appPath(owner: String, id: String) = "$base/shared/${enc(owner)}/conversation/${enc(id)}/app"
+
     /** Writes a conversation, one's own ([owner] blank) or someone else's. [base]: the updatedAt of the copy it comes
      *  from. The answer: {updatedAt, version, merged, data when someone else had written}. */
     fun putConversation(owner: String, id: String, data: JSONObject, base: Long?): JSONObject =
@@ -82,6 +85,40 @@ object StoreApi {
 
     fun delete(kind: String, id: String, space: String = "") {
         Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${space(space)}").delete())
+    }
+
+    // People and groups, for administrators (the store's people.py) -----------------------------------------------------
+
+    data class PersonDevice(val name: String, val seenAt: Long)
+    data class PersonInfo(val id: String, val name: String, val profile: String, val lastSeen: Long, val devices: List<PersonDevice>)
+    /** [fromFile]: declared in the server's configuration, so it cannot be deleted here. */
+    data class PeopleGroup(val name: String, val label: String, val members: List<String>, val fromFile: Boolean)
+
+    fun people(): Pair<List<PersonInfo>, List<PeopleGroup>> {
+        val j = Gateway.json(Gateway.request("$base/admin/people"))
+        fun objects(a: org.json.JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
+        return objects(j.optJSONArray("people")).map { p ->
+            PersonInfo(p.optString("id"), p.optString("name"), p.optString("profile"), p.optLong("lastSeen"),
+                objects(p.optJSONArray("devices")).map { PersonDevice(it.optString("name"), it.optLong("seenAt")) })
+        } to objects(j.optJSONArray("groups")).map { g ->
+            val m = g.optJSONArray("members")
+            PeopleGroup(g.optString("name"), g.optString("label"), (0 until (m?.length() ?: 0)).map { m!!.optString(it) }, g.optBoolean("fromFile"))
+        }
+    }
+
+    fun makeGroup(label: String, members: List<String>) {
+        Gateway.json(Gateway.request("$base/admin/groups").post(Gateway.body(JSONObject().put("label", label).put("members", org.json.JSONArray(members)))))
+    }
+
+    fun renameGroup(name: String, label: String) {
+        Gateway.json(Gateway.request("$base/admin/groups/${enc(name)}").put(Gateway.body(JSONObject().put("label", label))))
+    }
+
+    fun deleteGroup(name: String) { Gateway.json(Gateway.request("$base/admin/groups/${enc(name)}").delete()) }
+
+    fun setMember(group: String, person: String, on: Boolean) {
+        val r = Gateway.request("$base/admin/groups/${enc(group)}/members/${enc(person)}")
+        Gateway.json(if (on) r.put(Gateway.body(JSONObject())) else r.delete())
     }
 
     /** A mini-app as administrators manage it: whether each profile sees it, and the profiles locked out (with why). */

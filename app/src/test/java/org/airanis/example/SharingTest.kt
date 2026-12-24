@@ -17,6 +17,7 @@ import org.airanis.core.Gateway
 import org.airanis.core.Message
 import org.airanis.core.Project
 import org.airanis.core.ProjectStore
+import org.airanis.core.SharedApp
 import org.airanis.core.Sharing
 import org.airanis.core.Sharing.Person
 import org.airanis.core.TokenVault
@@ -341,8 +342,77 @@ class SharingTest {
         // The sheet over the conversation, as on a phone.
         val sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
         snap(sheet, "sheet-$lang", 2340)
+        // The app attached to a conversation, and the choice of what is common in it.
+        val walk = begin(tr("Nantes on foot", "Nantes à pied"), Message("user", tr("Make us a list of things to find in Nantes", "Fais-nous une liste de choses à trouver à Nantes")),
+            Message("assistant", tr("Here it is: tick what you find, and its story appears.", "La voici : cochez ce que vous trouvez, et son histoire apparaît."), widgets = listOf(Widget("w", "artifact",
+                tr("To find in Nantes", "À trouver à Nantes"), JSONObject().put("id", "walk").put("type", "html").put("version", 1)))))
+        Sharing.set(app, "conversation", walk.id, "group:team", "The Team", true)
+        SharedApp.setCommon("noemie", walk.id, true)
+        val wa = chat(walk.id).get()
+        until("the app's button") { lay(wa); walk.title in shown(wa) }
+        snap(wa.window.decorView, "app-chat-$lang", 2340)
+        org.airanis.core.ui.ShareWith.show(wa, "conversation", walk.id, walk.title, app = true)
+        until("the choice") { org.robolectric.shadows.ShadowDialog.getLatestDialog()?.let { d -> d.isShowing && app.getString(org.airanis.core.R.string.airanis_chat_app_common) in
+            views(d.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() } } == true }
+        snap(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView, "app-sheet-$lang", 2340)
         val pa = Robolectric.buildActivity(ProjectActivity::class.java, Intent(app, ProjectActivity::class.java).putExtra(ProjectActivity.EXTRA_PROJECT, project.id)).setup().get()
         until("the project") { lay(pa); c.title in shown(pa) }
         snap(pa.window.decorView, "feature-project-$lang", 2340)
+    }
+
+    /** The app attached to a shared conversation: each their own, or common to everyone. */
+    @Test fun appOfASharedChat() {
+        assumeTrue(stand.isNotBlank())
+        useStand()
+        for (u in listOf("noemie", "bastien")) api(u, "GET", "/api/store/spaces")
+        signIn("noemie", "Noémie"); Sharing.refresh(app)
+        val page = org.airanis.core.ui.ArtifactStore(app).create("Walk", "html", "<p>walk</p>", "made")
+        org.airanis.core.ui.ArtifactStore(app).sync()
+        val store = ConversationStore(app)
+        val conv = Conversation(title = "Walk", messages = listOf(Message("user", "A list"),
+            Message("assistant", "Here", widgets = listOf(Widget("w", "artifact", "Walk", JSONObject().put("id", page).put("type", "html"))))))
+        store.save(conv); store.sync()
+        Sharing.set(app, "conversation", conv.id, "bastien", "Bastien", true)
+        assertEquals(page, store.get(conv.id)!!.app)
+        assertFalse(SharedApp.isCommon("noemie", conv.id))
+        fun open() = SharedApp(app, "noemie", conv.id, page)
+        val hers = open()
+        hers.sync(); assertFalse(hers.common); assertNull(hers.state)
+        SharedApp.setCommon("noemie", conv.id, true)
+        hers.sync(); assertTrue(hers.common)
+        hers.keep(null, """{"found":{"a":true}}"""); hers.sync()
+
+        // Bastien, on another phone: the page of Noémie's account, and what she found.
+        signIn("bastien", "Bastien"); Sharing.refresh(app); ConversationStore(app).sync()
+        assertTrue(ConversationStore(app).get(conv.id)!!.isTheirs)
+        assertNull(org.airanis.core.ui.ArtifactStore(app).get(page))
+        val his = open(); his.sync()
+        assertEquals("<p>walk</p>", his.artifact!!.getJSONArray("versions").getJSONObject(0).getString("content"))
+        assertTrue(SharedApp.same("""{"found":{"a":true}}""", his.state))
+        his.keep(his.state, """{"found":{"a":true,"b":true}}""")          // not sent yet
+        assertTrue(SharedApp.same("""{"found":{"a":true,"b":true}}""", open().state))
+
+        // Meanwhile Noémie finds another and unticks the first; both changes are kept.
+        signIn("noemie", "Noémie")
+        hers.keep(hers.state, """{"found":{"c":true}}"""); hers.sync()
+        signIn("bastien", "Bastien")
+        his.sync(); assertTrue(his.state, SharedApp.same("""{"found":{"b":true,"c":true}}""", his.state))
+        signIn("noemie", "Noémie")
+        hers.sync(); assertTrue(hers.state, SharedApp.same(his.state, hers.state))
+
+        // The screen: his app opens on her page, without what is hers to do.
+        signIn("bastien", "Bastien")
+        val a = Robolectric.buildActivity(org.airanis.core.ui.ArtifactActivity::class.java, Intent(app, org.airanis.core.ui.ArtifactActivity::class.java)
+            .putExtra("artifact_id", page).putExtra("artifact_app", true).putExtra("artifact_owner", "noemie").putExtra("artifact_conversation", conv.id)).setup().get()
+        until("the title") { "Walk" in shown(a) }
+        assertEquals(View.GONE, a.window.decorView.findViewWithTag<View>("action_1").visibility)
+        // His chat has the button; nobody but her chooses.
+        assertTrue(runCatching { SharedApp.setCommon("noemie", conv.id, false) }.isFailure)
+        signIn("noemie", "Noémie")
+        Sharing.set(app, "conversation", conv.id, "bastien", "Bastien", false)
+        signIn("bastien", "Bastien")
+        assertEquals(403, (runCatching { his.sync() }.exceptionOrNull() as org.airanis.core.ApiError).status)
+        his.forget(); assertNull(open().artifact)
+        signIn("noemie", "Noémie")
     }
 }

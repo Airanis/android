@@ -78,6 +78,7 @@ open class ChatActivity : AppCompatActivity() {
     private lateinit var chatActions: View            // the buttons a mini-app puts at the head of its chats
     private lateinit var chatActionsRow: LinearLayout
     private var temporaryAction = -1                 // index of the temporary chat's button in the top bar
+    private var chatAppAction = -1                   // index of the button of the app attached to this chat
     private var eraseAction = -1                     // index of the flame (erase this chat completely) in the top bar
     private lateinit var homeFace: LinearLayout
     private lateinit var gridFace: LinearLayout
@@ -582,8 +583,9 @@ open class ChatActivity : AppCompatActivity() {
         val content = Ui.column(c).apply { setBackgroundColor(Ui.bg(c)) }
         val bar = Ui.topBar(this, getString(R.string.airanis_app_name), leftIcon = R.drawable.airanis_ic_menu,
             onLeft = { renderDrawer(); drawer.openDrawer(Gravity.START) },
-            actions = Menus.entries(this, "top_bar").mapNotNull { e -> menuItem(e)?.let { e to it } }.take(4)
+            actions = Menus.entries(this, "top_bar").mapNotNull { e -> menuItem(e)?.let { e to it } }.take(5)
                 .also { top -> temporaryAction = top.indexOfFirst { it.first.action == "temporary" }
+                    chatAppAction = top.indexOfFirst { it.first.action == "chat_app" }
                     eraseAction = top.indexOfFirst { it.first.action == "erase" } }
                 .map { (_, i) -> Ui.Action(i.iconRes, i.label) { i.run() } })
         title = bar.findViewWithTag("title")
@@ -1024,6 +1026,18 @@ open class ChatActivity : AppCompatActivity() {
             ((b as? FrameLayout)?.getChildAt(0) as? ImageView)?.setColorFilter(if (conversation.temporary) Ui.onPrimary(this) else Ui.fg(this))
             b.contentDescription = getString(if (conversation.temporary) R.string.airanis_temporary_leave else R.string.airanis_temporary_chat)
         }
+        // In a chat, its app takes the place of the temporary chat's button (which starts another one).
+        val app = conversation.app
+        val appShown = !empty && (app != null || mayMakeApp())
+        topBar.findViewWithTag<View>("action_$chatAppAction")?.let { b ->
+            b.visibility = if (appShown) View.VISIBLE else View.GONE
+            val on = app != null
+            b.background = Ui.pressable(this, Ui.oval(if (on) Ui.accent(this) else Ui.surface2(this)))
+            ((b as? FrameLayout)?.getChildAt(0) as? ImageView)?.setColorFilter(if (on) Ui.onPrimary(this) else Ui.fg(this))
+            b.contentDescription = getString(if (on) R.string.airanis_chat_app_open else R.string.airanis_chat_app_make)
+        }
+        if (chatAppAction >= 0) topBar.findViewWithTag<View>("action_$temporaryAction")?.visibility =
+            if (empty || conversation.temporary) View.VISIBLE else View.GONE
         // The flame shows once the chat has something to erase.
         topBar.findViewWithTag<View>("action_$eraseAction")?.visibility = if (empty || conversation.isTheirs) View.GONE else View.VISIBLE
         logoHint(empty && signedIn && !gridShown)
@@ -1042,6 +1056,24 @@ open class ChatActivity : AppCompatActivity() {
         if (!empty && toEnd) list.scrollToPosition(conversation.messages.size - 1)
         send.setImageResource(if (isSending()) R.drawable.airanis_ic_stop else R.drawable.airanis_ic_send)
         send.contentDescription = getString(if (isSending()) R.string.airanis_stop else R.string.airanis_send)
+    }
+
+    /** The assistant can make one: it is the server's tools that do, for a chat that is kept and led by the model. */
+    private fun mayMakeApp() = !conversation.isTheirs && !Airanis.config.local && !conversation.temporary && Auth(this).isSignedIn &&
+        conversation.extra.optJSONObject("miniapp")?.let { it.has("responder") || it.optBoolean("only") } != true
+
+    /** The top bar's button: opens this chat's app; without one, asks the assistant to make it. */
+    private fun openChatApp() {
+        conversation.app?.let { ArtifactActivity.openApp(this, it, conversation); return }
+        if (isSending() || !mayMakeApp() || conversation.messages.isEmpty()) return
+        AlertDialog.Builder(this).setTitle(R.string.airanis_chat_app_make).setMessage(R.string.airanis_chat_app_make_message)
+            .setPositiveButton(R.string.airanis_chat_app_make_do) { _, _ ->
+                if (isSending()) return@setPositiveButton
+                val draft = input.text.toString().takeIf { editingIndex == null }.orEmpty()
+                finishEdit()
+                deliver(getString(R.string.airanis_chat_app_prompt))
+                input.setText(draft); input.setSelection(draft.length)
+            }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun renderAttachments() {
@@ -1948,6 +1980,7 @@ open class ChatActivity : AppCompatActivity() {
                 // A second touch (top bar) leaves the temporary chat for a new one.
                 remember(); if (!conversation.temporary) newChat(temporary = true) else newChat()
             }
+            "chat_app" -> item(R.string.airanis_chat_app_open, R.drawable.airanis_ic_apps) { openChatApp() }
             "new_chat" -> item(R.string.airanis_new_chat, R.drawable.airanis_ic_new_chat) { remember(); newChat() }
             // Always given (the top bar is built once, empty): hidden by render() while there is nothing to erase.
             "erase" -> item(R.string.airanis_erase, R.drawable.airanis_ic_flame, danger = true) { erase() }

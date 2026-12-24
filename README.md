@@ -39,6 +39,10 @@ What comes next: the [roadmap](https://github.com/Airanis/harness/blob/main/ROAD
 - **The "+" menu** of the composer: attach photos or files (text files as text, a PDF as images of its first pages),
   deep thinking, the tool groups offered by the server, a temporary chat (never saved, nothing remembered).
 - **The "⋯" menu** of the top bar: new chat, temporary chat, rename, delete.
+- **The app of a chat**: a page the assistant makes in a chat (a list to tick, a small game…) opens from a button at the
+  top right, which offers to make one when there is none; what is done in it is kept, offline too. Shared with the chat,
+  its data are each person's own or common to all, as the chat's owner chooses in "Share with…". `tools/e2e/page.py`
+  checks such a page in an emulator: the unit tests have no WebView.
 - **The drawer**: new chat and the conversations, synchronised with the store (offline first, newest copy wins);
   at the bottom, Settings and the account.
 - **Settings**, in tabs. General: personal instructions, the model and how it answers (precise, balanced,
@@ -59,10 +63,10 @@ your own in `branding/menus.json` (checked when building) to replace it. It list
 - `composer` (the "+" menu), `conversation` (the "⋯" menu), `message` (long press on a message): sections with a
   `title` and `items`;
 - `settings.tabs`: the tabs of Settings and, in each, its groups in order: `personalisation`, `models`, `tools`,
-  `chat`, `appearance` (coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `account`, `about`; the tab `miniapps` is the mini-app list.
+  `chat`, `appearance` (coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with.
 
 An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e.g. `["admin"]`). Built-in actions:
-`photos`, `files`, `think`, `tools`, `temporary`, `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,
+`photos`, `files`, `think`, `tools`, `temporary`, `chat_app` (the app attached to the open chat, or the offer to make one; it takes the place of `temporary` in a chat), `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,
 `regenerate`, `edit`, `settings`, `account`, `mini_apps`, `check_updates`, `projects`, `library`,
 `add_to_library`, `memory`, `email`, `search`, `tasks`, `calendar`, `notes`, `pin`, `archive` (the open conversation),
 `archives`, `artifacts` (pages and small apps the assistant made: changed with it, published when the server allows it), `jobs` (work in progress), `scheduled` (scheduled tasks), `reminders`, `move` (the open conversation to a
@@ -263,7 +267,7 @@ Nothing of the screen is read.
 
 An entry pinned to the home page (long press on it in the drawer) shows under the message bar and leaves the
 drawer; a long press on it there unpins it, and it is back in the drawer. The top bar's actions (up to four,
-`top_bar` in menus.json) are by default: temporary chat (a second touch leaves it), messages, voice assistant and
+`top_bar` in menus.json) are by default: temporary chat (a second touch leaves it; in a chat, its app), voice assistant and
 the flame (`erase`, shown only when the chat has messages). The
 app's name at the top of the drawer goes back to the home page; Recents folds like the other sections; a small
 microphone marks the conversations held with the voice assistant. Photos: Android's own choice between the camera

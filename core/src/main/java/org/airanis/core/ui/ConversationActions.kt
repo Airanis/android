@@ -100,7 +100,7 @@ object ConversationActions {
 
     fun share(a: AppCompatActivity, conv: Conversation, done: () -> Unit) =
         ShareWith.show(a, "conversation", conv.id, conv.title.ifBlank { a.getString(R.string.airanis_new_chat) },
-            before = { ConversationStore(a).sync() }, done = done)
+            app = conv.app != null, before = { ConversationStore(a).sync() }, done = done)
 
     fun rename(a: AppCompatActivity, conv: Conversation, done: (Conversation) -> Unit) {
         val field = Ui.field(a, a.getString(R.string.airanis_title), conv.title)
