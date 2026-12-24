@@ -52,6 +52,34 @@ object StoreApi {
         Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${space(space)}").put(Gateway.body(data)))
     }
 
+    // Sharing (Sharing.kt; the store's README, "Several people in one conversation") --------------------------------------
+
+    data class SharedItem(val kind: String, val id: String, val owner: String, val ownerName: String, val version: Long)
+
+    private fun conversationPath(owner: String, id: String) =
+        if (owner.isEmpty()) "$base/entities/conversation/${enc(id)}" else "$base/shared/${enc(owner)}/conversation/${enc(id)}"
+
+    private fun record(j: JSONObject) = Record(j.optString("id"),
+        j.optString("data").takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { JSONObject(it) }.getOrNull() },
+        j.optLong("version"), j.optBoolean("deleted"))
+
+    /** Writes a conversation, one's own ([owner] blank) or someone else's. [base]: the updatedAt of the copy it comes
+     *  from. The answer: {updatedAt, version, merged, data when someone else had written}. */
+    fun putConversation(owner: String, id: String, data: JSONObject, base: Long?): JSONObject =
+        Gateway.json(Gateway.request(conversationPath(owner, id) + if (base == null) "" else "?base=$base").put(Gateway.body(data)))
+
+    /** Without data when it is still version [known]. */
+    fun conversation(owner: String, id: String, known: Long): Record = record(Gateway.json(Gateway.request("${conversationPath(owner, id)}?known=$known")))
+
+    fun sharedWithMe(): List<SharedItem> {
+        val a = Gateway.json(Gateway.request("$base/shared?metadata_only=1")).getJSONArray("items")
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .map { SharedItem(it.optString("kind"), it.optString("id"), it.optString("owner"), it.optString("ownerName"), it.optLong("version")) }
+    }
+
+    fun sharedItem(owner: String, kind: String, id: String): Record =
+        record(Gateway.json(Gateway.request("$base/shared/${enc(owner)}/${enc(kind)}/${enc(id)}")))
+
     fun delete(kind: String, id: String, space: String = "") {
         Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${space(space)}").delete())
     }

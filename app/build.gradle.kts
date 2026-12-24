@@ -199,4 +199,5 @@ dependencies {
     // Robolectric brings Bouncy Castle 1.78 (jdk18on): the app's 1.82 (jdk15to18, same classes) is used instead.
     testImplementation("org.robolectric:robolectric:4.14.1") { exclude(group = "org.bouncycastle", module = "bcprov-jdk18on") }
     testImplementation("androidx.test:core:1.6.1")
+    testImplementation("net.openid:appauth:0.11.1")       // SharingTest: a session without a provider
 }

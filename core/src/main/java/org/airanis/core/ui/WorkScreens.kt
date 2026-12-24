@@ -335,7 +335,7 @@ class ArchivedActivity : AppCompatActivity() {
     private fun render() {
         val c = this
         page.removeAllViews()
-        val list = store.list().filter { it.archived }
+        val list = store.list().filter { it.archived && !it.isTheirs }
         if (list.isEmpty()) { page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_archives_none))), Ui.lp()); return }
         page.addView(Ui.text(c, getString(R.string.airanis_archives_hint), Ui.T.SMALL, Ui.muted(c)).apply {
             setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 8)) })

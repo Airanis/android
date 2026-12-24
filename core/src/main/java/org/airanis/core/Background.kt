@@ -82,6 +82,7 @@ object Background {
         Outbox.flush(app)
         var failed = false
         runCatching { ConversationStore(app).sync() }.onFailure { failed = true; SyncHealth.failed(app, "conversations", it) }
+        runCatching { Sharing.refresh(app) }.onFailure { Log.w(TAG, "sharing", it) }
         for ((name, store) in listOf("tasks" to TaskStore(app), "events" to EventStore(app), "projects" to ProjectStore(app), "captures" to CaptureStore(app)))
             runCatching { store.sync() }.onFailure { failed = true; SyncHealth.failed(app, name, it) }
         runCatching { SharedMemories.refresh(app) }
@@ -159,7 +160,7 @@ object Outbox {
         val shown = mutableListOf<Widget>()
         var failed: String? = null
         try {
-            HarnessApi.chat(history, turn.options, turn.memories, turn.instructions, conversationId = id,
+            HarnessApi.chat(Sharing.spoken(c, conv, history), turn.options, turn.memories, turn.instructions, conversationId = id,
                 files = runCatching { ConversationFiles.payload(c, id) }.getOrNull(), onCall = {}) { e ->
                 when (e) {
                     is HarnessApi.Event.Text -> text.append(e.text)
@@ -206,9 +207,14 @@ object ChatTurn {
 
     fun prepare(c: Context, conv: Conversation, options: ChatOptions): Params {
         val projects = ProjectStore(c)
-        val p = projects.project(conv.projectId)
+        val theirs = if (conv.isTheirs) Sharing.project(c, conv.projectId)?.project else null
+        val p = theirs ?: projects.project(conv.projectId)
         val opts = options.copy(temporary = conv.temporary, tools = options.tools + p?.tools.orEmpty(), think = options.think || p?.think == true)
+        // Shared: what this person told their assistant elsewhere never comes up in front of the others, nor is this
+        // remembered as theirs. A project of their own keeps its memory, which is about the project.
         val memories = when {
+            conv.isTheirs -> emptyList()
+            p == null && Sharing.isShared(c, conv) -> emptyList()
             p != null -> listOf(p.memoryName)
             options.memory -> Airanis.config.chatMemories()
             else -> emptyList()
@@ -216,7 +222,7 @@ object ChatTurn {
         // A chat opened from a mini-app: its instructions and its tool groups, every turn.
         val about = conv.extra.optJSONObject("miniapp")
         val aboutTools = about?.optJSONArray("tools")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
-        val instructions = listOf(p?.let { projects.instructions(it) }.orEmpty(), about?.optString("context").orEmpty(),
+        val instructions = listOf(theirs?.instructions ?: p?.let { projects.instructions(it) }.orEmpty(), about?.optString("context").orEmpty(),
             // Characters the person added to the scene (Cast).
             if (about?.optBoolean("cast") == true) org.airanis.core.ui.Cast.instructions(c, about.optString("cast_text")) else "")
             .filter { it.isNotBlank() }.joinToString("\n\n")
@@ -278,6 +284,8 @@ object Notifier {
             .build()
         post(c, key.hashCode(), note)
     }
+
+    fun cancel(c: Context, key: String) = NotificationManagerCompat.from(c).cancel(key.hashCode())
 
     fun answer(c: Context, title: String, body: String, conversationId: String) =
         show(c, "answer:$conversationId", title.ifBlank { c.getString(R.string.airanis_answer_ready) }, body.take(300), conversationId)

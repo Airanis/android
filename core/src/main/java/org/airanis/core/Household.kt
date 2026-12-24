@@ -35,8 +35,15 @@ object Files {
         return id
     }
 
-    fun download(id: String): ByteArray = Gateway.http.newCall(Gateway.request("$base/attachments/${Uri.encode(id)}").build())
-        .execute().use { r -> check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.bytes() }
+    fun download(id: String): ByteArray {
+        fun read(b: okhttp3.Request.Builder) = Gateway.http.newCall(b.build()).execute().use { r -> if (r.isSuccessful) r.body!!.bytes() to 200 else null to r.code }
+        val (own, code) = read(Gateway.request("$base/attachments/${Uri.encode(id)}"))
+        if (own != null) return own
+        // Made for someone else of the shared conversation on screen: read through it.
+        val shared = Sharing.open?.takeIf { code == 404 } ?: error("HTTP $code")
+        val (theirs, refused) = read(Sharing.attachment(Airanis.context, shared, id))
+        return theirs ?: error("HTTP $refused")
+    }
 
     fun delete(id: String) { runCatching { Gateway.json(Gateway.request("$base/attachments/${Uri.encode(id)}").delete()) } }
 

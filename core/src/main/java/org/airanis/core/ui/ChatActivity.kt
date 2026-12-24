@@ -60,6 +60,7 @@ import org.airanis.core.Updates
 import org.airanis.core.Message
 import org.airanis.core.MiniApp
 import org.airanis.core.R
+import org.airanis.core.Sharing
 import org.airanis.core.StoreApi
 import java.io.ByteArrayOutputStream
 import org.json.JSONObject
@@ -119,6 +120,8 @@ open class ChatActivity : AppCompatActivity() {
     private var pendingMedia = listOf<PendingMedia>()
     private lateinit var mediaStrip: LinearLayout
     private lateinit var mediaScroll: View
+    private lateinit var namesRow: LinearLayout
+    private lateinit var namesScroll: View
     private var researchNext = false                  // the next question gets a deep research (sourced report)   // Office files, kept with the conversation (ConversationFiles)
     private var call: Call? = null
     private var job: Job? = null
@@ -345,7 +348,7 @@ open class ChatActivity : AppCompatActivity() {
         }
         when {
             home -> goHome()
-            id != null -> store.get(id)?.let { stop(); conversation = it }
+            id != null -> store.get(id)?.let { stop(); conversation = it } ?: fetchThenShow(id)
             about != null -> startAbout(about)   // a mini-app's "Talk about it": its instructions and tools stay with the conversation
             projectId != null -> newChat(projectId = projectId)
             prompt != null -> newChat(temporary = i.getBooleanExtra(EXTRA_TEMPORARY, false))
@@ -371,10 +374,87 @@ open class ChatActivity : AppCompatActivity() {
         }
     }
 
-    private val project get() = projects.project(conversation.projectId)
+    /** A conversation this phone does not have yet (a mention in one just shared): read from the store, then shown. */
+    private fun fetchThenShow(id: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { store.sync() }
+            withContext(Dispatchers.Main) {
+                val conv = store.get(id)
+                if (conv == null) toast(R.string.airanis_unavailable) else if (!isSending()) { conversation = conv; render(); renderDrawer() }
+            }
+        }
+    }
+
+    private val project get() = (if (conversation.isTheirs) null else projects.project(conversation.projectId))
+
+    // ---- shared conversations (Sharing.kt) ---------------------------------------------------------------------
+
+    private var people = listOf<Sharing.Person>()     // the others in the conversation on screen, whom "@" may mean
+    private var peopleOf = ""
+    private var sharedExpanded = false
+    private var resumed = false
+    private val follow = object : Runnable {
+        override fun run() {
+            list.removeCallbacks(this)
+            if (!resumed) return
+            list.postDelayed(this, FOLLOW_MS)
+            val conv = conversation
+            if (conv.messages.isEmpty() || conv.temporary || isSending() || !Sharing.isShared(this@ChatActivity, conv)) return
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { store.refresh(conv.id) }
+                withContext(Dispatchers.Main) { if (conversation.id == conv.id) showNews() }
+            }
+        }
+    }
+
+    /** What the sync brought into the conversation on screen, if anything. */
+    private fun showNews() {
+        if (isSending() || conversation.temporary) return
+        val kept = store.get(conversation.id) ?: return
+        val now = conversation
+        if (kept.updatedAt < now.updatedAt || (kept.updatedAt == now.updatedAt && kept.messages.size == now.messages.size)) return
+        editingIndex?.let { i -> if (kept.messages.getOrNull(i)?.content != now.messages.getOrNull(i)?.content) cancelEdit() }
+        // The pictures attached in this session are only here: they go again with the next question.
+        conversation = kept.copy(messages = kept.messages.mapIndexed { i, m ->
+            now.messages.getOrNull(i)?.takeIf { it.images.isNotEmpty() && it.content == m.content }?.let { m.copy(images = it.images) } ?: m })
+        val stay = kept.messages.size != now.messages.size && list.canScrollVertically(1)     // reading higher up
+        render(toEnd = !stay)
+    }
+
+    private fun renderSharing() {
+        val conv = conversation
+        val shared = !conv.temporary && Sharing.isShared(this, conv)
+        val me = Sharing.me(this)
+        adapter.author = { m -> Sharing.other(this, conv, m, me) }
+        adapter.inert = shared
+        Sharing.open = conv.takeIf { shared }
+        Sharing.visible = if (resumed && conv.messages.isNotEmpty()) conv.id else ""
+        if (conv.messages.isNotEmpty()) Sharing.seen(this, conv.id)
+        if (!actionMode) input.hint = getString(if (shared) R.string.airanis_message_shared_hint else R.string.airanis_message_hint)
+        val key = if (shared) conv.id + conv.messages.isEmpty() else ""
+        if (key == peopleOf) return
+        peopleOf = key; people = emptyList(); suggestNames()
+        if (shared) lifecycleScope.launch(Dispatchers.IO) {
+            val got = runCatching { Sharing.people(this@ChatActivity, conv, saved = store.get(conv.id)?.base != null) }
+            withContext(Dispatchers.Main) { if (peopleOf == key) { if (got.isSuccess) people = got.getOrThrow() else peopleOf = ""; suggestNames() } }
+        }
+    }
+
+    /** The people "@…" may mean, above the message field; a touch writes the name. */
+    private fun suggestNames() {
+        if (!::namesRow.isInitialized) return
+        val cursor = input.selectionStart.coerceAtLeast(0)
+        val (at, found) = Sharing.suggestions(input.text.substring(0, cursor), people)
+        namesRow.removeAllViews()
+        for (p in found.take(8)) namesRow.addView(Ui.chip(this, "@${p.name}", false) {
+            input.text.replace(at, input.selectionStart.coerceAtLeast(at), "@${p.name} ")
+        }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@ChatActivity, 8) })
+        namesScroll.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
+    }
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         // Back on the home page (or a chat): continuous listening ends; it lives with the assistant and the app in the
         // background, not while the person uses the app.
         org.airanis.core.AssistantSettings(this).let { if (it.continuous) { it.continuous = false; org.airanis.core.WakeService.stop(this) } }
@@ -387,6 +467,7 @@ open class ChatActivity : AppCompatActivity() {
                 .setNegativeButton(R.string.airanis_later, null).show()
         }
         render()
+        list.postDelayed(follow, FOLLOW_MS)
         if (store.warm) renderDrawer()          // a setting changed meanwhile (coloured icons…) shows at once
         refreshGrid()
         Updates.check(this)
@@ -415,7 +496,7 @@ open class ChatActivity : AppCompatActivity() {
             runCatching { store.sync() }
             runCatching { pins.sync() }
             withContext(Dispatchers.Main) {
-                if (!isSending()) store.get(conversation.id)?.takeIf { it.updatedAt > conversation.updatedAt }?.let { conversation = it }
+                showNews()
                 render()                     // also the pins, which may have changed on another phone
                 renderDrawer()
             }
@@ -488,7 +569,7 @@ open class ChatActivity : AppCompatActivity() {
             addView(content, DrawerLayout.LayoutParams(-1, -1))
             addView(drawerPanel, DrawerLayout.LayoutParams(Ui.dp(c, 300), -1, Gravity.START))
             addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
-                override fun onDrawerClosed(v: View) { if (recentExpanded) { recentExpanded = false; renderDrawer() } }
+                override fun onDrawerClosed(v: View) { if (recentExpanded || sharedExpanded) { recentExpanded = false; sharedExpanded = false; renderDrawer() } }
             })
         }
         setContentView(drawer)
@@ -575,6 +656,13 @@ open class ChatActivity : AppCompatActivity() {
             addView(mediaStrip)
         }
         column.addView(mediaScroll)
+        namesRow = Ui.row(c)
+        namesScroll = android.widget.HorizontalScrollView(c).apply {
+            visibility = View.GONE; isHorizontalScrollBarEnabled = false
+            setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 6))
+            addView(namesRow)
+        }
+        column.addView(namesScroll)
         column.addView(attachments)
         // Correcting a message: a reminder above the field; a touch cancels.
         editBar = Ui.text(c, "", Ui.T.SMALL, Ui.accent(c), 1).apply {
@@ -603,6 +691,11 @@ open class ChatActivity : AppCompatActivity() {
             imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION
             setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 10), Ui.dp(c, 8))
         }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { if (people.isNotEmpty()) suggestNames() }
+        })
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         mic = ImageView(c).apply {
             setImageResource(R.drawable.airanis_ic_mic)
@@ -830,14 +923,16 @@ open class ChatActivity : AppCompatActivity() {
         }
     }
 
-    private fun render() {
+    /** [toEnd]: down to the last message (false: the person is reading higher up). */
+    private fun render(toEnd: Boolean = true) {
+        renderSharing()
         adapter.regenerable = conversation.extra.optJSONObject("miniapp")?.has("responder") != true
         adapter.cast = conversation.extra.optJSONObject("miniapp")?.optBoolean("cast") == true
         renderContext()
         renderChatActions()
         val empty = conversation.messages.isEmpty()
         val signedIn = Auth(this).isSignedIn
-        val p = project
+        val p = project ?: Sharing.project(this, conversation.projectId.takeIf { conversation.isTheirs })?.project
         homeFace.findViewWithTag<TextView>("welcome_title")?.text = p?.name ?: getString(R.string.airanis_welcome_title)
         title.text = when {
             conversation.temporary -> getString(R.string.airanis_temporary_chat)
@@ -853,7 +948,7 @@ open class ChatActivity : AppCompatActivity() {
             b.contentDescription = getString(if (conversation.temporary) R.string.airanis_temporary_leave else R.string.airanis_temporary_chat)
         }
         // The flame shows once the chat has something to erase.
-        topBar.findViewWithTag<View>("action_$eraseAction")?.visibility = if (empty) View.GONE else View.VISIBLE
+        topBar.findViewWithTag<View>("action_$eraseAction")?.visibility = if (empty || conversation.isTheirs) View.GONE else View.VISIBLE
         logoHint(empty && signedIn && !gridShown)
         list.visibility = if (empty) View.GONE else View.VISIBLE
         if (!empty) gridShown = false
@@ -867,7 +962,7 @@ open class ChatActivity : AppCompatActivity() {
         adapter.messages = conversation.messages
         adapter.busy = isSending()
         adapter.notifyDataSetChanged()
-        if (!empty) list.scrollToPosition(conversation.messages.size - 1)
+        if (!empty && toEnd) list.scrollToPosition(conversation.messages.size - 1)
         send.setImageResource(if (isSending()) R.drawable.airanis_ic_stop else R.drawable.airanis_ic_send)
         send.contentDescription = getString(if (isSending()) R.string.airanis_stop else R.string.airanis_send)
     }
@@ -983,7 +1078,8 @@ open class ChatActivity : AppCompatActivity() {
     private fun newChat(temporary: Boolean = false, projectId: String? = null) {
         finishEdit()
         stop()
-        conversation = Conversation(temporary = temporary, projectId = projectId)
+        val theirs = if (projects.project(projectId) == null) Sharing.project(this, projectId) else null
+        conversation = Conversation(temporary = temporary, projectId = projectId).let { if (theirs == null) it else it.from(theirs.owner, theirs.ownerName) }
         clearAttachments()
         input.setText("")
         render()
@@ -1105,9 +1201,21 @@ open class ChatActivity : AppCompatActivity() {
         finishEdit()
         val media = pendingMedia.mapNotNull { m ->
             runCatching { ChatMedia.keep(this, conversation.id, m.name, m.bytes, conversation.temporary) }.getOrNull() }
-        val user = Message("user", text, pendingImages, files = pendingFiles, documents = pendingDocuments.joinToString("\n\n"), media = media)
+        val shared = !conversation.temporary && Sharing.isShared(this, conversation)
+        val me = if (shared) Sharing.me(this) else ""
+        val user = Message("user", text, pendingImages, files = pendingFiles, documents = pendingDocuments.joinToString("\n\n"), media = media,
+            authorId = me, authorName = if (me.isEmpty()) "" else Auth(this).profile?.name.orEmpty(),
+            mentions = if (shared) Sharing.mentioned(text, people).map { it.id } else emptyList())
+        // "@Noémie …" to begin with: for her, the assistant does not answer.
+        val forSomeone = shared && pendingImages.isEmpty() && pendingFiles.isEmpty() && Sharing.addressed(text, people)
         pendingRaw.forEach { (name, bytes) -> ConversationFiles.add(this, conversation.id, name, bytes) }
         val title = conversation.title.ifBlank { text.lineSequence().first().take(48).ifBlank { pendingFiles.firstOrNull() ?: getString(R.string.airanis_image) } }
+        if (forSomeone) {
+            conversation = conversation.copy(title = title, messages = conversation.messages + user, updatedAt = System.currentTimeMillis())
+            input.setText("")
+            saveConversation(); renderDrawer()
+            return
+        }
         // A mini-app's chat led by a tool (responder): the message goes to it, never to the model.
         conversation.extra.optJSONObject("miniapp")?.optJSONObject("responder")?.takeIf { it.optString("tool").contains('.') && text.isNotEmpty() }?.let { r ->
             conversation = conversation.copy(title = title, messages = conversation.messages + Message("user", text, media = media), updatedAt = System.currentTimeMillis())
@@ -1144,8 +1252,13 @@ open class ChatActivity : AppCompatActivity() {
     /** Asks the harness for an answer to the conversation as it is, and streams it into a new message. */
     private fun answer() {
         followAnswer = true
-        val history = conversation.messages
-        conversation = conversation.copy(messages = history + Message("assistant", ""))
+        // The others see the question at once, not when it is answered.
+        if (!conversation.temporary && Sharing.isShared(this, conversation)) {
+            store.save(conversation)
+            lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() } }
+        }
+        val history = Sharing.spoken(this, conversation, conversation.messages)
+        conversation = conversation.copy(messages = conversation.messages + Message("assistant", ""))
         adapter.status = getString(R.string.airanis_status_thinking)
         // In a project: its memory (which holds its library), its instructions, its default tools and thinking.
         val turn = org.airanis.core.ChatTurn.prepare(this, conversation, options)
@@ -1207,7 +1320,7 @@ open class ChatActivity : AppCompatActivity() {
                 store.save(conversation)
                 render()
                 if (failed == null && text.isNotBlank()) readLastIfAuto()
-                launch(Dispatchers.IO) { runCatching { store.sync() } }
+                launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { showNews() } }
                 asked?.let { a -> asked = null; if (failed == null) deviceAsked(a) }
             }
         }
@@ -1248,8 +1361,8 @@ open class ChatActivity : AppCompatActivity() {
     private fun answerHere() {
         answeringHere = true
         followAnswer = true
-        val history = conversation.messages
-        conversation = conversation.copy(messages = history + Message("assistant", ""))
+        val history = Sharing.spoken(this, conversation, conversation.messages)
+        conversation = conversation.copy(messages = conversation.messages + Message("assistant", ""))
         adapter.status = getString(R.string.airanis_status_thinking)
         val turn = org.airanis.core.ChatTurn.prepare(this, conversation, options)
         val system = listOf(getString(R.string.airanis_local_system), turn.options.instructions, turn.instructions)
@@ -1509,6 +1622,7 @@ open class ChatActivity : AppCompatActivity() {
     override fun onPause() {
         stopDictation()
         stopPlaying()
+        resumed = false; Sharing.visible = ""; list.removeCallbacks(follow)
         org.airanis.core.Outbox.onAnswered = null
         super.onPause()
     }
@@ -1661,7 +1775,7 @@ open class ChatActivity : AppCompatActivity() {
 
     private fun saveConversation() {
         conversation = conversation.copy(updatedAt = System.currentTimeMillis())
-        if (!conversation.temporary) { store.save(conversation); lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() } } }
+        if (!conversation.temporary) { store.save(conversation); lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { showNews() } } }
         render()
     }
 
@@ -1716,6 +1830,8 @@ open class ChatActivity : AppCompatActivity() {
         if (!e.visibleFor(profile)) return null
         val m = conversation.messages.getOrNull(position)
         val saved = conversation.messages.isNotEmpty() && !conversation.temporary
+        val own = saved && !conversation.isTheirs            // someone else's is theirs to name, move and delete
+        val written = m?.role == "user" && adapter.author(m) == null        // by this person
         fun item(label: Int, icon: Int, active: Boolean = false, danger: Boolean = false, run: () -> Unit) =
             Sheet.Item(e.label(this, getString(label)), Menus.icon(this, e.icon, icon), active, danger, run = run)
         return when (e.action) {
@@ -1753,19 +1869,22 @@ open class ChatActivity : AppCompatActivity() {
             // Always given (the top bar is built once, empty): hidden by render() while there is nothing to erase.
             "erase" -> item(R.string.airanis_erase, R.drawable.airanis_ic_flame, danger = true) { erase() }
             "conversation_menu" -> item(R.string.airanis_conversation, R.drawable.airanis_ic_more) { conversationMenu() }
-            "rename" -> if (!saved) null else item(R.string.airanis_rename, R.drawable.airanis_ic_edit) { rename() }
+            "rename" -> if (!own) null else item(R.string.airanis_rename, R.drawable.airanis_ic_edit) { rename() }
             "export" -> if (conversation.messages.isEmpty()) null else item(R.string.airanis_export, R.drawable.airanis_ic_share) { exportConversation() }
-            "delete" -> if (!saved) null else item(R.string.airanis_delete, R.drawable.airanis_ic_delete, danger = true) { delete(conversation.id) }
-            "move" -> if (!saved) null else item(R.string.airanis_move_to_project, R.drawable.airanis_ic_move) {
+            "delete" -> if (!own) null else item(R.string.airanis_delete, R.drawable.airanis_ic_delete, danger = true) { delete(conversation.id) }
+            "move" -> if (!own) null else item(R.string.airanis_move_to_project, R.drawable.airanis_ic_move) {
                 ConversationActions.move(this, listOf(conversation)) { moved -> moved.firstOrNull()?.let { conversation = it }; render(); renderDrawer() }
             }
-            "to_project" -> if (!saved || conversation.projectId != null) null else item(R.string.airanis_make_project, R.drawable.airanis_ic_folder) {
+            "share_conversation" -> if (!own || Airanis.config.local) null else item(R.string.airanis_share_with, R.drawable.airanis_ic_person) {
+                ConversationActions.share(this, conversation) { showNews(); render(); renderDrawer() }
+            }
+            "to_project" -> if (!own || conversation.projectId != null) null else item(R.string.airanis_make_project, R.drawable.airanis_ic_folder) {
                 ConversationActions.toProject(this, conversation) { conversation = it; render(); renderDrawer() }
             }
             "reminders" -> item(R.string.airanis_reminders, R.drawable.airanis_ic_alarm) { startActivity(Intent(this, RemindersActivity::class.java)) }
-            "pin" -> if (!saved) null else item(if (conversation.pinned) R.string.airanis_unpin else R.string.airanis_pin, R.drawable.airanis_ic_pin,
+            "pin" -> if (!own) null else item(if (conversation.pinned) R.string.airanis_unpin else R.string.airanis_pin, R.drawable.airanis_ic_pin,
                 active = conversation.pinned) { setPinned(conversation, !conversation.pinned) }
-            "archive" -> if (!saved) null else item(if (conversation.archived) R.string.airanis_unarchive else R.string.airanis_archive, R.drawable.airanis_ic_archive) {
+            "archive" -> if (!own) null else item(if (conversation.archived) R.string.airanis_unarchive else R.string.airanis_archive, R.drawable.airanis_ic_archive) {
                 setArchived(conversation, !conversation.archived)
             }
             "assistant" -> item(R.string.airanis_assistant, R.drawable.airanis_ic_voice) { AssistantActivity.open(this) }
@@ -1793,10 +1912,10 @@ open class ChatActivity : AppCompatActivity() {
                     R.drawable.airanis_ic_voice, active = readingAloud == position) { readAloud(position) }
             "regenerate" -> if (m?.role != "assistant" || position != conversation.messages.size - 1 || isSending() || !adapter.regenerable) null
                 else item(R.string.airanis_regenerate, R.drawable.airanis_ic_refresh) { regenerate(position) }
-            "edit" -> if (m?.role != "user" || isSending()) null else item(R.string.airanis_correct, R.drawable.airanis_ic_edit) { startEdit(position) }
-            "resume_here" -> if (m?.role != "user" || isSending() || position >= conversation.messages.size - 1) null
+            "edit" -> if (!written || isSending()) null else item(R.string.airanis_correct, R.drawable.airanis_ic_edit) { startEdit(position) }
+            "resume_here" -> if (!written || isSending() || position >= conversation.messages.size - 1) null
                 else item(R.string.airanis_resume_here, R.drawable.airanis_ic_refresh) { resumeHere(position) }
-            "delete_message" -> if (m?.role != "user" || isSending()) null
+            "delete_message" -> if (!written || isSending()) null
                 else item(R.string.airanis_delete, R.drawable.airanis_ic_delete, danger = true) { deleteMessage(position) }
             "settings" -> item(R.string.airanis_settings, R.drawable.airanis_ic_settings) { startActivity(Intent(this, SettingsActivity::class.java)) }
             "account" -> item(R.string.airanis_account, R.drawable.airanis_ic_person) { accountMenu() }
@@ -1807,7 +1926,7 @@ open class ChatActivity : AppCompatActivity() {
             }
             "check_updates" -> item(R.string.airanis_check_updates, R.drawable.airanis_ic_refresh) { Updates.checkNow(this) }
             "projects" -> item(R.string.airanis_projects, R.drawable.airanis_ic_folder) { startActivity(Intent(this, ProjectsActivity::class.java)) }
-            "library" -> item(R.string.airanis_library, R.drawable.airanis_ic_library) { LibraryActivity.open(this, conversation.projectId) }
+            "library" -> item(R.string.airanis_library, R.drawable.airanis_ic_library) { LibraryActivity.open(this, project?.id) }
             "messages" -> {
                 val unread = MessageStore(this).unread()
                 Sheet.Item(e.label(this, getString(R.string.airanis_messages)).let { if (unread > 0) "$it ($unread)" else it },
@@ -1822,7 +1941,7 @@ open class ChatActivity : AppCompatActivity() {
             "tasks" -> item(R.string.airanis_tasks, R.drawable.airanis_ic_check) { startActivity(Intent(this, TasksActivity::class.java)) }
             "calendar" -> item(R.string.airanis_calendar, R.drawable.airanis_ic_calendar) { startActivity(Intent(this, CalendarActivity::class.java)) }
             "notes" -> item(R.string.airanis_notes, R.drawable.airanis_ic_notes) { startActivity(Intent(this, NotesActivity::class.java)) }
-            "add_to_library" -> item(R.string.airanis_add_to_library, R.drawable.airanis_ic_library) { LibraryActivity.open(this, conversation.projectId) }
+            "add_to_library" -> item(R.string.airanis_add_to_library, R.drawable.airanis_ic_library) { LibraryActivity.open(this, project?.id) }
             "prompt" -> item(R.string.airanis_message, R.drawable.airanis_ic_edit) {
                 val text = e.text(this)
                 if (e.send) sendMessage(text) else { input.setText(text); input.setSelection(text.length); input.requestFocus() }
@@ -1946,7 +2065,7 @@ open class ChatActivity : AppCompatActivity() {
     }
 
     private fun delete(id: String) {
-        AlertDialog.Builder(this).setMessage(R.string.airanis_delete_confirm)
+        AlertDialog.Builder(this).setMessage(if (Sharing.isShared(this, conversation)) R.string.airanis_delete_shared_confirm else R.string.airanis_delete_confirm)
             .setPositiveButton(R.string.airanis_delete) { _, _ ->
                 store.delete(id)
                 ConversationFiles.delete(this, id)
@@ -1962,7 +2081,7 @@ open class ChatActivity : AppCompatActivity() {
      *  and what the memories drew from it. */
     private fun erase() {
         val c = conversation
-        if (c.messages.isEmpty()) return
+        if (c.messages.isEmpty() || c.isTheirs) return
         if (c.temporary) { newChat(temporary = true); toast(R.string.airanis_erased); return }
         AlertDialog.Builder(this).setTitle(R.string.airanis_erase).setMessage(R.string.airanis_erase_confirm)
             .setPositiveButton(R.string.airanis_erase_do) { _, _ ->
@@ -2132,7 +2251,7 @@ open class ChatActivity : AppCompatActivity() {
             }
             return
         }
-        val all = store.list().filter { !it.archived }
+        val (theirs, all) = store.list().filter { it.isTheirs || !it.archived }.partition { it.isTheirs }
         val byId = projects.list().associateBy { it.id }
         fun rows(list: List<Conversation>) = list.forEach { conv ->
             val title = conv.title.ifBlank { getString(R.string.airanis_new_chat) }
@@ -2146,6 +2265,27 @@ open class ChatActivity : AppCompatActivity() {
                 background = Ui.pressable(c, Ui.round(Ui.surface(c), 14f, c))
                 setOnLongClickListener { conversationRowMenu(conv); true }
             }, Ui.lp())
+        }
+        val titled = { text: Int -> drawerList.addView(drawerTitle(getString(text)).apply { setPadding(Ui.dp(c, 6), Ui.dp(c, 20), 0, Ui.dp(c, 8)) }) }
+        val mentions = Sharing.mentions(c)
+        if (mentions.isNotEmpty()) {
+            titled(R.string.airanis_mentioned)
+            mentions.take(10).forEach { m ->
+                drawerList.addView(Ui.listRow(c, m.excerpt.ifBlank { m.title }, m.author) {
+                    drawer.closeDrawers(); remember(); stop()
+                    val conv = store.get(m.conversationId)
+                    if (conv == null) fetchThenShow(m.conversationId) else { conversation = conv; if (gridShown) flip(toGrid = false); render(); renderDrawer() }
+                }.apply { background = Ui.pressable(c, Ui.round(Ui.surface(c), 14f, c)) }, Ui.lp())
+            }
+        }
+        if (theirs.isNotEmpty()) {
+            titled(R.string.airanis_shared_with_me)
+            theirs.take(if (sharedExpanded) 300 else 5).forEach { conv ->
+                drawerList.addView(Ui.listRow(c, conv.title.ifBlank { getString(R.string.airanis_new_chat) }, conv.sharedOwnerName + " · " + DateUtils.getRelativeTimeSpanString(conv.updatedAt)) {
+                    drawer.closeDrawers(); remember(); stop(); conversation = conv; if (gridShown) flip(toGrid = false); render()
+                }.apply { background = Ui.pressable(c, Ui.round(Ui.surface(c), 14f, c)) }, Ui.lp())
+            }
+            if (theirs.size > 5 && !sharedExpanded) drawerList.addView(Ui.listRow(c, getString(R.string.airanis_see_all, theirs.size), color = Ui.muted(c)) { sharedExpanded = true; renderDrawer() }, Ui.lp())
         }
         // Pinned messages, shown as they are (never folded): a touch opens their conversation.
         val pinnedMessages = all.flatMap { conv -> conv.messages.filter { it.pinned }.map { conv to it } }
@@ -2190,6 +2330,7 @@ open class ChatActivity : AppCompatActivity() {
         /** Drawer sections opened since the app started: all folded again at the next start. */
         private val openSections = mutableSetOf<String>()
         private const val UPDATE_MS = 80L
+        private const val FOLLOW_MS = 8000L      // a shared conversation on screen: how often what the others wrote is looked for
         const val EXTRA_CONVERSATION = "conversation"
         const val EXTRA_PROJECT = "project"
         const val EXTRA_PROMPT = "prompt"

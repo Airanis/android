@@ -190,6 +190,9 @@
           "action": "to_project"
         },
         {
+          "action": "share_conversation"
+        },
+        {
           "action": "archive"
         },
         {

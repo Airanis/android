@@ -66,7 +66,7 @@ An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e
 `regenerate`, `edit`, `settings`, `account`, `mini_apps`, `check_updates`, `projects`, `library`,
 `add_to_library`, `memory`, `email`, `search`, `tasks`, `calendar`, `notes`, `pin`, `archive` (the open conversation),
 `archives`, `artifacts` (pages and small apps the assistant made: changed with it, published when the server allows it), `jobs` (work in progress), `scheduled` (scheduled tasks), `reminders`, `move` (the open conversation to a
-project), `to_project` (a project made of it), `assistant` (voice assistant), `interpreter` (spoken translation between two people),
+project), `to_project` (a project made of it), `share_conversation` (with people of the server), `assistant` (voice assistant), `interpreter` (spoken translation between two people),
 `pin_message` (message menu), `pinned_messages`, `action` (action mode, in the "+" menu), `actions`, `help`.
 Titled sections of the drawer fold, folded by default (the choice is remembered).
 
@@ -124,6 +124,20 @@ project** (or out of any), **make a project of it** (a new project holding it, t
 instructions), rename, archive, delete. A long press on a project, or its "⋯" menu: settings, a sub-project, **move
 under** another project, **add conversations** (ticked in a list), pin, archive, delete (its conversations kept out of
 any project, or deleted with it; its sub-projects move up).
+
+## Sharing between people, mentions
+
+**Share with…** in a conversation's or a project's menu: people and groups of the server, one switch each (those the
+person may write to; a child's rules are the same as for messages). Everyone reads and writes; a shared conversation on
+screen follows what the others write within seconds, and two people writing at once lose nothing. What others share is
+under "Shared with me" (drawer, Projects). Its owner alone renames, moves, archives or deletes it.
+
+`@` suggests the people of the conversation; whoever is named is notified. A message that starts with `@Name` is for that
+person: the assistant does not answer it. The assistant answers with the tools of whoever asks. A shared conversation
+never uses a personal memory (a project keeps its own, for its owner), and results shown in it cannot open pages or menus
+that call tools. Pictures attached on a phone stay on that phone: the others see the message without them.
+
+`tools/e2e/sharing.sh` plays all this on the app's screens against the real store, without an emulator.
 
 ## Sharing from other apps
 

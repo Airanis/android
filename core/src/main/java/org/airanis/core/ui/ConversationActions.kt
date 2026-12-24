@@ -20,6 +20,10 @@ import org.airanis.core.R
  */
 object ConversationActions {
     fun menu(a: AppCompatActivity, conv: Conversation, done: (Conversation?) -> Unit) {
+        if (conv.isTheirs) {           // its owner's to name, move and delete
+            android.widget.Toast.makeText(a, a.getString(R.string.airanis_shared_by, conv.sharedOwnerName), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val project = ProjectStore(a).project(conv.projectId)
         Sheet.show(a, conv.title.ifBlank { a.getString(R.string.airanis_new_chat) }, listOf(
             Sheet.item(a.getString(if (conv.pinned) R.string.airanis_unpin else R.string.airanis_pin), R.drawable.airanis_ic_pin, active = conv.pinned) {
@@ -27,12 +31,14 @@ object ConversationActions {
             },
             Sheet.item(a.getString(R.string.airanis_move_to_project), R.drawable.airanis_ic_move) { move(a, listOf(conv)) { done(it.firstOrNull()) } },
             Sheet.item(a.getString(R.string.airanis_make_project), R.drawable.airanis_ic_folder) { toProject(a, conv) { done(it) } },
+            if (org.airanis.core.Airanis.config.local) null
+            else Sheet.item(a.getString(R.string.airanis_share_with), R.drawable.airanis_ic_person) { share(a, conv) { done(ConversationStore(a).get(conv.id) ?: conv) } },
             Sheet.item(a.getString(R.string.airanis_rename), R.drawable.airanis_ic_edit) { rename(a, conv, done) },
             Sheet.item(a.getString(if (conv.archived) R.string.airanis_unarchive else R.string.airanis_archive), R.drawable.airanis_ic_archive) {
                 done(save(a, conv.copy(archived = !conv.archived, pinned = if (!conv.archived) false else conv.pinned)))
             },
             Sheet.item(a.getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) { delete(a, conv) { done(null) } },
-        ), project?.let { a.getString(R.string.airanis_in_project, it.name) } ?: "")
+        ).filterNotNull(), project?.let { a.getString(R.string.airanis_in_project, it.name) } ?: "")
     }
 
     /** Saves a change that should not move the conversation in the lists: updatedAt goes up by 1 ms only, enough for
@@ -92,6 +98,10 @@ object ConversationActions {
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
+    fun share(a: AppCompatActivity, conv: Conversation, done: () -> Unit) =
+        ShareWith.show(a, "conversation", conv.id, conv.title.ifBlank { a.getString(R.string.airanis_new_chat) },
+            before = { ConversationStore(a).sync() }, done = done)
+
     fun rename(a: AppCompatActivity, conv: Conversation, done: (Conversation) -> Unit) {
         val field = Ui.field(a, a.getString(R.string.airanis_title), conv.title)
         AlertDialog.Builder(a).setTitle(R.string.airanis_rename)
@@ -103,7 +113,7 @@ object ConversationActions {
     }
 
     fun delete(a: AppCompatActivity, conv: Conversation, done: () -> Unit) {
-        AlertDialog.Builder(a).setMessage(R.string.airanis_delete_confirm)
+        AlertDialog.Builder(a).setMessage(if (org.airanis.core.Sharing.isShared(a, conv)) R.string.airanis_delete_shared_confirm else R.string.airanis_delete_confirm)
             .setPositiveButton(R.string.airanis_delete) { _, _ ->
                 val store = ConversationStore(a)
                 store.delete(conv.id)

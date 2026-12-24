@@ -1151,4 +1151,17 @@
     <string name="airanis_local_pq_plain">Sans effet sur une adresse http:// (réseau de la maison, non chiffré)</string>
     <string name="airanis_local_pq_off_confirm">Sans lui, la connexion peut utiliser un échange de clés classique, qu\'un futur ordinateur quantique pourrait casser sur un trafic enregistré. Le couper ?</string>
     <string name="airanis_local_pq_refused">%1$s ne propose pas d\'échange de clés post-quantique (X25519MLKEM768) : rien n\'a été envoyé. Coupe Chiffrement post-quantique dans les Paramètres pour l\'utiliser quand même.</string>
+
+    <!-- Shared conversations and projects, mentions -->
+    <string name="airanis_share_with">Partager avec…</string>
+    <string name="airanis_share_with_title">Partager « %1$s »</string>
+    <string name="airanis_share_chat_explain">Ces personnes lisent toute la conversation et peuvent y écrire. Votre mémoire personnelle n\'est pas utilisée dans une conversation partagée.</string>
+    <string name="airanis_share_project_explain">Ces personnes lisent toutes ses conversations, y écrivent et en commencent de nouvelles. Les réponses que vous y recevez peuvent utiliser la mémoire du projet.</string>
+    <string name="airanis_share_nobody">Personne avec qui partager : les autres personnes de ce serveur apparaissent ici après leur première connexion.</string>
+    <string name="airanis_share_failed">Pas modifié : %1$s</string>
+    <string name="airanis_shared_with_me">Partagé avec moi</string>
+    <string name="airanis_shared_by">Partagé par %1$s</string>
+    <string name="airanis_someone">Quelqu\'un</string>
+    <string name="airanis_message_shared_hint">Message, @ pour mentionner</string>
+    <string name="airanis_delete_shared_confirm">Cette conversation est partagée : elle disparaîtra pour tout le monde. La supprimer ?</string>
 </resources>

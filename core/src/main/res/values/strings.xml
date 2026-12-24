@@ -1149,4 +1149,17 @@
     <string name="airanis_local_pq_plain">Not for an http:// address (home network, no encryption)</string>
     <string name="airanis_local_pq_off_confirm">Without it, the connection may use a classical key exchange, which a future quantum computer could break on recorded traffic. Turn it off?</string>
     <string name="airanis_local_pq_refused">%1$s does not offer a post-quantum key exchange (X25519MLKEM768): nothing was sent. Turn off Post-quantum encryption in Settings to use it anyway.</string>
+
+    <!-- Shared conversations and projects, mentions -->
+    <string name="airanis_share_with">Share with…</string>
+    <string name="airanis_share_with_title">Share “%1$s”</string>
+    <string name="airanis_share_chat_explain">They read the whole conversation and can write in it. Your personal memory is not used in a shared conversation.</string>
+    <string name="airanis_share_project_explain">They read all its conversations, write in them and start new ones. The answers you get there may use the project\'s memory.</string>
+    <string name="airanis_share_nobody">Nobody to share with: the other people of this server appear here once they have signed in.</string>
+    <string name="airanis_share_failed">Not changed: %1$s</string>
+    <string name="airanis_shared_with_me">Shared with me</string>
+    <string name="airanis_shared_by">Shared by %1$s</string>
+    <string name="airanis_someone">Someone</string>
+    <string name="airanis_message_shared_hint">Message, @ to mention</string>
+    <string name="airanis_delete_shared_confirm">This conversation is shared: it will be gone for everyone. Delete it?</string>
 </resources>

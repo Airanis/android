@@ -127,7 +127,7 @@ object Push {
                     val m = StoreApi.list("message").firstOrNull { it.id == payload.optString("id") }?.data ?: return@runCatching
                     Notifier.message(c, payload.optString("tag").ifBlank { "message" }, m.optString("fromName"), m.optString("text").take(140))
                 } }.start()
-                "mention" -> Notifier.show(c, payload.optString("tag").ifBlank { "mention" }, c.getString(R.string.airanis_mentioned), "", "")
+                "mention" -> mentioned(c)
             }
             Background.syncSoon(c)                // shows "notification" documents, syncs reminders and deliveries
             return
@@ -136,11 +136,14 @@ object Push {
             "notification" -> Notifier.fromDocument(c, payload.optString("id"),
                 JSONObject().put("title", title).put("body", body).put("conversationId", payload.optString("conversationId")))
             "message" -> Notifier.message(c, payload.optString("tag").ifBlank { "message" }, title, body)
-            "mention" -> Notifier.show(c, payload.optString("tag").ifBlank { "mention" }, title, body, "")
+            "mention" -> mentioned(c)
             "sync" -> Unit
         }
         Background.syncSoon(c)
     }
+
+    /** Read from the store: shown once, and not when the person has the conversation on screen. */
+    private fun mentioned(c: Context) = Thread { runCatching { Sharing.refreshMentions(c) } }.start()
 
     private const val TAG = "AiranisPush"
 }

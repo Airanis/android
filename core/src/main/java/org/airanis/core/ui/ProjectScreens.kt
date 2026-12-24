@@ -93,7 +93,7 @@ class ProjectsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         render()
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { render() } }
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; runCatching { ConversationStore(this@ProjectsActivity).sync() }; withContext(Dispatchers.Main) { render() } }
     }
 
     private fun render() {
@@ -118,12 +118,22 @@ class ProjectsActivity : AppCompatActivity() {
             page.addView(Ui.section(this, getString(R.string.airanis_all_projects)))
             page.addView(Ui.group(this, *rows.toTypedArray()), Ui.lp())
         }
+        sharedWithMe()
         val archived = all.filter { it.archived }
         if (archived.isNotEmpty()) {
             page.addView(Ui.section(this, getString(R.string.airanis_archived)))
             page.addView(Ui.group(this, *(if (showArchived) archived.map { row(it, 0) }
                 else listOf(Ui.listRow(this, getString(R.string.airanis_show_archived, archived.size)) { showArchived = true; render() })).toTypedArray()), Ui.lp())
         }
+    }
+
+    private fun sharedWithMe() {
+        val shared = org.airanis.core.Sharing.projects(this)
+        if (shared.isEmpty()) return
+        page.addView(Ui.section(this, getString(R.string.airanis_shared_with_me)))
+        page.addView(Ui.group(this, *shared.map { s ->
+            projectRow(this, s.project, getString(R.string.airanis_shared_by, s.ownerName)) { ProjectActivity.open(this, s.project.id) }
+        }.toTypedArray()), Ui.lp())
     }
 
     private fun row(p: Project, depth: Int): View {
@@ -142,11 +152,13 @@ object ProjectActions {
     fun menu(a: AppCompatActivity, p: Project, done: (Boolean) -> Unit) {
         val store = ProjectStore(a)
         fun sync() = a.lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() } }
-        Sheet.show(a, p.name, listOf(
+        Sheet.show(a, p.name, listOfNotNull(
             Sheet.item(a.getString(R.string.airanis_project_settings), R.drawable.airanis_ic_settings) { ProjectEditActivity.edit(a, p.id) },
             Sheet.item(a.getString(R.string.airanis_new_sub_project), R.drawable.airanis_ic_add) { ProjectEditActivity.create(a, parentId = p.id) },
             Sheet.item(a.getString(R.string.airanis_move_project), R.drawable.airanis_ic_move) { moveUnder(a, p) { done(false) } },
             Sheet.item(a.getString(R.string.airanis_add_conversations), R.drawable.airanis_ic_new_chat) { addConversations(a, p) { done(false) } },
+            if (org.airanis.core.Airanis.config.local) null else Sheet.item(a.getString(R.string.airanis_share_with), R.drawable.airanis_ic_person) {
+                ShareWith.show(a, "project", p.id, p.name, before = { store.sync() }) { done(false) } },
             Sheet.item(a.getString(if (p.pinned) R.string.airanis_unpin else R.string.airanis_pin), R.drawable.airanis_ic_pin, active = p.pinned) {
                 store.save(p.copy(pinned = !p.pinned)); sync(); done(false) },
             Sheet.item(a.getString(if (p.archived) R.string.airanis_unarchive else R.string.airanis_archive), R.drawable.airanis_ic_archive) {
@@ -176,7 +188,7 @@ object ProjectActions {
     /** Conversations outside this project, ticked to bring them in. */
     fun addConversations(a: AppCompatActivity, p: Project, done: () -> Unit) {
         val names = ProjectStore(a).list().associate { it.id to it.name }
-        val outside = ConversationStore(a).list().filter { it.projectId != p.id && !it.archived && !it.temporary }
+        val outside = ConversationStore(a).list().filter { it.projectId != p.id && !it.archived && !it.temporary && !it.isTheirs }
         if (outside.isEmpty()) { android.widget.Toast.makeText(a, R.string.airanis_no_conversations, android.widget.Toast.LENGTH_SHORT).show(); return }
         val picked = BooleanArray(outside.size)
         val labels = outside.map { c -> c.title.ifBlank { a.getString(R.string.airanis_new_chat) } + (names[c.projectId]?.let { " · $it" } ?: "") }
@@ -220,19 +232,22 @@ class ProjectActivity : AppCompatActivity() {
     private lateinit var page: LinearLayout
     private lateinit var projectId: String
     private val store by lazy { ProjectStore(this) }
+    /** Someone else's, shared with this person: its conversations only (its library and memory are its owner's). */
+    private val shared get() = if (store.project(projectId) != null) null else org.airanis.core.Sharing.project(this, projectId)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         projectId = intent.getStringExtra(EXTRA_PROJECT).orEmpty()
-        val p = store.project(projectId) ?: return finish()
-        page = Ui.scrollScreen(this, Ui.topBar(this, p.name, actions = listOf(
+        val p = store.project(projectId) ?: shared?.project ?: return finish()
+        page = Ui.scrollScreen(this, Ui.topBar(this, p.name, actions = listOfNotNull(
             Ui.Action(R.drawable.airanis_ic_new_chat, getString(R.string.airanis_new_chat)) { ChatActivity.open(this, projectId = projectId) },
-            Ui.Action(R.drawable.airanis_ic_more, getString(R.string.airanis_project)) { menu() })))
+            if (shared != null) null else Ui.Action(R.drawable.airanis_ic_more, getString(R.string.airanis_project)) { menu() })))
     }
 
     override fun onResume() { super.onResume(); render() }
 
     private fun render() {
+        shared?.let { renderShared(it); return }
         val p = store.project(projectId) ?: return finish()
         (window.decorView.findViewWithTag<android.widget.TextView>("title"))?.text = p.name
         page.removeAllViews()
@@ -266,6 +281,19 @@ class ProjectActivity : AppCompatActivity() {
         page.addView(Ui.group(this, *rows.toTypedArray()), Ui.lp())
         if (chats.isNotEmpty()) page.addView(Ui.text(this, getString(R.string.airanis_long_press_hint), Ui.T.SMALL, Ui.muted(this)).apply {
             setPadding(Ui.dp(context, 6), Ui.dp(context, 6), 0, 0) })
+    }
+
+    private fun renderShared(s: org.airanis.core.Sharing.SharedProject) {
+        page.removeAllViews()
+        page.addView(Ui.text(this, getString(R.string.airanis_shared_by, s.ownerName), Ui.T.SMALL, Ui.muted(this)).apply { setPadding(Ui.dp(context, 6), Ui.dp(context, 4), 0, Ui.dp(context, 8)) })
+        page.addView(Ui.group(this, Ui.listRow(this, getString(R.string.airanis_new_chat)) { ChatActivity.open(this, projectId = projectId) }), Ui.lp())
+        val chats = ConversationStore(this).list().filter { it.projectId == projectId && it.sharedOwner == s.owner }
+        if (chats.isEmpty()) return
+        page.addView(Ui.section(this, getString(R.string.airanis_conversations)))
+        page.addView(Ui.group(this, *chats.map { conv ->
+            Ui.listRow(this, conv.title.ifBlank { getString(R.string.airanis_new_chat) }, DateUtils.getRelativeTimeSpanString(conv.updatedAt).toString()) {
+                ChatActivity.open(this, conversationId = conv.id) }
+        }.toTypedArray()), Ui.lp())
     }
 
     private fun menu() {

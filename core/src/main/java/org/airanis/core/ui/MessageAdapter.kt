@@ -37,6 +37,8 @@ class MessageAdapter(
     var busy: Boolean = false                 // an answer is being written: no buttons under it
     var regenerable: Boolean = true           // false in a chat led by a tool (its answers are not the model's)
     var cast: Boolean = false                 // a chat with added characters: their "[Name]" paragraphs in boxes (Cast)
+    var author: (Message) -> String? = { null }   // who wrote a message, when it is someone else (a shared conversation)
+    var inert: Boolean = false                // results shown without what they open: several people write here (Sharing)
     private var markwon: Markwon? = null
 
     companion object {
@@ -55,11 +57,11 @@ class MessageAdapter(
 
     class Holder(val frame: FrameLayout, val text: TextView, val actions: LinearLayout? = null, val regenerate: View? = null,
                  val made: LinearLayout? = null, val tools: TextView? = null, val image: ImageView? = null,
-                 val versions: TextView? = null, val media: LinearLayout? = null, val sent: View? = null) : RecyclerView.ViewHolder(frame)
+                 val versions: TextView? = null, val media: LinearLayout? = null, val sent: View? = null, val name: TextView? = null) : RecyclerView.ViewHolder(frame)
 
     override fun getItemCount() = messages.size
 
-    override fun getItemViewType(position: Int) = if (messages[position].role == "user") 0 else 1
+    override fun getItemViewType(position: Int) = if (messages[position].role != "user") 1 else if (author(messages[position]) != null) 2 else 0
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val c = parent.context
@@ -69,18 +71,23 @@ class MessageAdapter(
             setPadding(Ui.dp(c, 16), Ui.dp(c, 6), Ui.dp(c, 16), Ui.dp(c, 6))
         }
         Tv.focusable(frame)                  // a TV: the remote goes from message to message, the list follows
-        if (viewType == 0) {
-            text.background = Ui.round(Ui.userBubble(c), 20f, c)
+        if (viewType != 1) {
+            // One's own on the right; someone else's on the left, under their name.
+            val other = viewType == 2
+            val side = if (other) Gravity.START else Gravity.END
+            val name = if (other) Ui.text(c, "", Ui.T.CAPTION, Ui.muted(c), 1).apply { typeface = Ui.sansMedium(c); setPadding(Ui.dp(c, 14), 0, Ui.dp(c, 14), Ui.dp(c, 3)) } else null
+            text.background = Ui.round(if (other) Ui.surface2(c) else Ui.userBubble(c), 20f, c)
             text.setPadding(Ui.dp(c, 14), Ui.dp(c, 10), Ui.dp(c, 14), Ui.dp(c, 10))
             // Pictures and videos attached, above the bubble, at its right.
-            val media = Ui.row(c).apply { gravity = Gravity.END }
+            val media = Ui.row(c).apply { gravity = side }
             frame.addView(Ui.column(c).apply {
-                gravity = Gravity.END
+                gravity = side
+                if (name != null) addView(name, LinearLayout.LayoutParams(-2, -2))
                 addView(android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(media) },
-                    LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
-                addView(text, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
-            }, FrameLayout.LayoutParams(-1, -2, Gravity.END).apply { marginStart = Ui.dp(c, 48) })
-            return Holder(frame, text, media = media)
+                    LinearLayout.LayoutParams(-2, -2).apply { gravity = side })
+                addView(text, LinearLayout.LayoutParams(-2, -2).apply { gravity = side })
+            }, FrameLayout.LayoutParams(-1, -2, side).apply { if (other) marginEnd = Ui.dp(c, 48) else marginStart = Ui.dp(c, 48) })
+            return Holder(frame, text, media = media, name = name)
         } else {
             lateinit var copy: View
             lateinit var again: View
@@ -158,6 +165,7 @@ class MessageAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val m = messages[position]
         holder.text.tag = null
+        holder.name?.text = author(m).orEmpty()
         val c = holder.text.context
         val md = markwon ?: Markwon.builder(c).usePlugin(TablePlugin.create(c)).build().also { markwon = it }
         val last = position == messages.size - 1
@@ -194,7 +202,7 @@ class MessageAdapter(
         holder.tools?.let { v -> toolsUsed(v, m.tools) }
         holder.made?.let { box ->
             box.removeAllViews()
-            m.widgets.forEach { w -> box.addView(Widgets.view(c, w, onPrompt), Ui.lp().apply { topMargin = Ui.dp(c, 8) }) }
+            m.widgets.forEach { w -> box.addView(Widgets.view(c, if (inert) org.airanis.core.Sharing.inert(w) else w, onPrompt), Ui.lp().apply { topMargin = Ui.dp(c, 8) }) }
             m.creations.forEach { k -> box.addView(made(c, k), Ui.lp().apply { topMargin = Ui.dp(c, 8) }) }
         }
     }
