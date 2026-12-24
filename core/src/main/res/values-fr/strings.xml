@@ -1319,4 +1319,32 @@
     <string name="airanis_backup_wrong">Mauvais mot de passe, ou fichier abîmé. Rien n’a été modifié.</string>
     <string name="airanis_backup_not_one">Ce fichier n’est pas une sauvegarde d’Airanis. Rien n’a été modifié.</string>
     <string name="airanis_backup_restore_failed">La sauvegarde n’a pas pu être restaurée. Ce qui était sur le téléphone a été gardé.</string>
+    <!-- Import, connexions -->
+    <string name="airanis_import">Importer des conversations</string>
+    <string name="airanis_import_choose">Depuis ChatGPT ou Claude</string>
+    <string name="airanis_import_hint">Demandez-leur vos données (Exporter, dans leurs paramètres), puis choisissez le fichier zip reçu. Il est lu sur ce téléphone.</string>
+    <string name="airanis_import_reading">Lecture…</string>
+    <string name="airanis_import_do">Importer</string>
+    <string name="airanis_import_archive">Les ranger dans les archives</string>
+    <string name="airanis_import_unreadable">Aucune conversation lisible dans ce fichier. Choisissez le zip reçu de ChatGPT ou de Claude, ou son conversations.json.</string>
+    <string name="airanis_import_nothing_new">Rien de nouveau : les conversations de ce fichier sont déjà ici.</string>
+    <plurals name="airanis_import_found"><item quantity="one">%d conversation à importer</item><item quantity="other">%d conversations à importer</item></plurals>
+    <plurals name="airanis_import_done"><item quantity="one">%d conversation importée</item><item quantity="other">%d conversations importées</item></plurals>
+    <string name="airanis_connections">Connexions</string>
+    <string name="airanis_connections_hint">Des services extérieurs (serveurs MCP) que votre assistant peut utiliser, pour vous seulement.</string>
+    <string name="airanis_connection_add">Ajouter un service</string>
+    <string name="airanis_connection_working">Connexion…</string>
+    <string name="airanis_connection_warning">L\'assistant envoie à ce service ce que vous lui demandez, vrais noms compris. N\'ajoutez que des services de confiance.</string>
+    <string name="airanis_connection_go_on">Continuer</string>
+    <string name="airanis_connection_url">Adresse du serveur MCP</string>
+    <string name="airanis_connection_name">Nom (facultatif)</string>
+    <string name="airanis_connection_key">Clé, s\'il en demande une</string>
+    <string name="airanis_connection_client">Identifiant d\'application (client id), s\'il en demande un</string>
+    <string name="airanis_connection_secret">Secret de l\'application</string>
+    <plurals name="airanis_connection_tools"><item quantity="one">Connecté, %d outil</item><item quantity="other">Connecté, %d outils</item></plurals>
+    <string name="airanis_connection_waiting">En attente de la connexion</string>
+    <string name="airanis_connection_signed_out">Déconnecté</string>
+    <string name="airanis_connection_again">Se connecter</string>
+    <string name="airanis_connection_remove">Retirer</string>
+    <string name="airanis_connection_remove_hint">Son accès est effacé de ce serveur. Pour le retirer aussi côté service, voyez ses propres réglages.</string>
 </resources>

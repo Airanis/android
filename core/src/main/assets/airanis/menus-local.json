@@ -173,6 +173,7 @@
           "local_web",
           "local_memory",
           "local_backup",
+          "import",
           "personalisation",
           "chat",
           "appearance",

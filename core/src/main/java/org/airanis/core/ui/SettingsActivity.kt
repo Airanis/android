@@ -60,9 +60,13 @@ open class SettingsActivity : AppCompatActivity() {
     private var serverLoaded: String? = null
     private val people by lazy { PeoplePanel(this) { if (tab == "people") render() } }
     private var peopleLoaded = false
+    private val connections by lazy { ConnectionsPanel(this) { tools -> if (tools) toolGroups = null; if (tab == "tools") render() } }
+    private var connectionsLoaded = false
+    private var bringing: String? = null
+    private val pickImport = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { it?.let(::importFrom) }
 
     override fun onResume() {
-        super.onResume(); assistantLoadedFor = null; serverLoaded = null; peopleLoaded = false; offerAsked = false
+        super.onResume(); assistantLoadedFor = null; serverLoaded = null; peopleLoaded = false; offerAsked = false; connectionsLoaded = false
         if (org.airanis.core.ParentalControl.locked(this)) { askParentCode(); return }
         render()
         if (!Airanis.config.local && Auth(this).profile?.profile == "admin") lifecycleScope.launch(Dispatchers.IO) {
@@ -94,7 +98,9 @@ open class SettingsActivity : AppCompatActivity() {
         page.removeAllViews()
         when (current.id) {
             "miniapps" -> miniAppsTab()
-            "tools" -> toolsTab()
+            "tools" -> { toolsTab(); if (!Airanis.config.local && Auth(this).isSignedIn) {
+                connections.render(page)
+                if (!connectionsLoaded) { connectionsLoaded = true; connections.load() } } }
             "server" -> { if (serverLoaded != tab) { serverLoaded = tab; server.load() }; server.render(page) }
             "people" -> { if (!peopleLoaded) { peopleLoaded = true; people.load() }; people.render(page) }
             "assistant" -> { if (assistantLoadedFor != tab) { assistantLoadedFor = tab; assistant.load() }; assistant.render(page) }
@@ -401,6 +407,42 @@ open class SettingsActivity : AppCompatActivity() {
         }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
+    /** Counts what the export holds, asks, then keeps the new ones; on a server, they leave with the next sync. */
+    private fun importFrom(uri: Uri) {
+        val c = this
+        bringing = getString(R.string.airanis_import_reading); render()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val here = org.airanis.core.ConversationStore(c)
+            var fresh = 0; var already = 0
+            val failed = runCatching { org.airanis.core.ConversationImport.read(c, uri) { if (here.get(it.id) == null) fresh++ else already++ } }.isFailure
+            withContext(Dispatchers.Main) {
+                bringing = null; render()
+                val all = fresh + already
+                if (failed || all == 0) { AlertDialog.Builder(c).setMessage(R.string.airanis_import_unreadable).setPositiveButton(android.R.string.ok, null).show(); return@withContext }
+                if (fresh == 0) { AlertDialog.Builder(c).setMessage(R.string.airanis_import_nothing_new).setPositiveButton(android.R.string.ok, null).show(); return@withContext }
+                val archive = booleanArrayOf(false)
+                AlertDialog.Builder(c).setTitle(resources.getQuantityString(R.plurals.airanis_import_found, fresh, fresh))
+                    .setMultiChoiceItems(arrayOf(getString(R.string.airanis_import_archive)), archive) { _, _, on -> archive[0] = on }
+                    .setPositiveButton(R.string.airanis_import_do) { _, _ -> bring(uri, archive[0]) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }
+    }
+
+    private fun bring(uri: Uri, archive: Boolean) {
+        val c = this
+        bringing = getString(R.string.airanis_import_reading); render()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val done = runCatching { org.airanis.core.ConversationImport.bring(c, uri, archive) }
+            withContext(Dispatchers.Main) {
+                bringing = null; render()
+                Toast.makeText(c, done.getOrNull()?.let { resources.getQuantityString(R.plurals.airanis_import_done, it.added, it.added) }
+                    ?: getString(R.string.airanis_import_unreadable), Toast.LENGTH_LONG).show()
+            }
+            if (!Airanis.config.local) runCatching { org.airanis.core.ConversationStore(c).sync() }
+        }
+    }
+
     private fun localBackup() {
         val c = this
         val last = org.airanis.core.Backup.last(c)
@@ -525,6 +567,10 @@ open class SettingsActivity : AppCompatActivity() {
 
             // Local mode: the phone holds the only copy.
             "local_backup" -> localBackup()
+
+            // Conversations brought from ChatGPT or Claude.
+            "import" -> if (Airanis.config.local || auth.isSignedIn) group(getString(R.string.airanis_import),
+                Ui.listRow(c, getString(R.string.airanis_import_choose), bringing ?: getString(R.string.airanis_import_hint)) { if (bringing == null) pickImport.launch(arrayOf("*/*")) })
 
             // This device for the others (name, receives, shared screen) and the connectors of the app.
             "device" -> group(getString(R.string.airanis_this_device),

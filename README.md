@@ -63,7 +63,7 @@ your own in `branding/menus.json` (checked when building) to replace it. It list
 - `composer` (the "+" menu), `conversation` (the "⋯" menu), `message` (long press on a message): sections with a
   `title` and `items`;
 - `settings.tabs`: the tabs of Settings and, in each, its groups in order: `personalisation`, `models`, `tools`,
-  `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with.
+  `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `import` (conversations from ChatGPT or Claude), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with.
 
 An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e.g. `["admin"]`). Built-in actions:
 `photos`, `files`, `think`, `tools`, `temporary`, `chat_app` (the app attached to the open chat, or the offer to make one; it takes the place of `temporary` in a chat), `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,
@@ -89,6 +89,13 @@ Work in progress lists what the harness is doing for the account (`GET <harness>
 long jobs of MCP servers, with their progress, even when the chat is closed. Scheduled tasks are instructions the
 harness carries out on its own (once, every day, every week; "scheduled_task" documents), each run written in a
 conversation.
+
+## Import, and outside services
+- **Import** (Settings): the zip ChatGPT or Claude gives with one's data, or its `conversations.json`, read on the phone
+  one conversation at a time (`ConversationImport`). Dates, archives, texts of attached documents are kept; pictures are
+  named only. Importing the same file again adds what is new and never replaces a conversation.
+- **Connections** (Settings › Tools, when the harness has `[connections]` on): MCP servers a person adds for themselves,
+  with a key or by signing in to the service in the browser (`ConnectionsPanel`). Not without a server.
 
 ## Export, code canvas, work document
 

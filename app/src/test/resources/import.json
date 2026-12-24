@@ -1,0 +1,444 @@
+{
+ "about": "Exports of ChatGPT and Claude, and the conversations they give. The web and Android apps share this file.",
+ "chatgpt": [
+  {
+   "title": "Photo",
+   "create_time": 1700000000.5,
+   "update_time": 1700000100,
+   "mapping": {
+    "root": {
+     "id": "root",
+     "parent": null,
+     "children": [
+      "sys"
+     ],
+     "message": null
+    },
+    "sys": {
+     "id": "sys",
+     "parent": "root",
+     "children": [
+      "q0"
+     ],
+     "message": {
+      "id": "sys",
+      "author": {
+       "role": "system"
+      },
+      "content": {
+       "content_type": "text",
+       "parts": [
+        ""
+       ]
+      },
+      "recipient": "all",
+      "metadata": {
+       "is_visually_hidden_from_conversation": true
+      }
+     }
+    },
+    "q0": {
+     "id": "q0",
+     "parent": "sys",
+     "children": [
+      "q1",
+      "q1b"
+     ],
+     "message": {
+      "id": "q0",
+      "author": {
+       "role": "user"
+      },
+      "content": {
+       "content_type": "user_editable_context",
+       "user_profile": "private"
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    },
+    "q1": {
+     "id": "q1",
+     "parent": "q0",
+     "children": [
+      "a1"
+     ],
+     "message": {
+      "id": "q1",
+      "author": {
+       "role": "user"
+      },
+      "content": {
+       "content_type": "text",
+       "parts": [
+        "First wording"
+       ]
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    },
+    "a1": {
+     "id": "a1",
+     "parent": "q1",
+     "children": [],
+     "message": {
+      "id": "a1",
+      "author": {
+       "role": "assistant"
+      },
+      "content": {
+       "content_type": "text",
+       "parts": [
+        "Dropped branch"
+       ]
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    },
+    "q1b": {
+     "id": "q1b",
+     "parent": "q0",
+     "children": [
+      "t1"
+     ],
+     "message": {
+      "id": "q1b",
+      "author": {
+       "role": "user"
+      },
+      "content": {
+       "content_type": "multimodal_text",
+       "parts": [
+        {
+         "content_type": "image_asset_pointer",
+         "asset_pointer": "file-service://x"
+        },
+        "What is on this photo?"
+       ]
+      },
+      "recipient": "all",
+      "metadata": {
+       "attachments": [
+        {
+         "name": "cat.jpg",
+         "id": "x"
+        }
+       ]
+      }
+     }
+    },
+    "t1": {
+     "id": "t1",
+     "parent": "q1b",
+     "children": [
+      "c1"
+     ],
+     "message": {
+      "id": "t1",
+      "author": {
+       "role": "assistant"
+      },
+      "content": {
+       "content_type": "thoughts",
+       "thoughts": [
+        {
+         "content": "secret"
+        }
+       ]
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    },
+    "c1": {
+     "id": "c1",
+     "parent": "t1",
+     "children": [
+      "r1"
+     ],
+     "message": {
+      "id": "c1",
+      "author": {
+       "role": "assistant"
+      },
+      "content": {
+       "content_type": "code",
+       "text": "search('cat')"
+      },
+      "recipient": "web",
+      "metadata": {}
+     }
+    },
+    "r1": {
+     "id": "r1",
+     "parent": "c1",
+     "children": [
+      "a2"
+     ],
+     "message": {
+      "id": "r1",
+      "author": {
+       "role": "tool"
+      },
+      "content": {
+       "content_type": "text",
+       "parts": [
+        "result of the tool"
+       ]
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    },
+    "a2": {
+     "id": "a2",
+     "parent": "r1",
+     "children": [
+      "a3"
+     ],
+     "message": {
+      "id": "a2",
+      "author": {
+       "role": "assistant"
+      },
+      "content": {
+       "content_type": "text",
+       "parts": [
+        "A cat citeturn0search0."
+       ]
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    },
+    "a3": {
+     "id": "a3",
+     "parent": "a2",
+     "children": [],
+     "message": {
+      "id": "a3",
+      "author": {
+       "role": "assistant"
+      },
+      "content": {
+       "content_type": "text",
+       "parts": [
+        "It sleeps."
+       ]
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    }
+   },
+   "current_node": "a3",
+   "conversation_id": "6b1e-01",
+   "is_archived": true
+  },
+  {
+   "title": "",
+   "create_time": 1700000200,
+   "update_time": null,
+   "mapping": {
+    "r": {
+     "id": "r",
+     "parent": null,
+     "children": [
+      "q"
+     ],
+     "message": null
+    },
+    "q": {
+     "id": "q",
+     "parent": "r",
+     "children": [],
+     "message": {
+      "id": "q",
+      "author": {
+       "role": "user"
+      },
+      "content": {
+       "content_type": "text",
+       "parts": [
+        "Hello   there"
+       ]
+      },
+      "recipient": "all",
+      "metadata": {}
+     }
+    }
+   },
+   "current_node": "gone",
+   "id": "6b1e-02"
+  },
+  {
+   "title": "Empty",
+   "create_time": 1,
+   "update_time": 1,
+   "mapping": {
+    "r": {
+     "id": "r",
+     "parent": null,
+     "children": [],
+     "message": null
+    }
+   },
+   "current_node": "r",
+   "id": "6b1e-03"
+  }
+ ],
+ "claude": [
+  {
+   "uuid": "c-1",
+   "name": "Trip",
+   "created_at": "2025-03-01T10:00:00.250000Z",
+   "updated_at": "2025-03-01T10:05:00Z",
+   "account": {
+    "uuid": "u"
+   },
+   "chat_messages": [
+    {
+     "uuid": "m1",
+     "sender": "human",
+     "text": "Read this",
+     "content": [
+      {
+       "type": "text",
+       "text": "Read this"
+      }
+     ],
+     "attachments": [
+      {
+       "file_name": "plan \"A\".txt",
+       "extracted_content": "Day 1"
+      }
+     ],
+     "files": [
+      {
+       "file_name": "map.png"
+      }
+     ]
+    },
+    {
+     "uuid": "m2",
+     "sender": "assistant",
+     "text": "ignored when there are blocks",
+     "content": [
+      {
+       "type": "thinking",
+       "thinking": "hidden"
+      },
+      {
+       "type": "text",
+       "text": "Fine."
+      },
+      {
+       "type": "tool_use",
+       "name": "x",
+       "input": {}
+      },
+      {
+       "type": "text",
+       "text": "Bring a coat."
+      }
+     ],
+     "attachments": [],
+     "files": []
+    },
+    {
+     "uuid": "m3",
+     "sender": "human",
+     "text": "Old format",
+     "attachments": [],
+     "files": []
+    }
+   ]
+  },
+  {
+   "uuid": "c-2",
+   "name": "",
+   "created_at": "2025-03-02T10:00:00Z",
+   "updated_at": "2025-03-02T10:00:00Z",
+   "chat_messages": []
+  }
+ ],
+ "expected": {
+  "chatgpt": [
+   {
+    "id": "chatgpt-6b1e-01",
+    "title": "Photo",
+    "createdAt": 1700000000500,
+    "updatedAt": 1700000100000,
+    "origin": "import",
+    "projectId": null,
+    "pinned": false,
+    "archived": true,
+    "importedFrom": "chatgpt",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What is on this photo?",
+      "files": [
+       "cat.jpg"
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": "A cat .\n\nIt sleeps."
+     }
+    ]
+   },
+   {
+    "id": "chatgpt-6b1e-02",
+    "title": "Hello there",
+    "createdAt": 1700000200000,
+    "updatedAt": 1700000200000,
+    "origin": "import",
+    "projectId": null,
+    "pinned": false,
+    "archived": false,
+    "importedFrom": "chatgpt",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Hello   there"
+     }
+    ]
+   }
+  ],
+  "claude": [
+   {
+    "id": "claude-c-1",
+    "title": "Trip",
+    "createdAt": 1740823200250,
+    "updatedAt": 1740823500000,
+    "origin": "import",
+    "projectId": null,
+    "pinned": false,
+    "archived": false,
+    "importedFrom": "claude",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Read this",
+      "files": [
+       "plan \"A\".txt",
+       "map.png"
+      ],
+      "documents": "<document name=\"plan 'A'.txt\">\nDay 1\n</document>"
+     },
+     {
+      "role": "assistant",
+      "content": "Fine.\n\nBring a coat."
+     },
+     {
+      "role": "user",
+      "content": "Old format"
+     }
+    ]
+   }
+  ]
+ }
+}
