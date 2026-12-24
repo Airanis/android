@@ -26,6 +26,9 @@
           },
           {
             "action": "library"
+          },
+          {
+            "action": "mini_apps"
           }
         ]
       },
@@ -153,6 +156,9 @@
           "action": "resume_here"
         },
         {
+          "action": "branch"
+        },
+        {
           "action": "regenerate"
         },
         {
@@ -170,7 +176,6 @@
         "id": "general",
         "title": "@airanis_tab_general",
         "groups": [
-          "local_web",
           "local_memory",
           "local_backup",
           "import",
@@ -186,6 +191,16 @@
         "groups": [
           "models",
           "phone_model"
+        ]
+      },
+      {
+        "id": "local_tools",
+        "title": "@airanis_tab_tools",
+        "groups": [
+          "local_web",
+          "connections",
+          "local_code",
+          "phone_calendar"
         ]
       }
     ]

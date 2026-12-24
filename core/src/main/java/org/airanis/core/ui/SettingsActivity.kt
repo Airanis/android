@@ -62,7 +62,7 @@ open class SettingsActivity : AppCompatActivity() {
     private var peopleLoaded = false
     private val installation by lazy { InstallationPanel(this, ::categoryLabel) { if (tab == "installation") render() } }
     private var installationLoaded = false
-    private val connections by lazy { ConnectionsPanel(this) { tools -> if (tools) toolGroups = null; if (tab == "tools") render() } }
+    private val connections by lazy { ConnectionsPanel(this) { tools -> if (tools) toolGroups = null; if (tab == "tools" || tab == "local_tools") render() } }
     private var connectionsLoaded = false
     private var bringing: String? = null
     private val pickImport = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { it?.let(::importFrom) }
@@ -227,6 +227,29 @@ open class SettingsActivity : AppCompatActivity() {
     }
 
     /** Local mode: what the phone asks the web itself. */
+    private val askCalendar = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) render()
+        // Refused for good: Android no longer asks, only its settings can allow it.
+        else if (!shouldShowRequestPermissionRationale(android.Manifest.permission.READ_CALENDAR)) runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
+        }
+    }
+
+    /** The phone's own calendars, each shown in the app's or not. */
+    private fun phoneCalendars() {
+        val c = this
+        val phone = org.airanis.core.PhoneCalendar
+        val sources = phone.sources(c)
+        val chosen = phone.chosen(c)
+        group(getString(R.string.airanis_phone_calendar), *(when {
+            !phone.allowed(c) -> listOf(Ui.listRow(c, getString(R.string.airanis_phone_calendar_allow), getString(R.string.airanis_phone_calendar_hint), color = Ui.accent(c)) {
+                askCalendar.launch(android.Manifest.permission.READ_CALENDAR) })
+            sources.isEmpty() -> listOf(Ui.listRow(c, getString(R.string.airanis_phone_calendar_none)))
+            else -> sources.map { s -> Ui.switchRow(c, s.name.ifBlank { s.account }, s.account.takeIf { it != s.name }.orEmpty(), s.id in chosen) { on ->
+                phone.choose(c, s.id, on); org.airanis.core.HomeWidgets.refresh(c) } }
+        }).toTypedArray())
+    }
+
     private fun localWeb() {
         val c = this
         val tools = org.airanis.core.LocalTools
@@ -564,6 +587,15 @@ open class SettingsActivity : AppCompatActivity() {
             "phone_model" -> phoneModel()
 
             "local_web" -> if (!org.airanis.core.ParentalControl.isChild(c)) localWeb()
+
+            // Local mode: the outside services, the code the assistant runs, the phone's calendars.
+            "connections" -> if (Airanis.config.local && !org.airanis.core.ParentalControl.isChild(c)) {
+                connections.render(page)
+                if (!connectionsLoaded) { connectionsLoaded = true; connections.load() }
+            }
+            "local_code" -> if (Airanis.config.local) group(getString(R.string.airanis_local_code_title),
+                Ui.switchRow(c, getString(R.string.airanis_local_code), getString(R.string.airanis_local_code_hint), org.airanis.core.RunCode.enabled(c)) { org.airanis.core.RunCode.setEnabled(c, it) })
+            "phone_calendar" -> if (Airanis.config.local) phoneCalendars()
 
             // Local mode: what the phone remembers, and whether it learns from the chats by itself.
             "local_memory" -> localMemory()

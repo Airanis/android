@@ -259,6 +259,9 @@
           "action": "resume_here"
         },
         {
+          "action": "branch"
+        },
+        {
           "action": "regenerate"
         },
         {

@@ -84,6 +84,7 @@ object LocalHarness {
                 required = listOf("title", "blocks"))))
         addAll(LocalTools.specs(c))
         addAll(LocalWork.specs(c, turn, unattended))
+        if (RunCode.enabled(c)) add(RunCode.spec)
     }
 
     private fun runTool(c: Context, use: LocalLlm.ToolUse, turn: LocalTurn): Pair<Boolean, String> = runCatching {
@@ -105,6 +106,7 @@ object LocalHarness {
                 turn.onEvent(HarnessApi.Event.Device(JSONObject().put("type", "widget").put("title", w.title).put("blocks", JSONArray(w.blocks))))
                 "Android now asks the person to place it on the home screen (one of the same title is changed at once). Say in one sentence what it shows."
             }
+            "run_code" -> RunCode.run(c, a.optString("code"), turn.files, turn.call) { turn.onEvent(HarnessApi.Event.Shown(it)) }
             "unreadable" -> error("the call is not valid JSON: write it again")
             else -> LocalTools.run(c, use.name, a, turn.conversation) ?: LocalWork.run(c, use.name, a, turn) ?: error("unknown tool ${use.name}")
         }
@@ -134,12 +136,12 @@ object LocalHarness {
     }
 
     fun chat(messages: List<Message>, options: ChatOptions, memories: List<String>, instructions: String,
-             conversationId: String, assistant: String, capture: Boolean, projectId: String = "", unattended: Boolean = false,
+             conversationId: String, assistant: String, capture: Boolean, projectId: String = "", unattended: Boolean = false, only: Set<String>? = null,
              onCall: (okhttp3.Call) -> Unit, onEvent: (HarnessApi.Event) -> Unit) {
         // Whatever goes wrong (an Error too: the screens catch only exceptions, and an Error would close the app)
         // ends this answer with what it was.
         try {
-            answer(messages, options, memories, instructions, conversationId, assistant, capture, projectId, unattended, onCall, onEvent)
+            answer(messages, options, memories, instructions, conversationId, assistant, capture, projectId, unattended, only, onCall, onEvent)
         } catch (e: java.io.IOException) {
             throw e                                   // stopped by the person (LocalCall), or the network
         } catch (e: Throwable) {
@@ -149,7 +151,7 @@ object LocalHarness {
     }
 
     private fun answer(messages: List<Message>, options: ChatOptions, memories: List<String>, instructions: String,
-             conversationId: String, assistant: String, capture: Boolean, projectId: String, unattended: Boolean,
+             conversationId: String, assistant: String, capture: Boolean, projectId: String, unattended: Boolean, only: Set<String>?,
              onCall: (okhttp3.Call) -> Unit, onEvent: (HarnessApi.Event) -> Unit) {
         val c = Airanis.context
         val call = LocalCall()
@@ -169,8 +171,11 @@ object LocalHarness {
         busy.withLock {
             call.check()
             val autoMemories = if (options.memoryMode == "explicit") emptyList() else readable
-            val turn = LocalTurn(conversationId, readable, projectId, onEvent)
-            val specs = (if (provider.tools) tools(c, writable, readable.isNotEmpty(), turn, unattended) else emptyList())
+            val turn = LocalTurn(conversationId, readable, projectId, RunCode.filesOf(messages), call, onEvent)
+            // The outside services: for an API only, their tools are too many for the phone's own model.
+            val services = if (provider.tools && provider.leavesPhone) McpClient.tools(c).associateBy { it.spec.name } else emptyMap()
+            val specs = (if (provider.tools) tools(c, writable, readable.isNotEmpty(), turn, unattended) + services.values.map { it.spec } else emptyList())
+                .filter { only == null || it.name in only }
                 .filter { provider.leavesPhone || it.name !in LocalWork.heavy }
                 // The last two things said: "and tomorrow?" is about the one before.
                 .let { all -> if (provider.leavesPhone) all else PhoneTools.pick(all, messages.filter { it.role == "user" }.takeLast(2).joinToString("\n") { it.content }) }
@@ -235,18 +240,23 @@ object LocalHarness {
                         // The tools that send their arguments out of the phone get them anonymized, as the model wrote
                         // them: a hidden name is never given back to go elsewhere. The others work on the phone's data.
                         // A widget's forecast is asked outside too, with the town as the model knows it.
-                        val outward = use.name in LocalTools.outward ||
+                        val service = services[use.name]
+                        val outward = use.name in LocalTools.outward || (service != null && !service.real) ||
                             (use.name == "home_widget" && use.arguments.optJSONArray("blocks")?.let { b -> (0 until b.length()).any { i ->
                                 b.optJSONObject(i)?.let { it.optString("type") == "weather" && SentRequest.TOKEN.containsMatchIn(it.optString("place")) } == true } } == true)
                         val args = if (table != null && !outward) runCatching { JSONObject(restore(use.arguments.toString())) }.getOrElse { use.arguments } else use.arguments
                         onEvent(HarnessApi.Event.Status("tool", use.name))
                         val (ok, result) = if (outward && table != null && SentRequest.TOKEN.containsMatchIn(args.toString()))
-                            false to c.getString(R.string.airanis_local_tool_hidden)
+                            false to if (service != null) c.getString(R.string.airanis_local_service_hidden, service.label) else c.getString(R.string.airanis_local_tool_hidden)
                         else if (!provider.leavesPhone && !done.add(use.name + args)) false to "You already did this with the same arguments: answer the person now."
                         else if (!provider.leavesPhone && PhoneTools.copied(use, query)) false to "That is the example, not what the person asked: \"${query.take(200)}\". Call the tool again with their words."
+                        else if (service != null) runCatching { McpClient.call(c, service, args, masking && outward, call) }
+                            .fold({ true to it }, { call.check(); false to (it.message ?: it.javaClass.simpleName) })
                         else runTool(c, use.copy(arguments = args), turn)
                         used += use.name
                         val group = when {
+                            service != null -> service.label
+                            use.name == "run_code" -> "code"
                             use.name.startsWith("memory") -> "memory"
                             use.name == "phone_action" || use.name == "home_widget" -> "phone"
                             use.name in LocalTools.outward -> "web"
@@ -255,7 +265,7 @@ object LocalHarness {
                             use.name.startsWith("schedule") -> "schedule"
                             else -> "planner"
                         }
-                        onEvent(HarnessApi.Event.Called(ToolCall(group, group, use.name, args.toString(), ok, result)))
+                        onEvent(HarnessApi.Event.Called(ToolCall(group, group, service?.name ?: use.name, args.toString(), ok, result)))
                         turns += LocalLlm.Turn.Result(use.id, use.name, mask(result))
                     }
                 }
@@ -271,6 +281,23 @@ object LocalHarness {
                 Thread { busy.withLock { runCatching { learnFrom(c, provider, target, query, answer.toString(), conversationId) } } }.start()
             }
         }
+    }
+
+    /** Blocking: a mini-app's question: the answer as text, and what its tools drew. Only [tools] ("group.tool" or a tool's
+     *  name), nothing of the person's memory, nothing learned. */
+    fun ask(c: Context, prompt: String, tools: List<String>, title: String): Pair<String, List<Widget>> {
+        val names = LocalMiniApps.offered(c, tools)
+        val text = StringBuilder(); val shown = mutableListOf<Widget>(); var failed = ""
+        chat(listOf(Message("user", prompt)), ChatOptions(temporary = true), emptyList(), "", "", "", false, unattended = true, only = names, onCall = {}) { e ->
+            when (e) {
+                is HarnessApi.Event.Text -> text.append(e.text)
+                is HarnessApi.Event.Shown -> shown += e.widget
+                is HarnessApi.Event.Failed -> failed = e.message
+                else -> Unit
+            }
+        }
+        if (failed.isNotEmpty() || text.isBlank()) error(failed.ifEmpty { c.getString(R.string.airanis_unavailable) })
+        return text.toString().trim().let { it to (listOf(Widget("", "markdown", title, JSONObject().put("text", it))) + shown) }
     }
 
     /** Blocking: one question to the model, anonymized as the chat is, no tools (the interpreter's translations). */

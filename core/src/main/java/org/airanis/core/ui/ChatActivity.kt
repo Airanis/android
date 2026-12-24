@@ -83,6 +83,10 @@ open class ChatActivity : AppCompatActivity() {
     private lateinit var homeFace: LinearLayout
     private lateinit var gridFace: LinearLayout
     private lateinit var grid: GridLayout
+    private lateinit var importMiniApp: View
+    private val pickMiniApp = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) MiniAppImport.choose(this, uri) { refreshGrid() }
+    }
     private lateinit var list: RecyclerView
     private lateinit var input: EditText
     private lateinit var send: ImageView
@@ -429,7 +433,9 @@ open class ChatActivity : AppCompatActivity() {
         val me = Sharing.me(this)
         adapter.author = { m -> Sharing.other(this, conv, m, me) }
         adapter.inert = shared
-        Sharing.open = conv.takeIf { shared }
+        // A branch of a shared conversation: the files made there are still read through it.
+        Sharing.open = conv.takeIf { shared } ?: conv.messages.firstNotNullOfOrNull { m -> m.creations.firstNotNullOfOrNull { it.sharedIn } }
+            ?.let { Conversation(id = it.optString("id")).from(it.optString("owner"), "") }
         Sharing.visible = if (resumed && conv.messages.isNotEmpty()) conv.id else ""
         if (conv.messages.isNotEmpty()) Sharing.seen(this, conv.id)
         if (!actionMode) input.hint = getString(if (shared) R.string.airanis_message_shared_hint else R.string.airanis_message_hint)
@@ -713,6 +719,8 @@ open class ChatActivity : AppCompatActivity() {
         })
         grid = GridLayout(context).apply { columnCount = 4 }
         addView(ScrollView(context).apply { addView(grid) }, LinearLayout.LayoutParams(-2, 0, 1f))
+        importMiniApp = Ui.button(context, getString(R.string.airanis_mini_app_import), false) { pickMiniApp.launch(arrayOf("*/*")) }
+        addView(importMiniApp, Ui.lp(-2).apply { topMargin = Ui.dp(context, 8); bottomMargin = Ui.dp(context, 12) })
     }
 
     private fun buildComposer(): View {
@@ -949,6 +957,17 @@ open class ChatActivity : AppCompatActivity() {
                 setCompoundDrawablesRelative(MiniApps.originIcon(c, app, 16, Ui.fg(c)), null, null, null)
                 compoundDrawablePadding = Ui.dp(c, 6)
                 contentDescription = getString(R.string.airanis_chat_from_mini_app, app.optString("label"))
+            }, Ui.lp(-2).apply { marginEnd = Ui.dp(c, 8) })
+        }
+        conversation.extra.optJSONObject("branchOf")?.takeIf { it.optString("id").isNotBlank() }?.let { from ->
+            chatActionsRow.addView(Ui.chip(c, getString(R.string.airanis_branch_of, from.optString("title").ifBlank { "…" }), false) {
+                val conv = store.get(from.optString("id"))
+                if (conv == null) toast(R.string.airanis_unavailable)
+                else if (!isSending()) { remember(); conversation = conv; clearAttachments(); render(); renderDrawer() }
+            }.apply {
+                setCompoundDrawablesRelative(androidx.core.content.ContextCompat.getDrawable(c, R.drawable.airanis_ic_branch)!!.mutate().apply {
+                    setBounds(0, 0, Ui.dp(c, 16), Ui.dp(c, 16)); setTint(Ui.muted(c)) }, null, null, null)
+                compoundDrawablePadding = Ui.dp(c, 6); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = Ui.dp(c, 300)
             }, Ui.lp(-2).apply { marginEnd = Ui.dp(c, 8) })
         }
         readAloudKey()?.let { key ->
@@ -1261,6 +1280,7 @@ open class ChatActivity : AppCompatActivity() {
 
     private fun renderGrid(apps: List<MiniApp>, signedIn: Boolean) {
         grid.removeAllViews()
+        importMiniApp.visibility = if (MiniAppImport.offered(this)) View.VISIBLE else View.GONE
         if (apps.isEmpty()) {
             grid.addView(Ui.text(this, getString(R.string.airanis_no_mini_apps), Ui.T.SMALL, Ui.muted(this)))
             return
@@ -1280,6 +1300,8 @@ open class ChatActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER; typeface = Ui.sansMedium(context); setPadding(Ui.dp(context, 4), Ui.dp(context, 8), Ui.dp(context, 4), 0)
                 }, Ui.lp())
                 setOnClickListener { if (signedIn) app.open(this@ChatActivity) else Auth(this@ChatActivity).begin(this@ChatActivity) }
+                if (MiniAppImport.offered(this@ChatActivity) && app.id.startsWith("file-")) setOnLongClickListener {
+                    MiniAppImport.menu(this@ChatActivity, app.id, app.label) { refreshGrid() }; true }
                 Ui.bounce(this)
             }
             grid.addView(tile)
@@ -1914,6 +1936,22 @@ open class ChatActivity : AppCompatActivity() {
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
+    /** Goes on from this message in a new conversation; the one on screen stays as it is. */
+    private fun branch(position: Int) {
+        if (isSending() || position !in conversation.messages.indices) return
+        val from = conversation
+        val next = from.branch(position, Sharing.isShared(this, from), Sharing.me(this))
+        // Two conversations of the same name in the drawer: the new one is numbered.
+        val name = from.title.replace(Regex(" \\(\\d+\\)$"), "")
+        val titles = store.list().map { it.title }.toSet()
+        remember()
+        clearAttachments()
+        if (editingIndex != null) cancelEdit()
+        conversation = if (name.isBlank()) next else next.copy(title = generateSequence(2) { it + 1 }.map { "$name ($it)" }.first { it !in titles })
+        saveConversation(); renderDrawer()
+        toast(R.string.airanis_branched)
+    }
+
     /** This message of the user and the answer that follows it. */
     private fun deleteMessage(position: Int) {
         AlertDialog.Builder(this).setMessage(R.string.airanis_delete_message_confirm)
@@ -2042,6 +2080,8 @@ open class ChatActivity : AppCompatActivity() {
             "edit" -> if (!written || isSending()) null else item(R.string.airanis_correct, R.drawable.airanis_ic_edit) { startEdit(position) }
             "resume_here" -> if (!written || isSending() || position >= conversation.messages.size - 1) null
                 else item(R.string.airanis_resume_here, R.drawable.airanis_ic_refresh) { resumeHere(position) }
+            "branch" -> if (m == null || m.queued || conversation.temporary || isSending() || conversation.extra.optJSONObject("miniapp")?.has("responder") == true) null
+                else item(R.string.airanis_branch, R.drawable.airanis_ic_branch) { branch(position) }
             "delete_message" -> if (!written || isSending()) null
                 else item(R.string.airanis_delete, R.drawable.airanis_ic_delete, danger = true) { deleteMessage(position) }
             "settings" -> item(R.string.airanis_settings, R.drawable.airanis_ic_settings) { startActivity(Intent(this, SettingsActivity::class.java)) }

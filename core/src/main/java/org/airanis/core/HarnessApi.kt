@@ -185,22 +185,23 @@ object HarnessApi {
         }
         onEvent(Event.Failed("connection lost"))
     }
-    /** Runs one tool without the model (a mini-app's block): its text and the widgets it gives. Blocking. */
-    fun toolCall(group: String, tool: String, arguments: JSONObject = JSONObject(), files: JSONArray? = null, miniApp: String = ""): Pair<String, List<Widget>> =
-        widgetsOf(Gateway.json(Gateway.request("$base/tool_call")
+    /** Runs one tool without the model (a mini-app's block): its text and the widgets it gives. [touched]: the person asked
+     *  for it by touching something (without a server, the others only read). Blocking. */
+    fun toolCall(group: String, tool: String, arguments: JSONObject = JSONObject(), files: JSONArray? = null, miniApp: String = "", touched: Boolean = false): Pair<String, List<Widget>> =
+        if (Airanis.config.local) LocalMiniApps.run(Airanis.context, group, tool, arguments, touched) else widgetsOf(Gateway.json(Gateway.request("$base/tool_call")
             .post(Gateway.body(JSONObject().put("group", group).put("tool", tool).put("arguments", arguments)
                 .apply { if (files != null && files.length() > 0) put("files", files); if (miniApp.isNotBlank()) put("source", "miniapp:$miniApp") }))))
 
     /** One question whose answer is a [widget] (markdown, list, chart…), with these tool groups. Blocking. */
     fun ask(prompt: String, tools: List<String>, widget: String, title: String = "", miniApp: String = ""): Pair<String, List<Widget>> =
-        widgetsOf(Gateway.json(Gateway.request("$base/ask").post(Gateway.body(JSONObject().put("prompt", prompt)
+        if (Airanis.config.local) LocalHarness.ask(Airanis.context, prompt, tools, title) else widgetsOf(Gateway.json(Gateway.request("$base/ask").post(Gateway.body(JSONObject().put("prompt", prompt)
             .put("tools", JSONArray(tools)).put("widget", widget).put("title", title)
             .apply { if (miniApp.isNotBlank()) put("source", "miniapp:$miniApp") }))))
 
     /** Registers the blocks of mini-app [app] worked out at night by the server (settings already put in; none:
      *  forgotten) and returns what was: {"blocks": {id: {"at", "widgets"}}, "next"}. Blocking. */
     fun night(app: String, blocks: JSONArray): JSONObject =
-        Gateway.json(Gateway.request("$base/miniapps/${android.net.Uri.encode(app)}/night").post(Gateway.body(JSONObject().put("blocks", blocks))))
+        if (Airanis.config.local) JSONObject() else Gateway.json(Gateway.request("$base/miniapps/${android.net.Uri.encode(app)}/night").post(Gateway.body(JSONObject().put("blocks", blocks))))
 
     /** The screen of a mini-app composed by the model from its description ("generate"): {"config", "key",
      *  "edited"}. [regenerate]: a new one (administrators). Blocking; the first time takes the model's time. */

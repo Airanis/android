@@ -25,10 +25,13 @@ object MiniApps {
         val catalog = if (auth.isSignedIn) runCatching { StoreApi.miniApps() }.getOrNull() else null
         val profile = auth.profile?.profile ?: "user"
         val native = Airanis.miniApps.filter { profile in it.profiles }
-            .filter { app -> catalog.isNullOrEmpty() || catalog.any { it.id == app.id } }
+            .filter { app -> Airanis.config.local || catalog.isNullOrEmpty() || catalog.any { it.id == app.id } }
         val described = catalog.orEmpty().filter { native.none { n -> n.id == it.id } }.mapNotNull { w ->
             val icon = w.config.optString("iconPath")
             when {
+                Airanis.config.local && w.config.optString("page").isNotBlank() -> MiniApp(w.id, w.label, R.drawable.airanis_ic_apps, iconPath = icon) { a ->
+                    a.startActivity(android.content.Intent(a, ArtifactActivity::class.java).putExtra(ArtifactActivity.EXTRA_ID, w.config.optString("page")).putExtra(ArtifactActivity.EXTRA_APP, true))
+                }
                 w.config.optJSONArray("blocks") != null || w.config.optJSONObject("generate") != null -> MiniApp(w.id, w.label, R.drawable.airanis_ic_apps, iconPath = icon) { a ->
                     a.startActivity(PanelMiniAppActivity.intent(a, w))
                 }

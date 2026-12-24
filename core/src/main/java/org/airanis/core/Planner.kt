@@ -156,10 +156,14 @@ data class Occurrence(val eventId: String, val title: String, val start: Long, v
 
 /** Occurrences between two days (YYYY-MM-DD, end excluded), from the harness. Blocking: call from Dispatchers.IO. */
 object CalendarApi {
+    /** From what is on the phone: the app's events, and in local mode the phone's calendars the person chose. */
+    fun kept(c: Context, from: Long, to: Long): List<Occurrence> =
+        (LocalCalendar.occurrences(EventStore(c).list(), from, to) + PhoneCalendar.occurrences(c, from, to)).sortedBy { it.start }
+
     fun occurrences(start: String, end: String): List<Occurrence> {
         if (Airanis.config.local) {                       // no harness: expanded on the phone
             val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-            return LocalCalendar.occurrences(EventStore(Airanis.context).list(), f.parse(start)!!.time, f.parse(end)!!.time)
+            return kept(Airanis.context, f.parse(start)!!.time, f.parse(end)!!.time)
         }
         val r = Gateway.json(Gateway.request("${Airanis.config.harnessPath}/calendar/occurrences?start=$start&end=$end").get())
         val items = r.optJSONArray("items") ?: return emptyList()

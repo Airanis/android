@@ -128,6 +128,18 @@ data class Conversation(
     fun from(owner: String, ownerName: String): Conversation =
         copy(extra = JSONObject(extra.toString()).put("sharedOwner", owner).put("sharedOwnerName", ownerName).apply { remove("miniapp") })
 
+    /** A new conversation of this person's going on from message [i]: what was said up to it, this one untouched. [me]:
+     *  their id, when others are in it too; the copy is private, and the files made there are read through it. */
+    fun branch(i: Int, shared: Boolean, me: String): Conversation {
+        val now = System.currentTimeMillis()
+        val through = if (shared) JSONObject().put("owner", sharedOwner.ifEmpty { me }).put("id", id) else null
+        return Conversation(title = title, createdAt = now, updatedAt = now, projectId = if (isTheirs) null else projectId,
+            messages = messages.take(i + 1).map { m -> m.copy(mentions = emptyList(), pinned = false, creations = m.creations.map { k ->
+                if (through == null || k.sharedIn != null) k else k.copy(sharedIn = through) }) },
+            extra = JSONObject().put("branchOf", JSONObject().put("id", id).put("title", title)).apply {
+                if (!isTheirs) extra.optJSONObject("miniapp")?.let { put("miniapp", JSONObject(it.toString())) } })
+    }
+
     /** What the store receives: without what only this phone needs. */
     fun toStore(): JSONObject = toJson().apply { LOCAL_FIELDS.forEach { remove(it) } }
 

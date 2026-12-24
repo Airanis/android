@@ -63,7 +63,7 @@ your own in `branding/menus.json` (checked when building) to replace it. It list
 - `composer` (the "+" menu), `conversation` (the "⋯" menu), `message` (long press on a message): sections with a
   `title` and `items`;
 - `settings.tabs`: the tabs of Settings and, in each, its groups in order: `personalisation`, `models`, `tools`,
-  `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `import` (conversations from ChatGPT or Claude), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices and the groups to share with, `installation` (administrators only) the server's models, who may use each tool, and the limits.
+  `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `import` (conversations from ChatGPT or Claude), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices, the groups to share with, and cutting someone's access, `installation` (administrators only) the server's models, who may use each tool, and the limits.
 
 An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e.g. `["admin"]`). Built-in actions:
 `photos`, `files`, `think`, `tools`, `temporary`, `chat_app` (the app attached to the open chat, or the offer to make one; it takes the place of `temporary` in a chat), `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,
@@ -95,7 +95,11 @@ conversation.
   one conversation at a time (`ConversationImport`). Dates, archives, texts of attached documents are kept; pictures are
   named only. Importing the same file again adds what is new and never replaces a conversation.
 - **Connections** (Settings › Tools, when the harness has `[connections]` on): MCP servers a person adds for themselves,
-  with a key or by signing in to the service in the browser (`ConnectionsPanel`). Not without a server.
+  with a key or by signing in to the service in the browser (`ConnectionsPanel`). Without a server the phone calls them itself (`McpClient`).
+
+## Continue from a message
+A long press on a message, "Continue in a new conversation from here": a copy up to that message goes on by itself, the
+first conversation stays as it was, and the new one links to it. A copy of a shared conversation is private.
 
 ## Export, code canvas, work document
 
@@ -191,7 +195,18 @@ Everything stays on the phone (`Local*.kt`), with a third-party API or the phone
 - pages, checklists and the app of a chat; the interpreter and the voice assistant (with the phone's own voices);
 - scheduled tasks, carried out at their time by the phone, even asleep (Android may delay them to save the battery);
   the answer comes as a notification. Nothing acts on the phone while nobody is there;
-- web search, pages, Wikipedia and the weather, asked by the phone itself (Settings turns them off).
+- web search, pages, Wikipedia and the weather, asked by the phone itself (Settings › Tools turns them off);
+- outside services (MCP servers over streamable HTTP), added in Settings › Tools › Connections with a key or a sign-in in
+  the browser (OAuth with PKCE; the browser comes back to `http://127.0.0.1:47813/connected`, on the phone only). Keys are
+  sealed on the phone. What the anonymizer hid is refused to them, unless the person allows it for that service; each call
+  is in the list of what was sent. At most 20 services, 60 tools each; `https://`, or `http://` on the home network;
+- code: the assistant writes JavaScript for exact calculations or to go through the conversation's files, a hidden page runs
+  it (`RunCode`, `assets/airanis/run.html`, the web app's file): no network, nothing of the app, ten seconds;
+- the phone's own calendars (Google, Samsung…), once the person allows it and chooses which: shown with the app's events,
+  read by the assistant, never changed nor copied (`PhoneCalendar`);
+- mini-apps from a file (`LocalMiniApps`, see "Mini-apps from a file").
+
+Outside services and code go with a third-party API: the phone's own small model does without them.
 
 - archives, pinned messages, and a vault kept on the phone (`LocalVault`): files encrypted, opened by a code or by the
   recovery key shown once.
@@ -200,7 +215,8 @@ Without a third-party API and with the web off, nothing leaves the phone.
 
 Settings › Back up everything writes chats, memory, tasks, notes, documents, vault and settings into one file encrypted
 with a password (`Backup`: AES-256-GCM, key by PBKDF2), wherever Android's file picker can put it; Restore a backup
-replaces what the phone holds with it, all or nothing. The API key and the model are not in it. Without the password the
+replaces what the phone holds with it, all or nothing. The API key, the model, the outside services with
+their keys and the choice of phone calendars are not in it. Without the password the
 file cannot be read.
 
 ## Home screen widgets
@@ -413,6 +429,19 @@ the tools the model used). Native mini-apps stay visible only if the catalog lis
   `{"label", "value"}` (any JSON value); `file` asks for a file, sent as the tool's `files`.
 - `markdown` may have an `image` (shown above the text, a cover); a `chart` may be `invert`ed (a depth). URLs starting
   with `/` are gateway paths, loaded with the person's sign-in.
+
+### Mini-apps from a file
+
+Without a server, Mini-apps › Import a mini-app takes a `.json` (a catalog entry as above, or a list of them) or a `.html`
+page, 2 MB at most. The app says what the file uses before keeping anything; a long press shares or deletes it.
+
+- A block's `tool` is one of the phone's (`tasks.tasks_list`, `calendar.calendar_list`, `notes.notes_search`, `web.weather`,
+  `web.wikipedia`…: only the name after the dot counts) or an outside service's (`<its name>.<tool>`). By itself a block only
+  reads (an outside tool must say so: `readOnlyHint`); `task_add`, `task_done`, `note_write`, `event_add`, `reminder_add` and
+  the other outside tools run from an action the person touches.
+- A question (`ask`) is answered as text, with the reading tools named in `tools`.
+- `config.url` opens an `https://` site. `generate`, and `refresh: "night"` worked out in advance, need a server.
+- A page runs as the assistant's own do: apart from the app, its state kept with `window.airanis.save(object)`.
 
 ## On a TV
 

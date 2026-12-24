@@ -83,6 +83,26 @@ class LocalShotTest {
             val s2 = settings("model"); idle(); snap(s2.window.decorView, "local-6-who"); scroller(s2.window.decorView)!!.scrollTo(0, 3300); idle(); snap(s2.window.decorView, "local-8-models")
             org.airanis.core.ui.WhoAnswers.choose(s2); idle(); snap(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView, "local-7-who")
             org.airanis.core.LocalModel.models(s2).forEach { org.airanis.core.LocalModel.delete(s2, it) }
+            // Its tools: outside services, code, the phone's calendars; and mini-apps brought from a file.
+            val prefs = s.getSharedPreferences("airanis_connections", 0)
+            prefs.edit().putString("list", """[{"id":"1","label":"Garden","url":"https://garden.example.org/mcp","state":"connected","tools":[{"name":"water"},{"name":"seeds"}]},
+                {"id":"2","label":"Library","url":"https://books.example.org/mcp","state":"signed_out","tools":[]}]""").commit()
+            val tools = settings("local_tools"); idle(); snap(tools.window.decorView, "local-9-tools")
+            for (id in listOf(org.airanis.core.R.string.airanis_local_code, org.airanis.core.R.string.airanis_phone_calendar_allow, org.airanis.core.R.string.airanis_local_web_use)) assertTrue(s.getString(id) in texts(tools.window.decorView))
+            assertTrue("Garden" in texts(tools.window.decorView))
+            prefs.edit().clear().commit()
+            org.airanis.core.LocalMiniApps.read("d.json", """[{"id":"day","label":"My day","config":{"blocks":[{"id":"t","title":"To do","tool":"tasks.tasks_list"}]}},{"id":"w","label":"Weather","config":{"blocks":[{"tool":"trains.next"}]}}]""")
+                .also { f -> androidx.appcompat.app.AlertDialog.Builder(tools).setMessage(org.airanis.core.ui.MiniAppImport::class.java.declaredMethods.first { it.name.startsWith("message") && it.parameterCount == 2 }.apply { isAccessible = true }
+                    .invoke(org.airanis.core.ui.MiniAppImport, tools, f) as String).show(); idle(); snap(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView, "local-10-import") }
+                .forEach { org.airanis.core.LocalMiniApps.keep(s, it) }
+            org.airanis.core.ConversationStore(s).save(org.airanis.core.Conversation("branch-1", "Trip (2)", messages = listOf(org.airanis.core.Message("user", "Hello"), org.airanis.core.Message("assistant", "Hi, where are we going?")),
+                extra = org.json.JSONObject().put("branchOf", org.json.JSONObject().put("id", "o").put("title", "Trip"))))
+            val chat = Robolectric.buildActivity(MainActivity::class.java, android.content.Intent().putExtra(org.airanis.core.ui.ChatActivity.EXTRA_CONVERSATION, "branch-1")).setup().get()
+            idle(); snap(chat.window.decorView, "local-11-branch")
+            assertTrue(texts(chat.window.decorView).toString(), s.getString(org.airanis.core.R.string.airanis_branch_of, "Trip") in texts(chat.window.decorView))
+            val grid = Robolectric.buildActivity(MainActivity::class.java).setup().get(); idle()
+            org.airanis.core.ui.ChatActivity::class.java.getDeclaredMethod("flip", Boolean::class.java).apply { isAccessible = true }.invoke(grid, true); idle(); snap(grid.window.decorView, "local-12-grid")
+            assertTrue(texts(grid.window.decorView).toString(), "My day" in texts(grid.window.decorView) && s.getString(org.airanis.core.R.string.airanis_mini_app_import) in texts(grid.window.decorView))
             val vault = Robolectric.buildActivity(org.airanis.core.ui.VaultActivity::class.java).setup().get()
             idle(); snap(vault.window.decorView, "local-5-vault")
             assertTrue(vault.getString(org.airanis.core.R.string.airanis_vault_intro_local) in texts(vault.window.decorView))

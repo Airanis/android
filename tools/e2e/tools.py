@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""The assistant's tools without a server, on an Android emulator, driven through the screen: code run apart (the real
+WebView), an outside service signed in to with the browser, the phone's calendars, a mini-app brought from a file, a
+conversation continued from a message.
+
+  tools/e2e/tools.py --sdk ~/android-sdk --apk airanis.apk [--out captures/] [--port 5582]
+
+The model and the service are stand-ins on this machine (outside.py). Needs what run.py needs.
+"""
+import argparse, json, os, re, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import outside, run
+from run import Phone, first_launch, settings, back_to_chat
+
+
+def share(p, text):
+    """A text given by another app: it waits in the message field."""
+    p.sh("am start -a android.intent.action.SEND -t text/plain -p " + run.PKG + " --es android.intent.extra.TEXT $'" + text.replace("\n", "\\n") + "'"); p.tap("^New chat$"); time.sleep(1)
+
+
+def ask(p, want, wait=40):
+    p.tap("^Send$"); p.find(want, wait=wait)
+
+
+def code(p):
+    share(p, 'how many km?\n<document name="runs.csv">\nday,km\nMon,5\nTue,7.5\n</document>')
+    ask(p, "network closed undefined undefined.*12\\.5"); p.find("^Runs$|Runs"); p.shot("code")
+    share(p, "endless"); ask(p, "stopped after 10 seconds", wait=60); p.shot("code-stopped")
+
+
+def tools_tab(p): settings(p); p.tap("^Tools$")
+
+
+def service(p, port):
+    tools_tab(p); p.tap("^Add a service$", scroll=True); p.shot("service-warning"); p.tap("^Continue$")
+    p.tap(cls="EditText"); p.type(f"http://127.0.0.1:{port}/mcp"); p.tap("^OK$")
+    first = p.find("You can go back to the app|^No thanks$", wait=60)       # Chrome's own question, the first time
+    if first["text"] == "No thanks": p.tap("^No thanks$")
+    p.find("You can go back to the app", wait=30); p.shot("service-browser")
+    end = time.time() + 20                                              # connected while the browser is still in front
+    while not outside.Garden.state["renewed"] and not outside.Garden.state["token"] and time.time() < end: time.sleep(.5)
+    p.sh(f"am start -n $(cmd package resolve-activity --brief {run.PKG} | tail -1)"); time.sleep(2)
+    if not any(p.match(n, "The garden", None) for n in p.nodes()):
+        back_to_chat(p); tools_tab(p)
+    p.find("^The garden$", scroll=True); p.find("Connected, 1 tool", scroll=True); p.shot("service"); back_to_chat(p)
+    p.tap(cls="EditText"); p.type("water the garden"); ask(p, "Told: Watered for nobody"); p.shot("service-used")
+    assert outside.Garden.state["calls"], "the service was not called"
+
+
+def calendar(p):
+    sync = "caller_is_syncadapter=true&account_name=sam@example.org&account_type=LOCAL"
+    at = int(time.time() * 1000)
+    p.adb("root", check=False); time.sleep(3); p.adb("wait-for-device")
+    p.sh(f"content insert --uri 'content://com.android.calendar/calendars?{sync}' --bind account_name:s:sam@example.org --bind account_type:s:LOCAL "
+         "--bind name:s:Work --bind calendar_displayName:s:Work --bind calendar_access_level:i:700 --bind ownerAccount:s:sam@example.org --bind visible:i:1 --bind sync_events:i:1")
+    cal = re.search(r"_id=(\d+)", p.sh("content query --uri content://com.android.calendar/calendars --projection _id"))[1]
+    p.sh(f"content insert --uri content://com.android.calendar/events --bind calendar_id:i:{cal} --bind title:s:Dentist --bind dtstart:l:{at + 60000} --bind dtend:l:{at + 1860000} --bind eventTimezone:s:UTC")
+    tools_tab(p); p.tap("^Show the phone.s calendars$", scroll=True); p.tap("^Allow$"); p.tap("^Work$", scroll=True); p.shot("calendar-chosen"); back_to_chat(p)
+    menu(p, "^Unfold Data$|^Data$", "^Calendar$"); p.find("^Dentist$", wait=15); p.shot("calendar")
+    p.sh("input keyevent 4"); time.sleep(1); back_to_chat(p)
+
+
+def menu(p, *steps):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", [n for n in p.nodes() if n["content-desc"] == "Back" and n["clickable"] == "true"][0]["bounds"]))
+    p.sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"); time.sleep(1)
+    for s in steps: p.tap(s, scroll=True)
+
+
+def mini_app(p):
+    app = {"id": "day", "label": "My day", "config": {"blocks": [{"title": "To do", "tool": "tasks.tasks_list"}, {"title": "Events", "tool": "calendar.calendar_list"}],
+           "actions": [{"label": "Add a task", "tool": "tasks.task_add", "quiet": True, "fields": [{"param": "title", "label": "What"}]}]}}
+    (p.out / "my-day.json").write_text(json.dumps(app))
+    p.sh("mkdir -p /sdcard/Download"); p.adb("push", str(p.out / "my-day.json"), "/sdcard/Download/my-day.json")
+    p.sh("content call --uri content://media --method scan_file --arg /sdcard/Download/my-day.json", check=False)
+    menu(p, "^Mini-apps$"); p.shot("grid"); p.tap("^Import a mini-app$"); time.sleep(2)
+    if not any(p.match(n, "^my-day.json$", None) for n in p.nodes()):
+        p.tap("Show roots"); p.tap("^Downloads$")
+    p.tap("^my-day.json$"); p.find("tasks.tasks_list, calendar.calendar_list"); p.shot("mini-app-asks"); p.tap("^Import$")
+    p.tap("^My day$"); p.find("^Dentist$"); p.tap("^Add a task$"); p.tap(cls="EditText"); p.type("Paint the fence"); p.tap("^OK$")
+    p.find("^Paint the fence$"); p.shot("mini-app"); p.sh("input keyevent 4"); time.sleep(1)
+
+
+def branch(p):
+    p.sh(f"am force-stop {run.PKG}"); p.open(); p.tap(cls="EditText"); p.type("first question"); ask(p, "answer \\d+")
+    time.sleep(2.5)       # the keyboard opens and closes: things move
+    n = p.find("answer \\d+"); x1, y1, x2, y2 = map(int, re.findall(r"\d+", n["bounds"]))
+    x = max(x1, 200) + 30      # not at the very edge: the system keeps that for its own gestures
+    p.sh(f"input swipe {x} {(y1 + y2) // 2} {x} {(y1 + y2) // 2} 900"); p.tap("Continue in a new conversation")
+    p.find("^From .*first question"); p.shot("branch"); p.tap("^From .*first question"); time.sleep(1)
+    assert not any(p.match(x, "^From .*first", None) for x in p.nodes()), "still in the new conversation"
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("--sdk", required=True); a.add_argument("--apk", required=True); a.add_argument("--out", default="e2e-tools"); a.add_argument("--port", type=int, default=5582)
+    a.add_argument("--image", default="system-images;android-34;google_apis;x86_64"); a.add_argument("--attach", action="store_true"); a.add_argument("--keep", action="store_true")
+    a.add_argument("--only", default="", help="some steps only: code,service,calendar,mini_app,branch")
+    o = a.parse_args()
+    p, failed = Phone(o.sdk, os.path.abspath(o.out), o.port, o.image, "airanis-e2e-tools"), []
+    p.attach, p.keep = o.attach, o.keep
+    model, garden = outside.serve(outside.Model), outside.serve(outside.Garden)
+
+    def step(name, fn, *x):
+        t = time.time()
+        try: fn(*x); print(f"ok      {name} ({time.time() - t:.0f} s)", flush=True)
+        except Exception as e: failed.append(name); print(f"FAILED  {name}: {type(e).__name__} {e}", flush=True); return False
+        return True
+    try:
+        if step("emulator", p.start) and step("install", lambda: p.adb("install", o.apk, timeout=180)):
+            p.adb("reverse", f"tcp:{garden.server_port}", f"tcp:{garden.server_port}")
+            p.sh("echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome", check=False)
+            if step("first launch, without a server", first_launch, p, model.server_port):
+                steps = {"code": (code, p), "service": (service, p, garden.server_port), "calendar": (calendar, p), "mini_app": (mini_app, p), "branch": (branch, p)}
+                for name, (fn, *x) in steps.items():
+                    if (not o.only or name in o.only.split(",")) and not step(name, fn, *x):
+                        p.sh(f"am force-stop {run.PKG}"); p.open()
+        step("no crash", lambda: [(_ for _ in ()).throw(AssertionError(c)) for c in p.crashes()[:1]])
+    finally:
+        try: (p.out / "logcat.txt").write_bytes(p.adb("logcat", "-d", timeout=30, check=False))
+        except Exception: pass
+        (p.out / "requests.json").write_text(json.dumps(outside.Model.asked, indent=1, ensure_ascii=False)); p.stop()
+    print("FAILED: " + ", ".join(failed) if failed else "All good."); sys.exit(bool(failed))
+
+
+if __name__ == "__main__": main()

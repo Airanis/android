@@ -11,8 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.airanis.core.Airanis
+import org.airanis.core.CloudApi
 import org.airanis.core.ConnectionsApi
 import org.airanis.core.ConnectionsApi.Connection
+import org.airanis.core.McpClient
 import org.airanis.core.R
 import org.json.JSONObject
 
@@ -24,6 +27,7 @@ import org.json.JSONObject
 class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Boolean) -> Unit) {
     private var listing: ConnectionsApi.Listing? = null
     private var busy = false
+    private val local get() = Airanis.config.local
 
     /** Read again, for a moment while a sign-in is waited for. */
     fun load() {
@@ -44,9 +48,9 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
     internal fun show(l: ConnectionsApi.Listing) { listing = l }
 
     fun render(page: LinearLayout) {
-        val l = listing ?: return
+        val l = listing ?: (if (local) ConnectionsApi.list() else null) ?: return
         page.addView(Ui.section(a, a.getString(R.string.airanis_connections)))
-        page.addView(Ui.text(a, a.getString(R.string.airanis_connections_hint), Ui.T.SMALL, Ui.muted(a)).apply { setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), Ui.dp(a, 8)) })
+        page.addView(Ui.text(a, a.getString(if (local) R.string.airanis_connections_hint_local else R.string.airanis_connections_hint), Ui.T.SMALL, Ui.muted(a)).apply { setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), Ui.dp(a, 8)) })
         page.addView(Ui.group(a, *(l.items.map { c -> Ui.listRow(a, c.label, about(c)) { open(c) } } +
             Ui.listRow(a, a.getString(if (busy) R.string.airanis_connection_working else R.string.airanis_connection_add), color = Ui.accent(a)) { if (!busy) add(l.signIn) }).toTypedArray()), Ui.lp())
     }
@@ -61,8 +65,14 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
     private fun open(c: Connection) {
         val items = mutableListOf<Sheet.Item>()
         if (c.state != "connected") items += Sheet.item(a.getString(R.string.airanis_connection_again), R.drawable.airanis_ic_refresh) { act { ConnectionsApi.again(c.id) } }
+        // Without a server the names hidden from the model stay hidden from the service too, unless the person says so.
+        if (local) items += Sheet.item(a.getString(R.string.airanis_connection_real, c.label), R.drawable.airanis_ic_person, active = c.real) {
+            if (c.real) act { McpClient.setReal(a, c.id, false); null }
+            else AlertDialog.Builder(a).setMessage(a.getString(R.string.airanis_connection_real_confirm, c.label))
+                .setPositiveButton(R.string.airanis_connection_real_do) { _, _ -> act { McpClient.setReal(a, c.id, true); null } }.setNegativeButton(android.R.string.cancel, null).show()
+        }
         items += Sheet.item(a.getString(R.string.airanis_connection_remove), R.drawable.airanis_ic_delete, danger = true) {
-            AlertDialog.Builder(a).setTitle(c.label).setMessage(R.string.airanis_connection_remove_hint)
+            AlertDialog.Builder(a).setTitle(c.label).setMessage(if (local) R.string.airanis_connection_remove_local else R.string.airanis_connection_remove_hint)
                 .setPositiveButton(R.string.airanis_connection_remove) { _, _ -> act { ConnectionsApi.remove(c.id); null } }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
@@ -73,8 +83,8 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
         fun field(param: String, label: Int, hint: String = "") = JSONObject().put("param", param).put("label", a.getString(label)).put("hint", hint)
         val fields = listOf(field("url", R.string.airanis_connection_url, "https://mcp.example.org/mcp"), field("label", R.string.airanis_connection_name),
             field("token", R.string.airanis_connection_key)) +
-            if (signIn) listOf(field("client_id", R.string.airanis_connection_client), field("client_secret", R.string.airanis_connection_secret)) else emptyList()
-        AlertDialog.Builder(a).setTitle(R.string.airanis_connection_add).setMessage(R.string.airanis_connection_warning)
+            if (signIn) listOf(field("client_id", R.string.airanis_connection_client, if (local) a.getString(R.string.airanis_connection_redirect, McpClient.REDIRECT) else ""), field("client_secret", R.string.airanis_connection_secret)) else emptyList()
+        AlertDialog.Builder(a).setTitle(R.string.airanis_connection_add).setMessage(if (local) R.string.airanis_connection_warning_local else R.string.airanis_connection_warning)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.airanis_connection_go_on) { _, _ ->
                 Forms.ask(a, a.getString(R.string.airanis_connection_add), fields, JSONObject()) { form ->
@@ -93,8 +103,8 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
                 if (a.isFinishing) return@withContext
                 done.onFailure { Toast.makeText(a, it.message ?: a.getString(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
                 redraw(true)
-                // https only: the address comes from the service.
-                done.getOrNull()?.authorize?.takeIf { it.startsWith("https://") }?.let { page ->
+                // https only (or the home network, without a server): the address comes from the service.
+                done.getOrNull()?.authorize?.takeIf { it.startsWith("https://") || (local && CloudApi.homeHttp(it)) }?.let { page ->
                     runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
                 }
                 load()

@@ -130,12 +130,12 @@ object LocalTools {
             val from = day.get().parse(start)?.time ?: error("start: YYYY-MM-DD")
             val days = a.optInt("days", 7).coerceIn(1, 62)
             val to = Calendar.getInstance().apply { timeInMillis = from; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis
-            val list = LocalCalendar.occurrences(EventStore(c).list(), from, to)
+            val list = CalendarApi.kept(c, from, to)
             val f = SimpleDateFormat("EEE yyyy-MM-dd HH:mm", Locale.ENGLISH)
             if (list.isEmpty()) "Nothing between $start and ${day.get().format(Date(to - 1))}."
             else list.joinToString("\n") { o ->
                 "- " + (if (o.allDay) day.get().format(Date(o.start)) + " (all day)" else f.format(Date(o.start)) + "–" + SimpleDateFormat("HH:mm", Locale.ENGLISH).format(Date(o.end))) +
-                    " ${o.title}" + (if (o.location.isNotBlank()) " @ ${o.location}" else "") + (if (o.recurrent) " (repeats)" else "")
+                    " ${o.title}" + (if (o.location.isNotBlank()) " @ ${o.location}" else "") + (if (o.recurrent) " (repeats)" else "") + (if (o.eventId.startsWith(PhoneCalendar.PREFIX)) " (the phone's calendar, read only)" else "")
             }
         }
         "event_add" -> {

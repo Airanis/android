@@ -40,13 +40,17 @@ class PeoplePanelTest {
             PersonInfo("x:sam", "Sam", "child", now, listOf(PersonDevice(tr("Sam's phone", "Téléphone de Sam"), now))))
         PeoplePanel::class.java.declaredMethods.first { it.name.startsWith("show") && it.parameterCount == 2 }.apply { isAccessible = true }
             .invoke(panel, people, listOf(PeopleGroup("home", tr("Home", "Maison"), listOf("x:olga", "x:sam"), true), PeopleGroup("hike", tr("Hikers", "Randonneurs"), emptyList(), false)))
+        val cut = org.airanis.core.StoreApi.Access(true, setOf("x:sam"))
+        PeoplePanel::class.java.declaredMethods.first { it.name.startsWith("accessIs") }.apply { isAccessible = true }.invoke(panel, cut, "x:olga")
+        val can = PeoplePanel::class.java.getDeclaredMethod("canCut", PersonInfo::class.java).apply { isAccessible = true }
+        assertTrue("never one's own", can.invoke(panel, people[0]) == false && can.invoke(panel, people[1]) == true)
         val page = Ui.column(a).apply { setBackgroundColor(Ui.bg(a)); setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), 0) }
         panel.render(page)
         val all = texts(page)
         assertTrue(all.contains("Olga, Sam"))
         assertTrue(all.any { it.contains(tr("Hikers", "Randonneurs")) })
         assertTrue(all.any { it.contains(tr("Olga's phone, Kitchen tablet", "Téléphone d'Olga, Tablette de la cuisine")) && it.contains(tr("Home", "Maison")) })
-        assertTrue(all.any { it.startsWith(a.getString(org.airanis.core.R.string.airanis_profile_child)) })
+        assertTrue(all.any { it.startsWith(a.getString(org.airanis.core.R.string.airanis_people_cut) + " · " + a.getString(org.airanis.core.R.string.airanis_profile_child)) })
         val out = System.getenv("SHOTS_DIR").orEmpty().ifBlank { return }
         page.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY))
         page.layout(0, 0, 1080, 2340)

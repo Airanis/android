@@ -27,7 +27,7 @@ import java.util.UUID
 
 /** What a tool of local mode needs besides its arguments. */
 class LocalTurn(val conversation: String = "", val memories: List<String> = emptyList(), val projectId: String = "",
-                val onEvent: (HarnessApi.Event) -> Unit = {})
+                val files: Map<String, String> = emptyMap(), val call: LocalCall? = null, val onEvent: (HarnessApi.Event) -> Unit = {})
 
 /**
  * Local mode's documents, work document, pages and scheduled tasks, for the assistant: the same entities as the
@@ -38,7 +38,7 @@ object LocalWork {
     private const val PAGE_MAX = 200_000
 
     /** The tools a small model does badly (a whole page of code to write): left out for the phone's own. */
-    val heavy = setOf("page_create", "page_edit", "page_read")
+    val heavy = setOf("page_create", "page_edit", "page_read", "run_code")
 
     private fun obj(vararg props: Pair<String, JSONObject>, required: List<String> = emptyList()) = JSONObject().put("type", "object")
         .put("properties", JSONObject().apply { props.forEach { (k, v) -> put(k, v) } }).put("required", JSONArray(required))

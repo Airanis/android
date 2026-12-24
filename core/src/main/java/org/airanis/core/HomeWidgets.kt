@@ -222,6 +222,9 @@ object HomeWidgets {
         return w.blocks.flatMap { b -> runCatching { block(c, b, now, alone = w.blocks.size == 1) }.getOrElse { emptyList() } }
     }
 
+    /** The lines of one block (a mini-app's). */
+    internal fun linesOf(c: Context, b: JSONObject): List<WidgetLine> = block(c, b, System.currentTimeMillis(), alone = true)
+
     private fun block(c: Context, b: JSONObject, now: Long, alone: Boolean): List<WidgetLine> {
         fun head(label: Int, screen: String) = if (alone) emptyList() else listOf(WidgetLine(c.getString(label), kind = WidgetLine.Kind.HEAD, act = open(screen)))
         fun nothing(label: Int, screen: String) = listOf(WidgetLine(c.getString(label), act = open(screen)))
@@ -241,7 +244,7 @@ object HomeWidgets {
             "calendar" -> {
                 val from = Calendar.getInstance().apply { timeInMillis = now; for (f in listOf(Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND)) set(f, 0) }
                 val to = (from.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, b.optInt("days", 7)) }
-                head(R.string.airanis_calendar, "calendar") + LocalCalendar.occurrences(EventStore(c).list(), from.timeInMillis, to.timeInMillis)
+                head(R.string.airanis_calendar, "calendar") + CalendarApi.kept(c, from.timeInMillis, to.timeInMillis)
                     .filter { it.end >= now }.take(max).map { o ->
                         WidgetLine(o.title, listOf(day(c, maxOf(o.start, from.timeInMillis), now) + (if (o.allDay) "" else " " + time(o.start)), o.location).filter { it.isNotBlank() }.joinToString(" · "), act = open("calendar"))
                     }.ifEmpty { nothing(R.string.airanis_widget_no_event, "calendar") }

@@ -25,6 +25,8 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
     private var groups: List<PeopleGroup> = emptyList()
     private var read = false
     private var failed: String? = null
+    private var access: StoreApi.Access? = null       // null: this server cannot cut an access
+    private var me = ""
 
     fun load() = run { }
 
@@ -33,9 +35,11 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
         a.lifecycleScope.launch(Dispatchers.IO) {
             val refused = runCatching(change).exceptionOrNull()
             val got = runCatching { StoreApi.people() }
+            val cut = runCatching { StoreApi.access() }.getOrNull()
+            if (cut != null && me.isEmpty()) me = runCatching { StoreApi.me() }.getOrDefault("")
             withContext(Dispatchers.Main) {
                 if (a.isFinishing) return@withContext
-                got.onSuccess { show(it.first, it.second) }.onFailure { failed = it.message.orEmpty() }
+                got.onSuccess { show(it.first, it.second); access = cut }.onFailure { failed = it.message.orEmpty() }
                 if (refused != null) Toast.makeText(a, a.getString(R.string.airanis_people_failed, refused.message.orEmpty()), Toast.LENGTH_LONG).show()
                 redraw()
             }
@@ -43,6 +47,16 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
     }
 
     internal fun show(people: List<PersonInfo>, groups: List<PeopleGroup>) { this.people = people; this.groups = groups; read = true; failed = null }
+
+    internal fun accessIs(access: StoreApi.Access?, me: String) { this.access = access; this.me = me }
+
+    private fun isCut(p: PersonInfo) = access?.cut?.contains(p.id) == true
+    /** Never one's own: nobody would be left to give it back. */
+    private fun canCut(p: PersonInfo) = access?.editable == true && me.isNotEmpty() && p.id != me
+
+    private fun cut(p: PersonInfo, on: Boolean) = run {
+        if (!StoreApi.setAccess(p.id, on).background) a.runOnUiThread { Toast.makeText(a, R.string.airanis_people_cut_partly, Toast.LENGTH_LONG).show() }
+    }
 
     private fun name(id: String) = people.firstOrNull { it.id == id }?.name ?: id.substringAfter(':')
 
@@ -68,14 +82,14 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
     private fun profile(p: PersonInfo) = if (p.profile.isBlank() && p.lastSeen == 0L) a.getString(R.string.airanis_people_never) else SettingsActivity.profileLabel(a, p.profile)
 
     private fun about(p: PersonInfo): String = listOf(
-        listOfNotNull(profile(p), groups.filter { p.id in it.members }.joinToString(", ") { it.label }.ifEmpty { null }).joinToString(" · "),
+        listOfNotNull(if (isCut(p)) a.getString(R.string.airanis_people_cut) else null, profile(p), groups.filter { p.id in it.members }.joinToString(", ") { it.label }.ifEmpty { null }).joinToString(" · "),
         p.devices.joinToString(", ") { it.name }).filter { it.isNotBlank() }.joinToString("\n")
 
     private fun ago(at: Long) = if (at > 0) DateUtils.getRelativeTimeSpanString(at).toString() else ""
 
     /** One person: their devices, and a switch for each group. */
     private fun person(p: PersonInfo) {
-        Sheet.open(a, p.name, listOf(profile(p), ago(p.lastSeen)).filter { it.isNotBlank() }.joinToString(" · ")) {
+        Sheet.open(a, p.name, listOf(if (isCut(p)) a.getString(R.string.airanis_people_cut) else "", profile(p), ago(p.lastSeen)).filter { it.isNotBlank() }.joinToString(" · ")) { sheet ->
             addView(Ui.section(a, a.getString(R.string.airanis_people_devices)))
             addView(Ui.group(a, *p.devices.map { Ui.listRow(a, it.name, ago(it.seenAt)) }
                 .ifEmpty { listOf(Ui.listRow(a, a.getString(R.string.airanis_people_no_device))) }.toTypedArray()), Ui.lp())
@@ -85,6 +99,12 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
                     Ui.switchRow(a, g.label, "", p.id in g.members) { on -> run { StoreApi.setMember(g.name, p.id, on) } }
                 }.toTypedArray()), Ui.lp())
             }
+            if (canCut(p)) addView(Ui.group(a, if (isCut(p)) Ui.listRow(a, a.getString(R.string.airanis_people_cut_back)) { sheet.dismiss(); cut(p, false) }
+                else Ui.listRow(a, a.getString(R.string.airanis_people_cut_do), color = Ui.danger(a)) {
+                    sheet.dismiss()
+                    AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_people_cut_title, p.name)).setMessage(R.string.airanis_people_cut_confirm)
+                        .setPositiveButton(R.string.airanis_people_cut_do) { _, _ -> cut(p, true) }.setNegativeButton(android.R.string.cancel, null).show()
+                }), Ui.lp().apply { topMargin = Ui.dp(a, 14) })
         }
     }
 

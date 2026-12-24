@@ -134,7 +134,9 @@ object MessagesApi {
 /** A file made for the person by the assistant's tools (kind "creation", see airanis_harness/creations.py). */
 data class Creation(val id: String, val title: String, val filename: String, val type: String, val size: Long,
                     val attachment: String, val conversationId: String, val source: String, val createdAt: Long,
-                    val recipe: JSONObject? = null) {
+                    val recipe: JSONObject? = null,
+                    /** {"owner", "id"}: the shared conversation it was made in, when this one continues it elsewhere. */
+                    val sharedIn: JSONObject? = null) {
     val isImage: Boolean get() = type.startsWith("image/")
 
     /** Its short reference, e.g. #audio-c3po-4f2a: written in a message (any chat), the server joins the file
@@ -165,12 +167,12 @@ data class Creation(val id: String, val title: String, val filename: String, val
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("filename", filename).put("type", type)
         .put("size", size).put("attachment", attachment).put("conversationId", conversationId).put("source", source)
-        .put("createdAt", createdAt).apply { if (recipe != null) put("recipe", recipe) }
+        .put("createdAt", createdAt).apply { if (recipe != null) put("recipe", recipe); if (sharedIn != null) put("sharedIn", sharedIn) }
 
     companion object {
         fun from(j: JSONObject) = Creation(j.optString("id"), j.optString("title"), j.optString("filename"), j.optString("type"),
             j.optLong("size"), j.optString("attachment"), j.optString("conversationId"), j.optString("source"), j.optLong("createdAt"),
-            j.optJSONObject("recipe"))
+            j.optJSONObject("recipe"), j.optJSONObject("sharedIn"))
     }
 }
 

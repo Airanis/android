@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-D9QS+cCAVp2pIzkw8MiPOBkQXcmjvmCWEByA1ybBU84='; worker-src blob:">
+<script>
+// Where the assistant's code runs (js/run.js, and the Android app): a page of no site, without network, storage or access
+// to the app, and in it a worker that is stopped when it takes too long. {id, code, files, seconds} in; {id, ok, printed,
+// value, error, widgets} out. This page itself never runs the code.
+"use strict";
+const PRELUDE = `"use strict";
+{ const say = (kind, x) => postMessage({ kind, x });
+  const text = (v) => { if (typeof v === "string") return v; if (v instanceof Error) return String(v); try { const j = JSON.stringify(v, (k, x) => typeof x === "bigint" ? String(x) : x instanceof Map ? Object.fromEntries(x) : x instanceof Set ? [...x] : x, 1); return j === undefined ? String(v) : j; } catch { return String(v); } };
+  const print = (...a) => say("print", a.map(text).join(" "));
+  globalThis.console = { log: print, info: print, warn: print, error: print, debug: print, table: (v) => print(v) };
+  globalThis.show = (w) => say("show", JSON.parse(JSON.stringify(w)));
+  onmessage = async (e) => { try { const v = await globalThis.__run(e.data); say("end", v === undefined ? null : text(v)); } catch (x) { say("fail", String(x && x.message ? (x.name || "Error") + ": " + x.message : x)); } }; }
+`;
+const MAX = 20000;
+function give(m) { if (window.AiranisRun) AiranisRun.done(JSON.stringify(m)); else parent.postMessage(m, "*"); }
+function run(job) {
+  const out = { id: job.id, ok: false, printed: "", value: "", error: "", widgets: [] };
+  let worker, timer, over = false;
+  const end = (change) => { if (over) return; over = true; clearTimeout(timer); if (worker) worker.terminate(); give(Object.assign(out, change)); };
+  const url = URL.createObjectURL(new Blob([PRELUDE, "globalThis.__run = async (files) => {\n", job.code, "\n};\n"], { type: "text/javascript" }));
+  try { worker = new Worker(url); } catch (e) { end({ error: String(e) }); return; }
+  timer = setTimeout(() => end({ error: "stopped after " + job.seconds + " seconds" }), job.seconds * 1000);
+  worker.onerror = (e) => { e.preventDefault(); end({ error: e.message || "the code cannot be read" }); };
+  worker.onmessage = ({ data }) => {
+    if (data.kind === "print") { if (out.printed.length < MAX) out.printed = (out.printed + data.x + "\n").slice(0, MAX); }
+    else if (data.kind === "show") { if (out.widgets.length < 6 && data.x && ["chart", "table"].includes(data.x.type)) out.widgets.push({ type: data.x.type, title: String(data.x.title || "").slice(0, 200), data: data.x.data || {} }); }
+    else if (data.kind === "end") end({ ok: true, value: data.x === null ? "" : String(data.x).slice(0, MAX) });
+    else if (data.kind === "fail") end({ error: String(data.x).slice(0, 2000) });
+  };
+  worker.postMessage(job.files || {});
+}
+if (!window.AiranisRun) { addEventListener("message", (e) => { if (e.source === parent) run(e.data); }); parent.postMessage({ ready: true }, "*"); }
+</script>
+</head>
+<body></body>
+</html>

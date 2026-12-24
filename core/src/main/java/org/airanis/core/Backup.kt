@@ -55,7 +55,7 @@ object Backup {
         "airanis_tasks", "airanis_hints", "airanis_drawer", "airanis_location", "airanis_widgets", "airanis_local_model")
     /** In those, what belongs to this phone: a key it sealed, a running download, the widgets' places. */
     private fun ofThisPhone(file: String, key: String) = (file == "airanis_cloud" && key == "key") || (file == "airanis_local_model" && key != "mode") ||
-        (file == "airanis_widgets" && !key.startsWith("def:"))
+        (file == "airanis_local" && key == "calendars") || (file == "airanis_widgets" && !key.startsWith("def:"))
 
     private fun prefs(c: Context) = c.getSharedPreferences("airanis_backup", Context.MODE_PRIVATE)
     /** When the last one was made (0: never). */

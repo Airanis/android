@@ -656,7 +656,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
         if (tool.isBlank()) return
         val run = {
             lifecycleScope.launch(Dispatchers.IO) {
-                val got = runCatching { HarnessApi.toolCall(group, tool, JSONObject((m.optJSONObject("args") ?: JSONObject()).toString()), miniApp = id) }
+                val got = runCatching { HarnessApi.toolCall(group, tool, JSONObject((m.optJSONObject("args") ?: JSONObject()).toString()), miniApp = id, touched = true) }
                 withContext(Dispatchers.Main) {
                     val text = got.getOrNull()?.first ?: got.exceptionOrNull()?.message ?: getString(R.string.airanis_unavailable)
                     if (text.isNotBlank()) android.widget.Toast.makeText(c, text.lineSequence().first().take(160), android.widget.Toast.LENGTH_SHORT).show()
@@ -718,7 +718,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
                     JSONArray().put(JSONObject().put("name", name).put("type", contentResolver.getType(u).orEmpty())
                         .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
                 }
-                HarnessApi.toolCall(group, tool, args, files, miniApp = id)
+                HarnessApi.toolCall(group, tool, args, files, miniApp = id, touched = true)
             }
             withContext(Dispatchers.Main) {
                 wait?.dismiss()

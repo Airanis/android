@@ -112,6 +112,23 @@ object StoreApi {
         }
     }
 
+    /** Whose access to the server is cut (the gateway's access.py). [editable]: it can be changed from here. */
+    data class Access(val editable: Boolean, val cut: Set<String>, val background: Boolean = true)
+
+    private fun access(j: JSONObject) = Access(j.optBoolean("editable"), j.optJSONArray("cut")?.let { a ->
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id") }.toSet() }.orEmpty(), j.optBoolean("background", true))
+
+    /** Null from a server that does not know it yet. */
+    fun access(): Access? = try { access(Gateway.json(Gateway.request("/admin/access"))) }
+        catch (e: ApiError) { if (e.status == 404) null else throw e }
+
+    /** Cuts someone's access or gives it back; [Access.background] is false when the store could not be told. */
+    fun setAccess(person: String, cut: Boolean): Access =
+        access(Gateway.json(Gateway.request("/admin/access/${enc(person)}").put(Gateway.body(JSONObject().put("cut", cut)))))
+
+    /** This person's own id. */
+    fun me(): String = Gateway.json(Gateway.request("/auth/me")).optString("id")
+
     fun makeGroup(label: String, members: List<String>) {
         Gateway.json(Gateway.request("$base/admin/groups").post(Gateway.body(JSONObject().put("label", label).put("members", org.json.JSONArray(members)))))
     }
@@ -147,6 +164,10 @@ object StoreApi {
 
     /** Mini-apps the caller may see (the store applies profiles, groups and the administrator's choices). */
     fun miniApps(): List<CatalogApp> {
+        // Local mode: those brought from a file.
+        phone(LocalMiniApps.KIND)?.let { s -> return s.all().sortedBy { it.optString("label").lowercase() }.map {
+            val config = (it.optJSONObject("config") ?: JSONObject()).apply { it.optString("page").takeIf(String::isNotBlank)?.let { p -> put("page", p) } }
+            CatalogApp(it.optString("id"), it.optString("label"), "", config.optString("url"), it.optString("description"), config) } }
         val arr = Gateway.json(Gateway.request("$base/miniapps")).optJSONArray("items") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
             val config = it.optJSONObject("config") ?: JSONObject()
