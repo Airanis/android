@@ -132,7 +132,9 @@ person may write to; a child's rules are the same as for messages). Everyone rea
 screen follows what the others write within seconds, and two people writing at once lose nothing. What others share is
 under "Shared with me" (drawer, Projects). Its owner alone renames, moves, archives or deletes it.
 
-`@` suggests the people of the conversation; whoever is named is notified. A message that starts with `@Name` is for that
+`@` suggests the people of the conversation, then the others the person may write to and their groups (by the beginning
+of any of their names, accents or not). Naming someone who is not in it yet shares it with them: said above the field in
+a new chat, asked first in one already begun. Only in one's own plain conversations. Whoever is named is notified. A message that starts with `@Name` is for that
 person: the assistant does not answer it. The assistant answers with the tools of whoever asks. A shared conversation
 never uses a personal memory (a project keeps its own, for its owner), and results shown in it cannot open pages or menus
 that call tools. Pictures attached on a phone stay on that phone: the others see the message without them.

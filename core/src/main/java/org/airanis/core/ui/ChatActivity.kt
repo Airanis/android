@@ -122,6 +122,7 @@ open class ChatActivity : AppCompatActivity() {
     private lateinit var mediaScroll: View
     private lateinit var namesRow: LinearLayout
     private lateinit var namesScroll: View
+    private lateinit var inviteLine: TextView
     private var researchNext = false                  // the next question gets a deep research (sourced report)   // Office files, kept with the conversation (ConversationFiles)
     private var call: Call? = null
     private var job: Job? = null
@@ -444,12 +445,82 @@ open class ChatActivity : AppCompatActivity() {
     private fun suggestNames() {
         if (!::namesRow.isInitialized) return
         val cursor = input.selectionStart.coerceAtLeast(0)
-        val (at, found) = Sharing.suggestions(input.text.substring(0, cursor), people)
+        val all = Sharing.everyone(this, conversation, people)
+        val (at, found) = if (actionMode) -1 to emptyList() else Sharing.suggestions(input.text.substring(0, cursor), all)
+        if (at >= 0 && Sharing.mayInvite(conversation) && Sharing.contacts(this) == null) loadContacts { suggestNames() }
+        val news = if (actionMode || '@' !in input.text) emptyList() else Sharing.mentioned(input.text.toString(), all).filter { it.outside }
+        announced = news.map { it.id }.toSet()
+        inviteLine.text = if (news.isEmpty()) "" else getString(R.string.airanis_will_share, news.joinToString(", ") { it.name })
+        inviteLine.visibility = if (news.isEmpty()) View.GONE else View.VISIBLE
         namesRow.removeAllViews()
         for (p in found.take(8)) namesRow.addView(Ui.chip(this, "@${p.name}", false) {
             input.text.replace(at, input.selectionStart.coerceAtLeast(at), "@${p.name} ")
         }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@ChatActivity, 8) })
         namesScroll.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private var announced = emptySet<String>()        // those [inviteLine] says the message would bring in
+    private var inviting = false
+    private var contactsAsked = 0L
+
+    /** Reads whom this person may write to; [then] once read (not when it failed: asked again a little later). */
+    private fun loadContacts(then: () -> Unit) {
+        val now = System.currentTimeMillis()
+        if (!Auth(this).isSignedIn || now - contactsAsked < 3000) return
+        contactsAsked = now
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (runCatching { Sharing.loadContacts(this@ChatActivity) }.isSuccess) withContext(Dispatchers.Main) { then() }
+        }
+    }
+
+    /** "@Name" of someone who is not in the conversation: it is shared with them, then [text] goes. In a conversation
+     *  already begun the person is asked first: what was said before would be read too. True: taken care of here. */
+    private fun bringIn(text: String): Boolean {
+        val conv = conversation
+        if (inviting) return true
+        if (!Sharing.mayInvite(conv) || !AT_NAME.containsMatchIn(text)) return false
+        if (Sharing.contacts(this) == null && org.airanis.core.Net.online(this)) {
+            inviting = true
+            lifecycleScope.launch(Dispatchers.IO) {
+                val read = runCatching { Sharing.loadContacts(this@ChatActivity) }.isSuccess
+                withContext(Dispatchers.Main) { inviting = false; if (conversation.id == conv.id) { if (read) sendMessage(text) else deliver(text) } }
+            }
+            return true
+        }
+        val news = Sharing.mentioned(text, Sharing.everyone(this, conv, people)).filter { it.outside }
+        if (news.isEmpty()) return false
+        val names = news.joinToString(", ") { it.name }
+        if (conv.messages.isEmpty() && announced == news.map { it.id }.toSet()) { invite(news, names, text); return true }
+        AlertDialog.Builder(this).setTitle(getString(R.string.airanis_invite_title, names))
+            .setMessage(getString(if (conv.messages.isEmpty()) R.string.airanis_invite_new else R.string.airanis_invite_all, names))
+            .setPositiveButton(R.string.airanis_invite_send) { _, _ -> if (conversation.id == conv.id) invite(news, names, text) }
+            .setNegativeButton(R.string.airanis_invite_without) { _, _ -> if (conversation.id == conv.id) deliver(text) }
+            .setNeutralButton(android.R.string.cancel, null).show()
+        return true
+    }
+
+    private fun invite(news: List<Sharing.Person>, names: String, text: String) {
+        inviting = true
+        val conv = conversation
+        val titled = conv.copy(title = conv.title.ifBlank { text.lineSequence().first().take(48) }, updatedAt = if (conv.messages.isEmpty()) System.currentTimeMillis() else conv.updatedAt)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val done = runCatching { Sharing.invite(this@ChatActivity, store, titled, news) }
+            val there = done.getOrNull()?.let { c -> runCatching { Sharing.people(this@ChatActivity, c, saved = true) }.getOrNull() }
+            withContext(Dispatchers.Main) {
+                inviting = false
+                if (conversation.id != conv.id) return@withContext
+                val kept = done.getOrNull()
+                if (kept == null) {
+                    // A new one was taken back from the store: it starts again under another name.
+                    if (conv.messages.isEmpty()) conversation = conv.copy(id = java.util.UUID.randomUUID().toString())
+                    Toast.makeText(this@ChatActivity, getString(R.string.airanis_invite_failed, names, done.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_LONG).show()
+                    return@withContext
+                }
+                conversation = kept
+                if (there != null) { people = there; peopleOf = kept.id + false }
+                deliver(text)
+            }
+        }
     }
 
     override fun onResume() {
@@ -664,6 +735,11 @@ open class ChatActivity : AppCompatActivity() {
             addView(namesRow)
         }
         column.addView(namesScroll)
+        inviteLine = Ui.text(c, "", Ui.T.SMALL, Ui.muted(c), 2).apply {
+            visibility = View.GONE
+            setPadding(Ui.dp(c, 12), Ui.dp(c, 2), Ui.dp(c, 12), Ui.dp(c, 6))
+        }
+        column.addView(inviteLine)
         column.addView(attachments)
         // Correcting a message: a reminder above the field; a touch cancels.
         editBar = Ui.text(c, "", Ui.T.SMALL, Ui.accent(c), 1).apply {
@@ -695,7 +771,7 @@ open class ChatActivity : AppCompatActivity() {
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { if (people.isNotEmpty()) suggestNames() }
+            override fun afterTextChanged(s: android.text.Editable?) { suggestNames() }
         })
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         mic = ImageView(c).apply {
@@ -1197,6 +1273,11 @@ open class ChatActivity : AppCompatActivity() {
         if (text.isEmpty() && pendingImages.isEmpty() && pendingFiles.isEmpty()) return
         if (!Auth(this).isSignedIn) { Auth(this).begin(this); return }
         if (actionMode && text.isNotEmpty()) { startAction(text); return }
+        if (!bringIn(text)) deliver(text)
+    }
+
+    /** Sends [text] in the conversation as it is shared now. */
+    private fun deliver(text: String) {
         // A corrected message replaces the original: what followed it goes, the answer is written again.
         editingIndex?.let { i -> if (i in conversation.messages.indices) conversation = conversation.copy(messages = conversation.messages.take(i)) }
         finishEdit()
@@ -1204,11 +1285,12 @@ open class ChatActivity : AppCompatActivity() {
             runCatching { ChatMedia.keep(this, conversation.id, m.name, m.bytes, conversation.temporary) }.getOrNull() }
         val shared = !conversation.temporary && Sharing.isShared(this, conversation)
         val me = if (shared) Sharing.me(this) else ""
+        val inside = if (shared) Sharing.everyone(this, conversation, people).filter { !it.outside } else emptyList()
         val user = Message("user", text, pendingImages, files = pendingFiles, documents = pendingDocuments.joinToString("\n\n"), media = media,
             authorId = me, authorName = if (me.isEmpty()) "" else Auth(this).profile?.name.orEmpty(),
-            mentions = if (shared) Sharing.mentioned(text, people).map { it.id } else emptyList())
+            mentions = Sharing.reach(Sharing.mentioned(text, inside), me))
         // "@Noémie …" to begin with: for her, the assistant does not answer.
-        val forSomeone = shared && pendingImages.isEmpty() && pendingFiles.isEmpty() && Sharing.addressed(text, people)
+        val forSomeone = shared && pendingImages.isEmpty() && pendingFiles.isEmpty() && Sharing.addressed(text, inside)
         pendingRaw.forEach { (name, bytes) -> ConversationFiles.add(this, conversation.id, name, bytes) }
         val title = conversation.title.ifBlank { text.lineSequence().first().take(48).ifBlank { pendingFiles.firstOrNull() ?: getString(R.string.airanis_image) } }
         if (forSomeone) {
@@ -2331,6 +2413,7 @@ open class ChatActivity : AppCompatActivity() {
         /** Drawer sections opened since the app started: all folded again at the next start. */
         private val openSections = mutableSetOf<String>()
         private const val UPDATE_MS = 80L
+        private val AT_NAME = Regex("(^|[^\\p{L}\\p{N}_])@[\\p{L}\\p{N}_]")
         private const val FOLLOW_MS = 8000L      // a shared conversation on screen: how often what the others wrote is looked for
         const val EXTRA_CONVERSATION = "conversation"
         const val EXTRA_PROJECT = "project"

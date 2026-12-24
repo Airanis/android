@@ -1169,6 +1169,13 @@
     <string name="airanis_shared_with_me">Partagé avec moi</string>
     <string name="airanis_shared_by">Partagé par %1$s</string>
     <string name="airanis_someone">Quelqu\'un</string>
+    <string name="airanis_will_share">Sera partagée avec %1$s</string>
+    <string name="airanis_invite_title">Partager avec %1$s ?</string>
+    <string name="airanis_invite_all">%1$s : accès à toute la conversation, anciens messages compris, et droit d\'y écrire.</string>
+    <string name="airanis_invite_new">%1$s : accès à cette conversation et droit d\'y écrire.</string>
+    <string name="airanis_invite_send">Partager et envoyer</string>
+    <string name="airanis_invite_without">Envoyer sans partager</string>
+    <string name="airanis_invite_failed">Non envoyé, pas de partage avec %1$s : %2$s</string>
     <string name="airanis_message_shared_hint">Message, @ pour mentionner</string>
     <string name="airanis_delete_shared_confirm">Cette conversation est partagée : elle disparaîtra pour tout le monde. La supprimer ?</string>
 </resources>

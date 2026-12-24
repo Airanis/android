@@ -94,13 +94,15 @@ class MessageStore(context: Context) : EntityStore(context, "message") {
 object MessagesApi {
     private val base get() = Airanis.config.storePath
 
-    data class Contact(val id: String, val name: String)
+    /** [members]: of a group, those this person may write to. */
+    data class Contact(val id: String, val name: String, val members: List<String> = emptyList())
     data class Contacts(val canSend: Boolean, val people: List<Contact>, val groups: List<Contact>)
     data class Rules(val id: String, val name: String, val profile: String, val receive: String, val send: Boolean, val locked: Boolean)
 
     fun contacts(): Contacts {
         val j = Gateway.json(Gateway.request("$base/messages/contacts"))
-        fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }.map { Contact(it.optString("id"), it.optString("name")) }
+        fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }.map { Contact(it.optString("id"), it.optString("name"),
+            it.optJSONArray("members")?.let { m -> (0 until m.length()).map(m::optString) }.orEmpty()) }
         return Contacts(j.optBoolean("can_send"), list(j.optJSONArray("contacts")), list(j.optJSONArray("groups")))
     }
 

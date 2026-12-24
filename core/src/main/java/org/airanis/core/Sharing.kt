@@ -12,7 +12,8 @@ import java.security.MessageDigest
  * conversations themselves are in [ConversationStore], beside one's own.
  */
 object Sharing {
-    data class Person(val id: String, val name: String)
+    /** Someone "@" may name. [members]: it is a group. [outside]: not in the conversation yet; naming them shares it. */
+    data class Person(val id: String, val name: String, val members: List<String> = emptyList(), val outside: Boolean = false)
     data class Share(val kind: String, val id: String, val member: String, val memberName: String)
     data class Mention(val owner: String, val conversationId: String, val index: Int, val author: String, val title: String, val excerpt: String) {
         val key get() = "$owner:$conversationId:$index"
@@ -129,13 +130,70 @@ object Sharing {
         return true
     }
 
+    // "@" naming someone who is not in the conversation yet ---------------------------------------------------------------
+
+    private const val CONTACTS_MS = 5 * 60_000L
+    @Volatile private var known: Triple<String, Long, List<Person>>? = null
+
+    /** The people and groups of the server this person may write to, as last read; null until [loadContacts]. */
+    fun contacts(c: Context): List<Person>? = known?.takeIf { it.first == key(c, "") && System.currentTimeMillis() - it.second in 0..CONTACTS_MS }?.third
+
+    /** Blocking (network). */
+    fun loadContacts(c: Context): List<Person> {
+        val got = MessagesApi.contacts()
+        val me = me(c)
+        return (got.people + got.groups).filter { it.id != me && it.name.isNotBlank() }.map { Person(it.id, it.name, it.members, outside = true) }
+            .also { known = Triple(key(c, ""), System.currentTimeMillis(), it) }
+    }
+
+    /** Whether "@" may bring someone into [conv]: a plain conversation of one's own. (In a mini-app's, the messages may
+     *  go to its tool, and it says things made for one person.) */
+    fun mayInvite(conv: Conversation) = !Airanis.config.local && !conv.temporary && !conv.isTheirs && !conv.extra.has("miniapp")
+
+    /** Whom "@" may name in [conv]: the [people] in it, then the others this person may write to and their groups. */
+    fun everyone(c: Context, conv: Conversation, people: List<Person>): List<Person> {
+        if (!mayInvite(conv)) return people
+        val here = people.map { it.id }.toSet()
+        val with = mine(c).filter { (it.kind == "conversation" && it.id == conv.id) || (it.kind == "project" && it.id == conv.projectId) }.map { it.member }.toSet()
+        return people + contacts(c).orEmpty().filter { it.id !in here }.map { it.copy(outside = it.id !in with) }
+    }
+
+    /** The ids of the people named by [list]: a group is its members. */
+    fun reach(list: List<Person>, me: String): List<String> = list.flatMap { p -> p.members.ifEmpty { listOf(p.id) } }.distinct().filter { it != me }
+
+    /** Blocking: shares [conv] with [list], all of them or nobody; keeps it first when it is new. Returns it as kept. */
+    fun invite(c: Context, store: ConversationStore, conv: Conversation, list: List<Person>): Conversation {
+        val fresh = store.get(conv.id) == null
+        val done = ArrayList<Person>()
+        try {
+            if (me(c).isEmpty()) refresh(c)
+            if (fresh) store.save(conv)
+            store.sync()
+            val kept = store.get(conv.id)
+            val base = kept?.base ?: throw java.io.IOException(c.getString(R.string.airanis_unavailable))      // it did not reach the store
+            for (p in list) { set(c, "conversation", conv.id, p.id, p.name, true); done += p }
+            return conv.keptAs(base, kept.storeVersion)
+        } catch (e: Exception) {
+            for (p in done) runCatching { set(c, "conversation", conv.id, p.id, p.name, false) }
+            if (fresh) { store.delete(conv.id); runCatching { store.sync() } }
+            throw e
+        }
+    }
+
+    /** Lower case, without accents, letter for letter ("@noe" finds Noémie): positions stay those of [s]. */
+    private fun fold(s: String) = String(CharArray(s.length) { i ->
+        val ch = s[i]
+        (if (ch.code < 128) ch else java.text.Normalizer.normalize(ch.toString(), java.text.Normalizer.Form.NFD)
+            .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.singleOrNull() ?: ch).lowercaseChar()
+    })
+
     private fun wordChar(ch: Char?) = ch != null && (ch.isLetterOrDigit() || ch == '_')
 
     /** Those of [people] whose "@Name" is in [text]; the longest names first, so "@Anne Laure" is not "@Anne". */
     fun mentioned(text: String, people: List<Person>): List<Person> {
-        val rest = StringBuilder(text)
+        val rest = StringBuilder(fold(text))
         return people.sortedByDescending { it.name.length }.filter { p ->
-            val mark = "@" + p.name
+            val mark = "@" + fold(p.name)
             var found = false
             var at = rest.indexOf(mark, 0, ignoreCase = true)
             while (at >= 0) {
@@ -152,7 +210,7 @@ object Sharing {
     /** A message that starts with someone's name is for them: the assistant does not answer it. */
     fun addressed(text: String, people: List<Person>): Boolean {
         val start = text.trimStart()
-        return start.startsWith("@") && mentioned(start, people).any { start.startsWith("@" + it.name, ignoreCase = true) }
+        return start.startsWith("@") && mentioned(start, people).any { fold(start).startsWith("@" + fold(it.name)) }
     }
 
     /** Whom the "@…" at the end of [before] (the text up to the cursor) may mean, and where it starts (-1: nothing typed). */
@@ -161,7 +219,10 @@ object Sharing {
         if (at < 0 || wordChar(before.getOrNull(at - 1))) return -1 to emptyList()
         val typed = before.substring(at + 1)
         if (typed.length > 40 || '\n' in typed) return -1 to emptyList()
-        return at to people.filter { it.name.startsWith(typed, ignoreCase = true) && !it.name.equals(typed, ignoreCase = true) }
+        // The beginning of any of the names: "@ker" finds Bastien Kermadec.
+        val f = fold(typed)
+        fun starts(name: String) = name.indices.any { (it == 0 || !wordChar(name[it - 1])) && name.startsWith(f, it) }
+        return at to people.filter { starts(fold(it.name)) && !it.name.equals(typed, ignoreCase = true) }
     }
 
     // Who says what -----------------------------------------------------------------------------------------------------

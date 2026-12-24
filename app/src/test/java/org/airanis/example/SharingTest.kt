@@ -66,6 +66,14 @@ class SharingTest {
         assertEquals(4 to listOf("Noémie"), Sharing.suggestions("Hey @n", people).let { it.first to it.second.map { p -> p.name } })
         assertEquals(listOf("Anne Laure"), Sharing.suggestions("@Anne", people).second.map { it.name })
         assertTrue(Sharing.suggestions("me@n", people).second.isEmpty())
+        // Without accents, and by any of the names.
+        val more = people + Person("4", "Bastien Kermadec") + Person("group:f", "The Team", listOf("1", "4"))
+        fun found(t: String) = Sharing.suggestions(t, more).second.map { it.name }
+        assertEquals(listOf("Noémie"), found("@noe")); assertEquals(listOf("Noémie"), found("@noemie")); assertEquals(emptyList<String>(), found("@noémie"))
+        assertEquals(listOf("Bastien Kermadec"), found("@ker")); assertEquals(emptyList<String>(), found("@astien"))
+        assertEquals(more.size, found("@").size)
+        assertEquals(listOf("3"), named("@noemie, train or car?")); assertTrue(Sharing.addressed("@NOEMIE train?", people))
+        assertEquals(listOf("4"), Sharing.reach(Sharing.mentioned("Hey @the team", more), "1"))
     }
 
     @Test fun whatOthersWroteCannotCallTools() {
@@ -224,6 +232,34 @@ class SharingTest {
         val kept = store.get(id)!!
         store.save(kept.copy(messages = kept.messages.dropLast(1), updatedAt = System.currentTimeMillis())); store.sync()
         assertFalse("@Bastien see you there" in texts(conversation("noemie", "noemie", id)))
+
+        // "@" in a new chat brings someone in: suggested, said, shared, notified; the assistant does not answer.
+        val fresh = chat(); val fa = fresh.get(); val count = asked().size
+        until("people and groups suggested") { field(fa).apply { setText(""); append("@") }; lay(fa); shown(fa).let { "@Bastien" in it && "@Capucine" in it && "@The Team" in it } }
+        until("whom it will be shared with") { field(fa).setText("@capucine what about the boat?"); lay(fa); fa.getString(org.airanis.core.R.string.airanis_will_share, "Capucine") in shown(fa) }
+        snap(fa.window.decorView, "sharing-2b-new-chat")
+        say(fa, "@capucine what about the boat?")
+        until("she is told") { api("capucine", "GET", "/api/store/mentions").getJSONArray("mentions").length() == 1 }
+        val boat = store.list().first { c -> c.messages.any { "the boat" in it.content } }
+        assertEquals(listOf("@capucine what about the boat?"), texts(conversation("capucine", "noemie", boat.id)))
+        Thread.sleep(300); assertEquals(count, asked().size)
+        // In one already begun: nothing is shared without a yes; then the message goes to all.
+        fun dialog() = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        until("sent, on screen") { lay(fa); "the boat" in shown(fa) && field(fa).text.isEmpty() }
+        say(fa, "Would @Bastien come?")
+        until("asked first") { dialog().isShowing }
+        assertFalse(Sharing.mine(app).any { it.id == boat.id && it.member == "bastien" })
+        dialog().getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick()
+        until("answered, not shared") { store.get(boat.id)!!.messages.size == 3 }
+        assertFalse(Sharing.mine(app).any { it.id == boat.id && it.member == "bastien" })
+        until("ready") { lay(fa); field(fa).text.isEmpty() }
+        say(fa, "And @the team?")
+        until("asked again") { dialog().isShowing }
+        dialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        until("everyone in it") { texts(conversation("bastien", "noemie", boat.id)).let { "And @the team?" in it && it.last().startsWith("Answer") } }
+        assertEquals("[]", asked().last().getJSONArray("memories").toString())
+        fresh.pause().stop().destroy()
+
         val project = Project(name = "Trip")
         ProjectStore(app).apply { save(project); sync() }
         Sharing.set(app, "project", project.id, "group:team", "The Team", true)
