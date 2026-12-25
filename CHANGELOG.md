@@ -1,0 +1,39 @@
+# Changelog: the Android app
+
+The server's changes are in [harness](https://github.com/Airanis/harness/blob/main/CHANGELOG.md), the web and computer
+app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
+
+## 0.4.0
+
+"Server 0.3" marks what needs version 0.3 of the server. Everything else of the app goes on working with a 0.2 server.
+
+### Conversations
+- Import from ChatGPT and Claude: the file they give with your data, read on the phone.
+- "Continue in a new conversation from here", from a long press on a message; the first conversation stays as it was.
+
+### Tools and services
+- "/" lists the server's tools and runs one at once, without the model (server 0.3).
+- Connections: outside services (MCP servers) you add for yourself, with a key or a sign-in in the browser. With a server
+  (0.3, when its administrator turned it on) or without one.
+- Without a server: the assistant can write and run code for exact calculations and your files, apart from the app and
+  without network.
+- Without a server: the phone's own calendars, once you allow it; read only.
+- Without a server: mini-apps imported from a file.
+
+### Files and pictures
+- Library, creations and vault as thumbnails or as a list.
+- Attach a file of the library, the creations or the vault to a message.
+- A picture opens in the app, to zoom, instead of the phone's gallery.
+
+### For administrators (server 0.3)
+- Settings › This server: the models and their download, who may use each tool, MCP servers for everyone, limits.
+- Settings › People: cut someone's access at once on all their devices, and give it back.
+
+### Privacy and security
+- What the anonymizer hid is not sent to an outside service unless you allow it for that service; each call is in the
+  list of what was sent.
+- GitHub looks for secrets in every commit.
+
+## 0.3.1 and before
+
+See the [releases](https://github.com/Airanis/android/releases).

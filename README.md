@@ -462,6 +462,10 @@ field. Nothing changes on a phone.
 SHOTS_DIR=/tmp/shots bash gradlew :app:testDebugUnitTest --tests '*ShotTest*'
 ```
 
+## Changelog
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## Disclaimer
 
 Airanis is free software made by an individual, provided "as is", without warranty of any kind, as its
