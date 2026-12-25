@@ -50,6 +50,7 @@ import org.airanis.core.Auth
 import org.airanis.core.AssistantSettings
 import org.airanis.core.MessageStore
 import org.airanis.core.ChatOptions
+import org.airanis.core.Commands
 import org.airanis.core.Conversation
 import org.airanis.core.ConversationStore
 import org.airanis.core.HarnessApi
@@ -474,6 +475,75 @@ open class ChatActivity : AppCompatActivity() {
         namesScroll.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    private lateinit var commandsList: LinearLayout
+    private lateinit var commandsScroll: android.widget.ScrollView
+    private lateinit var commandLine: android.widget.TextView
+    private var commandsAsked = false
+
+    /** Commands are for the server's tools: not without a server, nor when the phone's own model answers. */
+    private fun mayCommand() = !Airanis.config.local && !actionMode && Auth(this).isSignedIn && !org.airanis.core.LocalModel.answersHere(this) &&
+        conversation.extra.optJSONObject("miniapp")?.has("responder") != true
+
+    /** "/" and the first letters: the commands; once one is written, what it expects and the file it will work on. */
+    private fun suggestCommands() {
+        if (!::commandLine.isInitialized) return
+        val text = input.text.toString()
+        val typed = text.trimStart().startsWith("/") && mayCommand()
+        val all = if (typed) Commands.list() else emptyList()
+        if (all == null && !commandsAsked) {
+            commandsAsked = true
+            lifecycleScope.launch(Dispatchers.IO) { Commands.load(); withContext(Dispatchers.Main) { commandsAsked = false; suggestCommands() } }
+        }
+        val c = Commands.named(text, all.orEmpty())
+        val found = Commands.matching(text.substring(0, input.selectionStart.coerceIn(0, text.length)), all.orEmpty()).let { if (it == listOf(c)) emptyList() else it }
+        commandsList.removeAllViews()
+        for (x in found.take(60)) commandsList.addView(Ui.column(this).apply {
+            setPadding(Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8), Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8))
+            background = Ui.pressable(this@ChatActivity, Ui.round(Ui.surface(this@ChatActivity), 10f, this@ChatActivity))
+            addView(Ui.text(this@ChatActivity, "/${x.name}", Ui.T.BODY, Ui.fg(this@ChatActivity), 1))
+            addView(Ui.text(this@ChatActivity, listOf(x.title, x.group).filter { it.isNotBlank() }.joinToString(" · "), Ui.T.SMALL, Ui.muted(this@ChatActivity), 1))
+            setOnClickListener {
+                val rest = input.text.substring(input.selectionStart.coerceAtLeast(0)).trimStart()
+                input.setText("/${x.name} $rest"); input.setSelection(x.name.length + 2)
+            }
+        }, Ui.lp())
+        commandsScroll.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
+        commandLine.visibility = if (c == null || found.isNotEmpty()) View.GONE else View.VISIBLE
+        if (c != null) commandLine.text = expected(c)
+    }
+
+    private fun expected(c: Commands.Command): String {
+        val lines = mutableListOf(listOfNotNull(c.title, c.text?.let { it.description.ifBlank { it.name } }).joinToString(" · "))
+        if (c.options.isNotEmpty()) lines += getString(R.string.airanis_command_options, c.options.joinToString(" ") { it.name + "=" + if (it.required) "*" else "" })
+        if (c.kinds.isNotEmpty() && pendingImages.isEmpty() && pendingFiles.isEmpty()) {
+            val last = Commands.latest(c, conversation.messages)
+            if (last != null) lines += getString(R.string.airanis_command_file, last.name.ifBlank { getString(R.string.airanis_command_last) })
+            else if (c.needs.isNotEmpty()) lines += getString(R.string.airanis_command_needs, c.needs.joinToString(", ") { getString(when (it) {
+                "image" -> R.string.airanis_kind_image; "sound" -> R.string.airanis_kind_sound; "video" -> R.string.airanis_kind_video; else -> R.string.airanis_kind_document }) })
+        }
+        return lines.joinToString("\n")
+    }
+
+    /** [text] begins with "/": sent once its command is known, and agreed to when it cannot be undone. True: taken care of here. */
+    private fun commandFirst(text: String): Boolean {
+        if (!text.startsWith("/") || !mayCommand() || !org.airanis.core.Net.online(this)) return false
+        val conv = conversation
+        val all = Commands.list()
+        if (all == null) {
+            inviting = true
+            lifecycleScope.launch(Dispatchers.IO) {
+                Commands.load()
+                withContext(Dispatchers.Main) { inviting = false; if (conversation.id == conv.id) sendMessage(text) }
+            }
+            return true
+        }
+        val c = Commands.named(text, all)?.takeIf { it.confirm } ?: return false
+        AlertDialog.Builder(this).setTitle("/${c.name}").setMessage(getString(R.string.airanis_command_confirm, c.title))
+            .setPositiveButton(R.string.airanis_command_run) { _, _ -> if (conversation.id == conv.id && !bringIn(text)) deliver(text) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+        return true
+    }
+
     private var announced = emptySet<String>()        // those [inviteLine] says the message would bring in
     private var inviting = false
     private var contactsAsked = 0L
@@ -753,6 +823,20 @@ open class ChatActivity : AppCompatActivity() {
             addView(namesRow)
         }
         column.addView(namesScroll)
+        commandsList = Ui.column(c).apply { setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4)) }
+        commandsScroll = object : android.widget.ScrollView(c) {
+            override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(Ui.dp(c, 264), View.MeasureSpec.AT_MOST))
+        }.apply {
+            visibility = View.GONE
+            background = Ui.round(Ui.surface(c), 14f, c, Ui.line(c))
+            addView(commandsList)
+        }
+        column.addView(commandsScroll, Ui.lp().apply { bottomMargin = Ui.dp(c, 6) })
+        commandLine = Ui.text(c, "", Ui.T.SMALL, Ui.muted(c), 5).apply {
+            visibility = View.GONE
+            setPadding(Ui.dp(c, 12), Ui.dp(c, 2), Ui.dp(c, 12), Ui.dp(c, 6))
+        }
+        column.addView(commandLine)
         inviteLine = Ui.text(c, "", Ui.T.SMALL, Ui.muted(c), 2).apply {
             visibility = View.GONE
             setPadding(Ui.dp(c, 12), Ui.dp(c, 2), Ui.dp(c, 12), Ui.dp(c, 6))
@@ -789,7 +873,7 @@ open class ChatActivity : AppCompatActivity() {
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { suggestNames() }
+            override fun afterTextChanged(s: android.text.Editable?) { suggestNames(); suggestCommands() }
         })
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         mic = ImageView(c).apply {
@@ -1132,6 +1216,7 @@ open class ChatActivity : AppCompatActivity() {
         if (photos > 0) parts += resources.getQuantityString(R.plurals.airanis_images, photos, photos).trim('[', ']')
         if (pendingFiles.isNotEmpty()) parts += pendingFiles.joinToString(", ")
         attachments.text = getString(R.string.airanis_attached, parts.joinToString(" · "))
+        suggestCommands()
     }
 
     private fun clearAttachments() {
@@ -1340,6 +1425,7 @@ open class ChatActivity : AppCompatActivity() {
         if (text.isEmpty() && pendingImages.isEmpty() && pendingFiles.isEmpty()) return
         if (!Auth(this).isSignedIn) { Auth(this).begin(this); return }
         if (actionMode && text.isNotEmpty()) { startAction(text); return }
+        if (inviting || commandFirst(text)) return
         if (!bringIn(text)) deliver(text)
     }
 
@@ -1355,7 +1441,8 @@ open class ChatActivity : AppCompatActivity() {
         val inside = if (shared) Sharing.everyone(this, conversation, people).filter { !it.outside } else emptyList()
         val user = Message("user", text, pendingImages, files = pendingFiles, documents = pendingDocuments.joinToString("\n\n"), media = media,
             authorId = me, authorName = if (me.isEmpty()) "" else Auth(this).profile?.name.orEmpty(),
-            mentions = Sharing.reach(Sharing.mentioned(text, inside), me))
+            mentions = Sharing.reach(Sharing.mentioned(text, inside), me),
+            command = if (mayCommand()) Commands.named(text, Commands.list().orEmpty())?.id.orEmpty() else "")
         // "@Noémie …" to begin with: for her, the assistant does not answer.
         val forSomeone = shared && pendingImages.isEmpty() && pendingFiles.isEmpty() && Sharing.addressed(text, inside)
         pendingRaw.forEach { (name, bytes) -> ConversationFiles.add(this, conversation.id, name, bytes) }
@@ -1407,7 +1494,11 @@ open class ChatActivity : AppCompatActivity() {
             store.save(conversation)
             lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() } }
         }
-        val history = Sharing.spoken(this, conversation, conversation.messages)
+        val before = conversation.messages
+        val told = before.lastOrNull { it.role == "user" }?.takeIf { it.command.isNotEmpty() }
+        // A command is never signed: it begins with "/".
+        val history = Sharing.spoken(this, conversation, before).let { l -> if (told == null) l else l.mapIndexed { i, m -> if (before[i] === told) told else m } }
+        val shared = Sharing.isShared(this, conversation)
         conversation = conversation.copy(messages = conversation.messages + Message("assistant", ""))
         adapter.status = getString(R.string.airanis_status_thinking)
         // In a project: its memory (which holds its library), its instructions, its default tools and thinking.
@@ -1424,10 +1515,11 @@ open class ChatActivity : AppCompatActivity() {
             var sent = ""
             try {
                 val files = runCatching { ConversationFiles.payload(this@ChatActivity, conversation.id) }.getOrNull()
-                val research = researchNext.also { researchNext = false }
+                val command = told?.let { Commands.call(it.command, before, files, shared) }
+                val research = command == null && researchNext.also { researchNext = false }
                 HarnessApi.chat(history, opts, memories, instructions, conversationId = if (conversation.temporary) "" else conversation.id,
                     files = files, research = research, projectId = if (conversation.temporary) "" else conversation.projectId.orEmpty(),
-                    onCall = { call = it }) { event ->
+                    command = command, onCall = { call = it }) { event ->
                     when (event) {
                         is HarnessApi.Event.Text -> { buffer.append(event.text); update(buffer.toString(), null) }
                         is HarnessApi.Event.Status -> if (event.status == "sent") sent = event.detail else update(buffer.toString(), when (event.status) {

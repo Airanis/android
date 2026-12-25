@@ -181,7 +181,7 @@ object Sharing {
     }
 
     /** Lower case, without accents, letter for letter ("@noe" finds Noémie): positions stay those of [s]. */
-    private fun fold(s: String) = String(CharArray(s.length) { i ->
+    internal fun fold(s: String) = String(CharArray(s.length) { i ->
         val ch = s[i]
         (if (ch.code < 128) ch else java.text.Normalizer.normalize(ch.toString(), java.text.Normalizer.Form.NFD)
             .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.singleOrNull() ?: ch).lowercaseChar()

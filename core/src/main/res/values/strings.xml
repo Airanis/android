@@ -1204,6 +1204,16 @@
     <string name="airanis_shared_by">Shared by %1$s</string>
     <string name="airanis_someone">Someone</string>
     <string name="airanis_will_share">Will be shared with %1$s</string>
+    <string name="airanis_command_options">Options: %1$s</string>
+    <string name="airanis_command_file">Will work on: %1$s</string>
+    <string name="airanis_command_last">the last file sent</string>
+    <string name="airanis_command_needs">To attach: %1$s</string>
+    <string name="airanis_command_confirm">%1$s. Run it?</string>
+    <string name="airanis_command_run">Run</string>
+    <string name="airanis_kind_image">a picture</string>
+    <string name="airanis_kind_sound">a sound</string>
+    <string name="airanis_kind_video">a video</string>
+    <string name="airanis_kind_document">a document</string>
     <string name="airanis_invite_title">Share with %1$s?</string>
     <string name="airanis_invite_all">%1$s will read the whole conversation, earlier messages included, and can write in it.</string>
     <string name="airanis_invite_new">%1$s will read this conversation and can write in it.</string>

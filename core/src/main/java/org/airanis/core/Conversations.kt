@@ -31,6 +31,7 @@ data class Message(
     val authorId: String = "",
     val authorName: String = "",
     val mentions: List<String> = emptyList(),
+    val command: String = "",                 // "group.tool": a tool called with "/" (Commands), without the model
 ) {
     /** The same message showing another of its versions (wraps around). */
     fun showing(step: Int): Message {
@@ -58,6 +59,7 @@ data class Message(
         if (sent.isNotEmpty()) put("sent", sent)
         if (authorId.isNotEmpty()) put("authorId", authorId).put("authorName", authorName)
         if (mentions.isNotEmpty()) put("mentions", JSONArray(mentions))
+        if (command.isNotEmpty()) put("command", command)
     }
 
     companion object {
@@ -66,7 +68,7 @@ data class Message(
             documents = j.optString("documents"), pinned = j.optBoolean("pinned"), queued = j.optBoolean("queued"),
             local = j.optBoolean("local"), image = j.optString("image"),
             versions = j.optJSONArray("versions")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
-            version = j.optInt("version"), sent = j.optString("sent"),
+            version = j.optInt("version"), sent = j.optString("sent"), command = j.optString("command"),
             authorId = j.optString("authorId"), authorName = j.optString("authorName"),
             mentions = j.optJSONArray("mentions")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
             media = j.optJSONArray("media")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),

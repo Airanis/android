@@ -1206,6 +1206,16 @@
     <string name="airanis_shared_by">Partagé par %1$s</string>
     <string name="airanis_someone">Quelqu\'un</string>
     <string name="airanis_will_share">Sera partagée avec %1$s</string>
+    <string name="airanis_command_options">Options : %1$s</string>
+    <string name="airanis_command_file">Travaillera sur : %1$s</string>
+    <string name="airanis_command_last">le dernier fichier envoyé</string>
+    <string name="airanis_command_needs">À joindre : %1$s</string>
+    <string name="airanis_command_confirm">%1$s. Lancer ?</string>
+    <string name="airanis_command_run">Lancer</string>
+    <string name="airanis_kind_image">une image</string>
+    <string name="airanis_kind_sound">un son</string>
+    <string name="airanis_kind_video">une vidéo</string>
+    <string name="airanis_kind_document">un document</string>
     <string name="airanis_invite_title">Partager avec %1$s ?</string>
     <string name="airanis_invite_all">%1$s : accès à toute la conversation, anciens messages compris, et droit d\'y écrire.</string>
     <string name="airanis_invite_new">%1$s : accès à cette conversation et droit d\'y écrire.</string>

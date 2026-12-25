@@ -67,7 +67,7 @@ object HarnessApi {
      *  [instructions]: a project's instructions, sent after the personal ones. */
     fun chat(messages: List<Message>, options: ChatOptions, memories: List<String>, instructions: String,
              conversationId: String = "", assistant: String = "", capture: Boolean = false, files: JSONArray? = null,
-             research: Boolean = false, projectId: String = "",
+             research: Boolean = false, projectId: String = "", command: Commands.Call? = null,
              onCall: (Call) -> Unit, onEvent: (Event) -> Unit) {
         // No server: the phone's own harness answers, with the same events.
         if (Airanis.config.local) {
@@ -108,6 +108,8 @@ object HarnessApi {
         val turn = java.util.UUID.randomUUID().toString()
         body.put("turn", turn)
         messages.lastOrNull { it.role == "user" }?.images?.takeIf { it.isNotEmpty() }?.let { body.put("images", JSONArray(it)) }
+        // A tool called with "/": it runs without the model, on its own files.
+        command?.let { body.put("command", it.id).put("creations", JSONArray(it.creations)).put("images", JSONArray(it.images)).put("files", it.files) }
         val call = Gateway.http.newCall(Gateway.request("$base/chat").post(Gateway.body(body)).build())
         onCall(call)
         // The app may leave the screen meanwhile: kept running until the answer (or its recovery) ends.

@@ -140,6 +140,11 @@ instructions), rename, archive, delete. A long press on a project, or its "⋯" 
 under** another project, **add conversations** (ticked in a list), pin, archive, delete (its conversations kept out of
 any project, or deleted with it; its sub-projects move up).
 
+## Commands
+
+"/" and the first letters list the server's tools (`GET /commands` of the harness); the one chosen runs at once, without the model, on
+the text written, `option=value` and the file attached, else the latest one of the conversation that suits (`Commands.kt`).
+
 ## Sharing between people, mentions
 
 **Share with…** in a conversation's or a project's menu: people and groups of the server, one switch each (those the
