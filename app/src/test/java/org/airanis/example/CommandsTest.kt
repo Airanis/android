@@ -55,7 +55,10 @@ class CommandsTest {
     @After fun end() { Airanis.reconfigure(before); lazyValue.set(lazyHttp, http); app.getSharedPreferences("airanis_auth", 0).edit().clear().commit() }
 
     @Test fun namesAndLetters() {
-        assertEquals(listOf("edit-image", "enlarge"), Commands.matching("/e", all).map { it.name }.take(2))
+        assertEquals(listOf("edit-image", "enlarge"), Commands.matching("/e", all).map { it.name })
+        assertEquals(listOf("edit-image"), Commands.matching("/ed", all).map { it.name })
+        assertEquals(listOf("edit-image"), Commands.matching("/image", all).map { it.name })      // a word of the name
+        assertEquals(listOf("transcribe"), Commands.matching("/sounds", all).map { it.name })     // no name: the group
         assertEquals("meteo", Commands.matching("/mété", all).single().name)
         assertEquals(4, Commands.matching("/", all).size)
         assertTrue(Commands.matching("/edit-image ", all).isEmpty() && Commands.matching("see /e", all).isEmpty())

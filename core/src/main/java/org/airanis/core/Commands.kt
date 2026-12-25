@@ -54,15 +54,12 @@ object Commands {
     fun named(text: String, all: List<Command>): Command? =
         NAMED.find(text)?.groupValues?.get(1)?.let { n -> all.firstOrNull { Sharing.fold(it.name) == Sharing.fold(n) } }
 
-    /** What "/abc" may mean while it is typed: names beginning with it, then those holding it in name, title or group. */
+    /** What "/abc" may mean while it is typed: a word of the name begins with it ("/image" finds /edit-image), the names
+     *  that begin with it first; each letter narrows the list. No name: those holding it anywhere in name, title or group. */
     fun matching(before: String, all: List<Command>): List<Command> {
         val q = Sharing.fold(TYPED.find(before)?.groupValues?.get(1) ?: return emptyList())
-        return all.map { c -> c to when {
-            Sharing.fold(c.name).startsWith(q) -> 0
-            q in Sharing.fold(c.name) -> 1
-            q in Sharing.fold("${c.title} ${c.group}") -> 2
-            else -> 3
-        } }.filter { it.second < 3 }.sortedBy { it.second }.map { it.first }
+        val (starts, others) = all.partition { Sharing.fold(it.name).startsWith(q) }
+        return (starts + others.filter { "-$q" in Sharing.fold(it.name) }).ifEmpty { all.filter { q in Sharing.fold("${it.name} ${it.title} ${it.group}") } }
     }
 
     private fun kind(type: String) = when {
