@@ -1736,10 +1736,12 @@ open class ChatActivity : AppCompatActivity() {
         if (adapter.playing.isNotEmpty()) { adapter.playing = ""; adapter.notifyDataSetChanged(); renderAttachments() }
     }
 
-    private fun openCreation(k: org.airanis.core.Creation) {
+    /** A picture opens here, full screen; [elsewhere]: in another app of the phone, as asked from the menu. */
+    private fun openCreation(k: org.airanis.core.Creation, elsewhere: Boolean = false) {
         lifecycleScope.launch(Dispatchers.IO) {
             val f = runCatching { org.airanis.core.Files.cached(this@ChatActivity, k.filename, org.airanis.core.Files.download(k.attachment)) }.getOrNull()
-            withContext(Dispatchers.Main) { if (f == null) toast(R.string.airanis_unavailable) else org.airanis.core.Files.open(this@ChatActivity, f, k.type) }
+            withContext(Dispatchers.Main) { if (f == null) toast(R.string.airanis_unavailable) 
+                else if (elsewhere) org.airanis.core.Files.open(this@ChatActivity, f, k.type) else org.airanis.core.Files.view(this@ChatActivity, f, k.type) }
         }
     }
 
@@ -1755,7 +1757,7 @@ open class ChatActivity : AppCompatActivity() {
                 input.text.insert(at, piece); input.requestFocus()
             },
             Sheet.item(getString(R.string.airanis_save_to_phone), R.drawable.airanis_ic_download) { saveCreation(k) },
-            Sheet.item(getString(R.string.airanis_open_with), R.drawable.airanis_ic_fullscreen) { openCreation(k) },
+            Sheet.item(getString(R.string.airanis_open_with), R.drawable.airanis_ic_fullscreen) { openCreation(k, elsewhere = true) },
             Sheet.item(getString(R.string.airanis_share), R.drawable.airanis_ic_share) {
                 lifecycleScope.launch(Dispatchers.IO) {
                     val f = runCatching { org.airanis.core.Files.cached(this@ChatActivity, k.filename, org.airanis.core.Files.download(k.attachment)) }.getOrNull()

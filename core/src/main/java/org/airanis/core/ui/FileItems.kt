@@ -82,7 +82,7 @@ object FileItems {
     private fun open(c: Context, it: JSONObject) = fetch(c, it) { f ->
         val a = c as? Activity
         if (f == null || a == null) Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
-        else Files.open(a, f, it.optString("type"))
+        else Files.view(a, f, it.optString("type"))
     }
 
     private fun toggle(c: Context, it: JSONObject, icon: ImageView) {

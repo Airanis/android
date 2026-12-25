@@ -14,7 +14,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -124,10 +123,7 @@ class LibraryActivity : AppCompatActivity() {
             }
             withContext(Dispatchers.Main) {
                 file.onFailure { toast(getString(R.string.airanis_unavailable)) }.onSuccess { f ->
-                    runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(this@LibraryActivity, "$packageName.airanis.files", f), d.mime)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                    }.onFailure { toast(getString(R.string.airanis_no_viewer)) }
+                    org.airanis.core.Files.view(this@LibraryActivity, f, d.mime)
                 }
             }
         }

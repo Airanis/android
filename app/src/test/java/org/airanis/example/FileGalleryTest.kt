@@ -86,6 +86,19 @@ class FileGalleryTest {
         assertTrue("a small copy", pictures(vault).first().drawable.intrinsicHeight <= 1200)
         assertTrue("nothing decrypted on the storage", c.cacheDir.walkTopDown().none { it.name == "garden.png" })
 
+        // Touched, it opens here to zoom, not in the phone's gallery; no screenshots of it.
+        touch(vault, "garden.png")
+        fun viewer() = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
+        until("the picture full screen") { viewer()?.let { d -> all(d.window!!.decorView).any { it is org.airanis.core.ui.ZoomImageView && it.drawable != null } } == true }
+        assertEquals(null, shadowOf(vault).nextStartedActivity)
+        assertTrue(viewer()!!.window!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0)
+        viewer()!!.dismiss()
+        // What this phone cannot draw goes to another app.
+        val svg = Files.cached(c, "drawing.svg", "<svg/>".toByteArray())
+        var asked = false
+        Files.view(vault, svg, "image/svg+xml")
+        until("another app") { asked = asked || shadowOf(vault).nextStartedActivity?.action == Intent.ACTION_VIEW; asked }
+
         // Closed: asks for the code; then a document and a picture for the same message.
         Vault.close()
         val picker = Robolectric.buildActivity(PickFilesActivity::class.java, PickFilesActivity.intent(c, "vault")).setup().get()

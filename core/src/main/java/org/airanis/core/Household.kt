@@ -53,6 +53,11 @@ object Files {
 
     private fun uri(c: Context, f: File): Uri = FileProvider.getUriForFile(c, "${c.packageName}.airanis.files", f)
 
+    /** What a touch does: a picture opens here, full screen, to zoom; anything else in the phone's app for it. */
+    fun view(a: Activity, f: File, mime: String) {
+        if (mime.startsWith("image/")) org.airanis.core.ui.RemoteImages.showFile(a, f) { open(a, f, mime) } else open(a, f, mime)
+    }
+
     fun open(a: Activity, f: File, mime: String) {
         runCatching {
             a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri(a, f), mime.ifBlank { "*/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))

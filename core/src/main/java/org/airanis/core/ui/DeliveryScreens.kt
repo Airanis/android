@@ -63,7 +63,8 @@ class DeliveryActivity : AppCompatActivity() {
                 val bitmap = if (file != null && f.type.startsWith("image/")) runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() else null
                 withContext(Dispatchers.Main) {
                     when {
-                        bitmap != null -> holder.addView(ImageView(c).apply { setImageBitmap(bitmap); adjustViewBounds = true }, Ui.lp())
+                        bitmap != null -> holder.addView(ImageView(c).apply { setImageBitmap(bitmap); adjustViewBounds = true
+                            contentDescription = f.name; setOnClickListener { org.airanis.core.Files.view(c, file!!, f.type) } }, Ui.lp())
                         file != null -> holder.addView(Ui.group(c, Ui.listRow(c, f.name, getString(R.string.airanis_open)) {
                             val uri = FileProvider.getUriForFile(c, "${packageName}.airanis.files", file)
                             runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, f.type.ifBlank { "*/*" })

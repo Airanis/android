@@ -50,7 +50,7 @@ private fun AppCompatActivity.openAttachment(id: String, name: String, type: Str
     lifecycleScope.launch(Dispatchers.IO) {
         val f = runCatching { Files.cached(this@openAttachment, name, Files.download(id)) }.getOrNull()
         withContext(Dispatchers.Main) {
-            if (f == null) toast(getString(R.string.airanis_unavailable)) else if (share) Files.share(this@openAttachment, f, type) else Files.open(this@openAttachment, f, type)
+            if (f == null) toast(getString(R.string.airanis_unavailable)) else if (share) Files.share(this@openAttachment, f, type) else Files.view(this@openAttachment, f, type)
         }
     }
 }
@@ -716,7 +716,7 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
-    private fun openItem(i: Vault.Item) = fetch(i) { Files.open(this, it, i.type) }
+    private fun openItem(i: Vault.Item) = fetch(i) { Files.view(this, it, i.type) }
 
     private fun itemMenu(i: Vault.Item) {
         Sheet.show(this, i.name, listOf(
