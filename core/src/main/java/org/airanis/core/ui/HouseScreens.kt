@@ -342,7 +342,7 @@ class CreationsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         page = Ui.scrollScreen(this, Ui.column(this).apply {
-            addView(Ui.topBar(this@CreationsActivity, getString(R.string.airanis_library)), Ui.lp())
+            addView(Ui.topBar(this@CreationsActivity, getString(R.string.airanis_library), actions = listOf(FileGallery.switcher(this@CreationsActivity) { render() })), Ui.lp())
             addView(libraryTabs(this@CreationsActivity, "creations"), Ui.lp())
         })
     }
@@ -370,12 +370,10 @@ class CreationsActivity : AppCompatActivity() {
             if (list.isNotEmpty()) page.addView(Ui.section(c, getString(R.string.airanis_files)), Ui.lp())
         }
         if (list.isEmpty()) { if (artifacts.isEmpty()) page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_creations_none))), Ui.lp()); return }
-        page.addView(Ui.group(c, *list.map { k ->
-            Ui.listRow(c, k.title.ifBlank { k.filename }, listOf(k.filename.takeIf { it != k.title }, size(c, k.size),
-                DateUtils.getRelativeTimeSpanString(k.createdAt).toString()).filterNotNull().joinToString(" · ")) {
-                openAttachment(k.attachment, k.filename, k.type)
-            }.apply { setOnLongClickListener { menu(k); true } }
-        }.toTypedArray()), Ui.lp())
+        val byKey = list.associateBy { "creation:${it.id}" }
+        page.addView(FileGallery.view(c, list.map { GalleryFile.of(it) }, onLong = { menu(byKey.getValue(it.key)) }) { f ->
+            byKey.getValue(f.key).let { k -> openAttachment(k.attachment, k.filename, k.type) }
+        }, Ui.lp())
     }
 
     /** Redo: from how the tool made it, run again as it was, or asked again in a new chat to change it. */
@@ -512,6 +510,7 @@ class VaultActivity : AppCompatActivity() {
         java.io.File(cacheDir, VAULT_CACHE).listFiles()?.forEach { it.delete() }
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@VaultActivity, getString(R.string.airanis_vault), actions = listOf(
+                FileGallery.switcher(this@VaultActivity) { render() },
                 Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) },
                 Ui.Action(R.drawable.airanis_ic_lock, getString(R.string.airanis_vault_close)) { lock() })), Ui.lp())
             addView(libraryTabs(this@VaultActivity, "vault"), Ui.lp())
@@ -530,7 +529,7 @@ class VaultActivity : AppCompatActivity() {
     }
 
     private fun lock() {
-        lifecycleScope.launch(Dispatchers.IO) { Vault.close(); withContext(Dispatchers.Main) { items = null; refresh() } }
+        lifecycleScope.launch(Dispatchers.IO) { Vault.close(); withContext(Dispatchers.Main) { items = null; Thumbs.forgetVault(); refresh() } }
     }
 
     private fun render(failed: Boolean = false) {
@@ -545,6 +544,7 @@ class VaultActivity : AppCompatActivity() {
                 page.addView(Ui.button(c, getString(R.string.airanis_vault_create)) { create() }, Ui.lp())
             }
             !s.open -> {
+                Thumbs.forgetVault()
                 page.addView(c.note(getString(R.string.airanis_vault_closed)))
                 if (VaultFingerprint.enabled(c)) {
                     page.addView(Ui.button(c, getString(R.string.airanis_vault_fingerprint_open)) { byFingerprint() }, Ui.lp().apply { bottomMargin = Ui.dp(c, 16) })
@@ -573,10 +573,10 @@ class VaultActivity : AppCompatActivity() {
                 if (tab != ALL && tab !in sources + "") tab = ALL
                 val list = if (sources.isEmpty() || tab == ALL) all else all.filter { tabOf(it) == tab }
                 if (list.isEmpty()) page.addView(c.note(getString(R.string.airanis_vault_empty)))
-                else page.addView(Ui.group(c, *list.map { i ->
-                    Ui.listRow(c, i.name, listOf(size(c, i.size), DateUtils.getRelativeTimeSpanString(i.at).toString()).joinToString(" · ")) { openItem(i) }
-                        .apply { setOnLongClickListener { itemMenu(i); true } }
-                }.toTypedArray()), Ui.lp())
+                else {
+                    val byKey = list.associateBy { "vault:${it.id}" }
+                    page.addView(FileGallery.view(c, list.map { GalleryFile.of(it) }, onLong = { itemMenu(byKey.getValue(it.key)) }) { f -> openItem(byKey.getValue(f.key)) }, Ui.lp())
+                }
                 page.addView(Ui.button(c, getString(R.string.airanis_vault_change_code), primaryStyle = false) { changeCode() }, Ui.lp().apply { topMargin = Ui.dp(c, 16) })
                 if (VaultFingerprint.enabled(c)) page.addView(Ui.button(c, getString(R.string.airanis_vault_fingerprint_off), primaryStyle = false) {
                     VaultFingerprint.disable(c); toast(getString(R.string.airanis_vault_fingerprint_disabled)); render()

@@ -66,7 +66,8 @@ class LibraryActivity : AppCompatActivity() {
         projectId = intent.getStringExtra(ProjectActivity.EXTRA_PROJECT)
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@LibraryActivity, getString(R.string.airanis_library),
-                actions = listOf(Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) })), Ui.lp())
+                actions = listOf(FileGallery.switcher(this@LibraryActivity) { render() },
+                    Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) })), Ui.lp())
             // Documents of a project stay on their own; the account's library has its tabs: Creations, Vault.
             if (projectId == null) addView(libraryTabs(this@LibraryActivity, "documents"), Ui.lp())
         })
@@ -96,11 +97,10 @@ class LibraryActivity : AppCompatActivity() {
             if (title == null && busy == 0) page.addView(Ui.group(this, Ui.listRow(this, getString(R.string.airanis_library_empty), getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) }), Ui.lp().apply { topMargin = Ui.dp(this@LibraryActivity, 8) })
             return
         }
-        page.addView(Ui.group(this, *docs.map { d ->
-            Ui.listRow(this, d.name, listOf(Formatter.formatShortFileSize(this, d.size),
-                resources.getQuantityString(R.plurals.airanis_passages, d.passages, d.passages),
-                DateUtils.getRelativeTimeSpanString(d.createdAt).toString()).joinToString(" · ")) { menu(d) }
-        }.toTypedArray()), Ui.lp().apply { topMargin = Ui.dp(this@LibraryActivity, 8) })
+        val byKey = docs.associateBy { "doc:${it.id}" }
+        page.addView(FileGallery.view(this, docs.sortedByDescending { it.createdAt }.map {
+            GalleryFile.of(store, it, resources.getQuantityString(R.plurals.airanis_passages, it.passages, it.passages))
+        }) { f -> menu(byKey.getValue(f.key)) }, Ui.lp().apply { topMargin = Ui.dp(this@LibraryActivity, 8) })
     }
 
     private fun menu(d: LibraryDoc) {

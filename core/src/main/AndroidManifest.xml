@@ -80,6 +80,7 @@
         <activity android:name="org.airanis.core.ui.CreationsActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.ArtifactsActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.VaultActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
+        <activity android:name="org.airanis.core.ui.PickFilesActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.ThreadActivity" android:exported="false" android:theme="@style/Theme.Airanis" android:windowSoftInputMode="adjustResize" />
         <service android:name="org.airanis.core.KeepAliveService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name="org.airanis.core.WakeService" android:exported="false" android:foregroundServiceType="microphone" />

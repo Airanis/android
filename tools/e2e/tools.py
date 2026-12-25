@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The assistant's tools without a server, on an Android emulator, driven through the screen: code run apart (the real
 WebView), an outside service signed in to with the browser, the phone's calendars, a mini-app brought from a file, a
-conversation continued from a message.
+conversation continued from a message, a PDF of the library as a thumbnail, then attached to a message.
 
   tools/e2e/tools.py --sdk ~/android-sdk --apk airanis.apk [--out captures/] [--port 5582]
 
@@ -90,11 +90,38 @@ def branch(p):
     assert not any(p.match(x, "^From .*first", None) for x in p.nodes()), "still in the new conversation"
 
 
+def library(p):
+    """A PDF that is all red under its text: its thumbnail is the page itself."""
+    text = b"BT /F1 30 Tf 20 700 Td (" + b"Orchard plan with apples and pears, " * 8 + b") Tj ET"
+    draw = b"1 0 0 rg 0 0 600 800 re f 0 g " + text
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+             b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d>>stream\n%s\nendstream" % (len(draw), draw), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    data, at = b"%PDF-1.4\n", []
+    for i, x in enumerate(parts, 1): at.append(len(data)); data += b"%d 0 obj%s endobj\n" % (i, x)
+    start = len(data)
+    data += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % x for x in at) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % start
+    (p.out / "orchard.pdf").write_bytes(data)
+    p.sh("mkdir -p /sdcard/Download"); p.adb("push", str(p.out / "orchard.pdf"), "/sdcard/Download/orchard.pdf")
+    p.sh("content call --uri content://media --method scan_file --arg /sdcard/Download/orchard.pdf", check=False)
+    menu(p, "^Library$"); p.tap("^Add documents$"); time.sleep(2)
+    if not any(p.match(n, "^orchard.pdf$", None) for n in p.nodes()): p.tap("Show roots"); p.tap("^Downloads$")
+    p.tap("^orchard.pdf$"); n = p.find("^orchard.pdf$", wait=20); time.sleep(4); p.shot("library")
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n["bounds"]))
+    raw = p.adb("exec-out", "screencap"); w = int.from_bytes(raw[:4], "little"); h = int.from_bytes(raw[4:8], "little"); body = raw[len(raw) - w * h * 4:]
+    i = ((y1 - 60) * w + x1 + 60) * 4                    # in the tile, above the name
+    assert body[i] > 200 and body[i + 1] < 60, f"no thumbnail of the page: {tuple(body[i:i + 3])}"
+    p.sh("input keyevent 4"); time.sleep(1); back_to_chat(p)
+    p.tap("^Add$"); p.shot("attach-menu"); p.tap("^From the library$"); p.tap("^orchard.pdf"); p.tap(r"^Attach \(1\)$")
+    p.find("orchard.pdf", wait=15); p.shot("attached"); p.tap(cls="EditText"); p.type("what is this"); ask(p, "answer \\d+")
+    assert "Orchard plan with apples" in json.dumps(outside.Model.asked), "the document did not reach the model"
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--sdk", required=True); a.add_argument("--apk", required=True); a.add_argument("--out", default="e2e-tools"); a.add_argument("--port", type=int, default=5582)
     a.add_argument("--image", default="system-images;android-34;google_apis;x86_64"); a.add_argument("--attach", action="store_true"); a.add_argument("--keep", action="store_true")
-    a.add_argument("--only", default="", help="some steps only: code,service,calendar,mini_app,branch")
+    a.add_argument("--only", default="", help="some steps only: code,service,calendar,mini_app,branch,library")
     o = a.parse_args()
     p, failed = Phone(o.sdk, os.path.abspath(o.out), o.port, o.image, "airanis-e2e-tools"), []
     p.attach, p.keep = o.attach, o.keep
@@ -110,7 +137,7 @@ def main():
             p.adb("reverse", f"tcp:{garden.server_port}", f"tcp:{garden.server_port}")
             p.sh("echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome", check=False)
             if step("first launch, without a server", first_launch, p, model.server_port):
-                steps = {"code": (code, p), "service": (service, p, garden.server_port), "calendar": (calendar, p), "mini_app": (mini_app, p), "branch": (branch, p)}
+                steps = {"code": (code, p), "service": (service, p, garden.server_port), "calendar": (calendar, p), "mini_app": (mini_app, p), "branch": (branch, p), "library": (library, p)}
                 for name, (fn, *x) in steps.items():
                     if (not o.only or name in o.only.split(",")) and not step(name, fn, *x):
                         p.sh(f"am force-stop {run.PKG}"); p.open()

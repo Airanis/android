@@ -275,6 +275,14 @@ open class ChatActivity : AppCompatActivity() {
         uris.take(10).forEach(::attachMedia)
     }
 
+    /** Files of the library, the creations or the vault: copies in the cache, deleted once read. */
+    private val pickMine = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) r.data?.getStringArrayListExtra(PickFilesActivity.EXTRA_FILES).orEmpty().map { java.io.File(it) }.forEach { f ->
+            val gone: () -> Unit = { f.parentFile?.deleteRecursively() }
+            if (f.extension.lowercase() in IMAGE_TYPES) attachImage(Uri.fromFile(f), gone) else attachFile(Uri.fromFile(f), gone)
+        }
+    }
+
     private fun attachFile(uri: Uri, then: () -> Unit = {}) {
         lifecycleScope.launch(Dispatchers.IO) {
             val read = runCatching { Attachments.read(this@ChatActivity, uri) }.getOrNull()
@@ -1999,6 +2007,8 @@ open class ChatActivity : AppCompatActivity() {
         return when (e.action) {
             "photos" -> item(R.string.airanis_photos, R.drawable.airanis_ic_image) { chooseMedia() }
             "files" -> item(R.string.airanis_files, R.drawable.airanis_ic_file) { pickFile.launch(arrayOf("*/*")) }
+            "from_library" -> item(R.string.airanis_from_library, R.drawable.airanis_ic_library) { pickMine.launch(PickFilesActivity.intent(this, "documents")) }
+            "from_vault" -> item(R.string.airanis_from_vault, R.drawable.airanis_ic_lock) { pickMine.launch(PickFilesActivity.intent(this, "vault")) }
             "scan" -> item(R.string.airanis_scan, R.drawable.airanis_ic_scan) { askedCode = false; scanner.scan(getString(R.string.airanis_scan_hint)) }
             "think" -> item(R.string.airanis_think, R.drawable.airanis_ic_think, active = options.think) {
                 save(options.copy(think = !options.think))

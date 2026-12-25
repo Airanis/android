@@ -216,6 +216,14 @@
     <string name="airanis_up_to_date">L\'app est à jour (version %1$s).</string>
     <string name="airanis_add_documents">Ajouter des documents</string>
     <string name="airanis_add_to_library">Ajouter à la bibliothèque</string>
+    <string name="airanis_files_view">Vignettes ou liste</string>
+    <string name="airanis_show_more">Afficher plus (%1$d)</string>
+    <string name="airanis_from_library">Depuis la bibliothèque</string>
+    <string name="airanis_from_vault">Depuis le coffre</string>
+    <string name="airanis_attach_n">Joindre (%1$d)</string>
+    <string name="airanis_pick_empty">Rien pour l\'instant.</string>
+    <string name="airanis_pick_max">10 fichiers au plus.</string>
+    <string name="airanis_vault_attach_hint">Une fois joint, le contenu d\'un fichier entre dans la discussion : il n\'est plus seulement dans le coffre.</string>
     <string name="airanis_all_projects">Tous les projets</string>
     <string name="airanis_archive">Archiver</string>
     <string name="airanis_archived">Archivés</string>

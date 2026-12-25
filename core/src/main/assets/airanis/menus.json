@@ -138,10 +138,17 @@
           "action": "files"
         },
         {
-          "action": "scan"
+          "action": "from_library"
         },
         {
-          "action": "add_to_library"
+          "action": "from_vault",
+          "profiles": [
+            "admin",
+            "user"
+          ]
+        },
+        {
+          "action": "scan"
         }
       ]
     },

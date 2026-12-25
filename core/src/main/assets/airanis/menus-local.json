@@ -89,6 +89,12 @@
         },
         {
           "action": "files"
+        },
+        {
+          "action": "from_library"
+        },
+        {
+          "action": "from_vault"
         }
       ]
     },

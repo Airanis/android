@@ -66,7 +66,7 @@ your own in `branding/menus.json` (checked when building) to replace it. It list
   `chat`, `appearance` (dark or light theme, coloured icons), `messages`, `notifications`, `app` (your app's groups, from `extraGroups`), `import` (conversations from ChatGPT or Claude), `account`, `about`; the tab `miniapps` is the mini-app list, `people` (administrators only) the people, their devices, the groups to share with, and cutting someone's access, `installation` (administrators only) the server's models, who may use each tool, and the limits.
 
 An item is `{"action": …}` with, optionally, `label`, `icon` and `profiles` (e.g. `["admin"]`). Built-in actions:
-`photos`, `files`, `think`, `tools`, `temporary`, `chat_app` (the app attached to the open chat, or the offer to make one; it takes the place of `temporary` in a chat), `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,
+`photos`, `files`, `from_library` and `from_vault` (one of the person's own files, attached to the message), `think`, `tools`, `temporary`, `chat_app` (the app attached to the open chat, or the offer to make one; it takes the place of `temporary` in a chat), `erase`, `new_chat`, `conversation_menu`, `rename`, `delete`, `copy`, `select_text`,
 `regenerate`, `edit`, `settings`, `account`, `mini_apps`, `check_updates`, `projects`, `library`,
 `add_to_library`, `memory`, `email`, `search`, `tasks`, `calendar`, `notes`, `pin`, `archive` (the open conversation),
 `archives`, `artifacts` (pages and small apps the assistant made: changed with it, published when the server allows it), `jobs` (work in progress), `scheduled` (scheduled tasks), `reminders`, `move` (the open conversation to a

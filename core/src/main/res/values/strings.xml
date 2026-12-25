@@ -216,6 +216,14 @@
     <string name="airanis_up_to_date">The app is up to date (version %1$s).</string>
     <string name="airanis_add_documents">Add documents</string>
     <string name="airanis_add_to_library">Add to the library</string>
+    <string name="airanis_files_view">Thumbnails or list</string>
+    <string name="airanis_show_more">Show more (%1$d)</string>
+    <string name="airanis_from_library">From the library</string>
+    <string name="airanis_from_vault">From the vault</string>
+    <string name="airanis_attach_n">Attach (%1$d)</string>
+    <string name="airanis_pick_empty">Nothing here yet.</string>
+    <string name="airanis_pick_max">10 files at most.</string>
+    <string name="airanis_vault_attach_hint">Once attached, the content of a file joins the conversation: it is no longer only in the vault.</string>
     <string name="airanis_all_projects">All projects</string>
     <string name="airanis_archive">Archive</string>
     <string name="airanis_archived">Archived</string>
