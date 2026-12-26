@@ -73,7 +73,7 @@ class LibraryActivity : AppCompatActivity() {
                 actions = listOf(Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() }, FileGallery.switcher(this@LibraryActivity) { render() },
                     Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) })), Ui.lp())
             // Documents of a project stay on their own; the account's library has its tabs: Creations, Vault.
-            if (projectId == null && assistant == null) addView(libraryTabs(this@LibraryActivity, "documents"), Ui.lp())
+            if (projectId == null && assistant == null) addView(libraryTabs(this@LibraryActivity, "documents") { sync(asked = true) }, Ui.lp())
         })
         fun doc(f: GalleryFile) = store.everything().first { "doc:${it.id}" == f.key }
         selection = Selection(this, page, vault = false, remove = { store.remove(doc(it)); runCatching { store.sync() } },
@@ -84,7 +84,14 @@ class LibraryActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         render()
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { render() } }
+        sync()
+    }
+
+    private fun sync(asked: Boolean = false) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val done = runCatching { store.sync() }
+            withContext(Dispatchers.Main) { render(); if (asked && done.isFailure) refreshFailed(this@LibraryActivity) }
+        }
     }
 
     private fun render() {

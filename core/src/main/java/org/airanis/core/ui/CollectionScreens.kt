@@ -141,7 +141,7 @@ class CollectionsActivity : AppCompatActivity() {
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@CollectionsActivity, getString(R.string.airanis_library), actions = listOf(
                 Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_col_new)) { AddToCollection.name(this@CollectionsActivity) { naming = it; pick.launch(arrayOf("image/*")) } })), Ui.lp())
-            addView(libraryTabs(this@CollectionsActivity, "in.$group"), Ui.lp())
+            addView(libraryTabs(this@CollectionsActivity, "in.$group") { load() }, Ui.lp())
         })
         page.addView(AddToCollection.note(this, getString(R.string.airanis_loading)))
     }
@@ -172,6 +172,67 @@ class CollectionsActivity : AppCompatActivity() {
     }
 
     companion object { const val EXTRA_GROUP = "group" }
+}
+
+/** The buttons a server gives, for a collection or on the page of one of its pictures. */
+internal object ServerAction {
+    /** The pictures a button may name; another name: three dots. */
+    private val ICONS = mapOf("pin" to R.drawable.airanis_ic_pin, "delete" to R.drawable.airanis_ic_delete, "copy" to R.drawable.airanis_ic_copy, "download" to R.drawable.airanis_ic_download,
+        "share" to R.drawable.airanis_ic_share, "lock" to R.drawable.airanis_ic_lock, "refresh" to R.drawable.airanis_ic_refresh)
+    fun icon(name: String) = ICONS[name] ?: R.drawable.airanis_ic_more
+
+    /** At once when there is nothing to ask nor to warn of. */
+    fun run(c: AppCompatActivity, group: String, name: String, action: PictureCollections.Action, done: (PictureCollections.Said) -> Unit) =
+        if (action.danger || action.fields.isNotEmpty() || action.hint.isNotBlank()) ask(c, group, name, action, done) else send(c, group, name, action, JSONObject(), {}, done)
+
+    private fun send(c: AppCompatActivity, group: String, name: String, action: PictureCollections.Action, values: JSONObject, refused: () -> Unit, done: (PictureCollections.Said) -> Unit) {
+        c.lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching { PictureCollections.act(group, name, action.id, values) } }
+                .onSuccess { Notice.makeText(c, it.message.ifBlank { c.getString(R.string.airanis_col_started) }, Toast.LENGTH_LONG).show(); done(it) }
+                .onFailure { refused(); Notice.makeText(c, it.message ?: c.getString(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /** One of the server's own buttons: what it does and its fields, then it runs. The sheet stays open when it is refused. */
+    fun ask(c: AppCompatActivity, group: String, name: String, action: PictureCollections.Action, done: (PictureCollections.Said) -> Unit) {
+        Sheet.open(c, action.label, action.hint) { sheet ->
+            val values = JSONObject()
+            action.fields.forEach { f ->
+                when (f.type) {
+                    "bool" -> { values.put(f.id, f.value == "true"); addView(Ui.switchRow(c, f.label, f.hint, f.value == "true") { values.put(f.id, it) }, Ui.lp()) }
+                    "choice" -> {
+                        values.put(f.id, f.value)
+                        addView(Ui.section(c, f.label), Ui.lp())
+                        val row = FlowLayout(c)
+                        fun draw() { row.removeAllViews(); f.options.forEach { (k, label) -> row.addView(Ui.chip(c, label, values.optString(f.id) == k) { values.put(f.id, k); draw() }) } }
+                        draw(); addView(row, Ui.lp())
+                    }
+                    else -> {
+                        addView(Ui.section(c, f.label), Ui.lp())
+                        val number = f.type == "number"
+                        fun keep(s: String) { values.put(f.id, if (number) s.toDoubleOrNull() ?: 0 else s) }
+                        keep(f.value)
+                        addView(Ui.field(c, f.hint, f.value).apply {
+                            isSingleLine = true; contentDescription = f.label
+                            if (number) inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            addTextChangedListener(object : android.text.TextWatcher {
+                                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
+                                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
+                                override fun afterTextChanged(s: android.text.Editable?) = keep(s.toString())
+                            })
+                        }, Ui.lp())
+                    }
+                }
+            }
+            var sent = false
+            addView(Ui.button(c, action.button) {
+                if (sent) return@button
+                sent = true
+                send(c, group, name, action, values, { sent = false }) { sheet.dismiss(); done(it) }
+            }.apply { if (action.danger) { background = Ui.pressable(c, Ui.round(Ui.danger(c), 16f, c)); setTextColor(android.graphics.Color.WHITE) } },
+                Ui.lp().apply { topMargin = Ui.dp(c, 18) })
+        }
+    }
 }
 
 /** One collection: its pictures and their captions, the server's own buttons, its work in progress. */
@@ -317,53 +378,10 @@ class CollectionActivity : AppCompatActivity() {
         if (generate) propose()
     }
 
-    /** One of the server's own buttons: its fields, then it runs. The sheet stays open when it is refused. */
-    private fun run(action: PictureCollections.Action) {
-        val c = this
-        Sheet.open(c, action.label, action.hint) { sheet ->
-            val values = JSONObject()
-            action.fields.forEach { f ->
-                when (f.type) {
-                    "bool" -> { values.put(f.id, f.value == "true"); addView(Ui.switchRow(c, f.label, f.hint, f.value == "true") { values.put(f.id, it) }, Ui.lp()) }
-                    "choice" -> {
-                        values.put(f.id, f.value)
-                        addView(Ui.section(c, f.label), Ui.lp())
-                        val row = FlowLayout(c)
-                        fun draw() { row.removeAllViews(); f.options.forEach { (k, label) -> row.addView(Ui.chip(c, label, values.optString(f.id) == k) { values.put(f.id, k); draw() }) } }
-                        draw(); addView(row, Ui.lp())
-                    }
-                    else -> {
-                        addView(Ui.section(c, f.label), Ui.lp())
-                        val number = f.type == "number"
-                        fun keep(s: String) { values.put(f.id, if (number) s.toDoubleOrNull() ?: 0 else s) }
-                        keep(f.value)
-                        addView(Ui.field(c, f.hint, f.value).apply {
-                            isSingleLine = true; contentDescription = f.label
-                            if (number) inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                            addTextChangedListener(object : android.text.TextWatcher {
-                                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
-                                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
-                                override fun afterTextChanged(s: android.text.Editable?) = keep(s.toString())
-                            })
-                        }, Ui.lp())
-                    }
-                }
-            }
-            var sent = false
-            addView(Ui.button(c, action.button) {
-                if (sent) return@button
-                sent = true
-                lifecycleScope.launch {
-                    withContext(Dispatchers.IO) { runCatching { PictureCollections.act(group, name, action.id, values) } }.onSuccess { said ->
-                        toast(said.message.ifBlank { getString(R.string.airanis_col_started) }); sheet.dismiss()
-                        if (said.name == null || said.name == name) { refresh(); return@onSuccess }
-                        if (said.name.isNotEmpty()) startActivity(Intent(c, CollectionActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, group).putExtra(EXTRA_NAME, said.name))
-                        finish()
-                    }.onFailure { sent = false; toast(it.message ?: getString(R.string.airanis_unavailable)) }
-                }
-            }.apply { if (action.danger) { background = Ui.pressable(c, Ui.round(Ui.danger(c), 16f, c)); setTextColor(android.graphics.Color.WHITE) } },
-                Ui.lp().apply { topMargin = Ui.dp(c, 18) })
-        }
+    private fun run(action: PictureCollections.Action) = ServerAction.ask(this, group, name, action) { said ->
+        if (said.name == null || said.name == name) { refresh(); return@ask }
+        if (said.name.isNotEmpty()) startActivity(Intent(this, CollectionActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, group).putExtra(EXTRA_NAME, said.name))
+        finish()
     }
 
     companion object { const val EXTRA_NAME = "name"; private const val EVERY = 4000L }
@@ -390,7 +408,7 @@ class CatalogueActivity : AppCompatActivity() {
             addView(Ui.topBar(this@CatalogueActivity, getString(R.string.airanis_library), actions = listOf(
                 Ui.Action(R.drawable.airanis_ic_eye, getString(R.string.airanis_col_show)) { shown = !shown; render() },
                 FileGallery.switcher(this@CatalogueActivity) { render() })), Ui.lp())
-            addView(libraryTabs(this@CatalogueActivity, "in.$group"), Ui.lp())
+            addView(libraryTabs(this@CatalogueActivity, "in.$group") { load(asked = true) }, Ui.lp())
         })
         render()
     }
@@ -399,7 +417,7 @@ class CatalogueActivity : AppCompatActivity() {
     override fun onStop() { super.onStop(); if (shown && !isChangingConfigurations) { shown = false; render() } }
     override fun onDestroy() { super.onDestroy(); sheet?.first?.dismiss() }
 
-    private fun load() {
+    private fun load(asked: Boolean = false) {
         val c = this
         look?.cancel()
         look = lifecycleScope.launch {
@@ -408,7 +426,7 @@ class CatalogueActivity : AppCompatActivity() {
                 val wanted = name.takeIf { n -> l.items.any { it.first == n } } ?: l.open.ifBlank { l.items.firstOrNull()?.first.orEmpty() }
                 Triple(l, wanted, if (l.ready && wanted.isNotEmpty()) PictureCollections.show(group, wanted) else null)
             } }
-            val (l, wanted, now) = r.getOrElse { if (content == null) again(it.message.orEmpty(), null); return@launch }
+            val (l, wanted, now) = r.getOrElse { if (content == null) again(it.message.orEmpty(), null) else if (asked) refreshFailed(c); return@launch }
             if (!l.ready) { content = null; again(l.message, l.unlock); return@launch }
             names = l; name = wanted; content = now ?: PictureCollections.Content(emptyList(), emptyList(), emptyList())
             c.render()
@@ -463,7 +481,7 @@ class CatalogueActivity : AppCompatActivity() {
             fun draw() {
                 pictures.removeAllViews()
                 if (d.items.isEmpty()) return
-                pictures.addView(Ui.section(c, "Photos créées avec ce LoRA"), Ui.lp())
+                if (d.itemsLabel.isNotBlank()) pictures.addView(Ui.section(c, d.itemsLabel), Ui.lp())
                 pictures.addView(Ui.chip(c, getString(if (shown) R.string.airanis_col_hide else R.string.airanis_col_show), false) { shown = !shown; render() }, Ui.lp(-2).apply { topMargin = Ui.dp(c, 16); bottomMargin = Ui.dp(c, 10) })
                 val files = files(of, d.items)
                 pictures.addView(FileGallery.view(c, files) { f -> FileGallery.open(c, files, f) }, Ui.lp())
@@ -471,20 +489,10 @@ class CatalogueActivity : AppCompatActivity() {
             sheet = Sheet.open(c, d.title.ifBlank { id }) {
                 if (d.actions.isNotEmpty()) addView(Ui.row(c).apply {
                     d.actions.forEach { action ->
-                        val icon = if (action.icon == "delete") R.drawable.airanis_ic_delete else R.drawable.airanis_ic_pin
-                        addView(Ui.iconButton(c, icon, action.label, 44) {
-                            fun send(confirm: Boolean) {
-                                lifecycleScope.launch {
-                                    withContext(Dispatchers.IO) { runCatching { PictureCollections.act(group, of, action.id, JSONObject().put("confirm", confirm)) } }
-                                        .onSuccess { said -> Notice.makeText(c, said.message, Toast.LENGTH_LONG).show(); sheet?.first?.dismiss(); load() }
-                                        .onFailure { Notice.makeText(c, it.message ?: getString(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
-                                }
-                            }
-                            if (action.danger) androidx.appcompat.app.AlertDialog.Builder(c).setTitle(action.label)
-                                .setMessage("Cette suppression est définitive.").setNegativeButton(android.R.string.cancel, null)
-                                .setPositiveButton(action.label) { _, _ -> send(true) }.show()
-                            else send(false)
-                        }, Ui.lp(-2))
+                        addView(Ui.iconButton(c, ServerAction.icon(action.icon), action.label, 44) {
+                            // Its page again, as it is now; or the others, when it is no more.
+                            ServerAction.run(c, group, of, action) { said -> sheet?.first?.dismiss(); load(); if (said.name == null) about(of, id) }
+                        }, Ui.lp(-2).apply { width = Ui.dp(c, 44); height = Ui.dp(c, 44); marginEnd = Ui.dp(c, 8) })
                     }
                 }, Ui.lp().apply { bottomMargin = Ui.dp(c, 8) })
                 if (d.text.isNotBlank()) addView(Ui.text(c, "").apply {

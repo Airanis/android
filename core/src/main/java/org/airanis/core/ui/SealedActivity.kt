@@ -134,7 +134,7 @@ class SealedActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)              // no screenshots, hidden in recent apps
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@SealedActivity, getString(R.string.airanis_library)), Ui.lp())
-            addView(libraryTabs(this@SealedActivity, "sealed"), Ui.lp())
+            addView(libraryTabs(this@SealedActivity, "sealed") { load() }, Ui.lp())
         })
     }
 

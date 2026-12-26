@@ -72,7 +72,7 @@ class CollectionsTest {
         path.endsWith("/collections") && fixed -> """{"items":[{"group":"frame","label":"Albums"},{"group":"models","label":"Models","fixed":true}]}"""
         path.endsWith("/collections/models") -> """{"open":"Second","items":[{"name":"First","count":0},{"name":"Second","count":2}]}"""
         path.endsWith("/models/show") -> if ("Second" in body) """{"items":[{"id":"lamp","caption":"Old Lamp"},{"id":"sea","caption":"Sea Style"}]}""" else """{"items":[],"message":"None of these yet"}"""
-        path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1"}]}"""
+        path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1"}],"items_label":"Made with it","actions":[{"id":"keep:lamp","label":"Keep","icon":"pin"},{"id":"drop:lamp","label":"Throw away","button":"Yes","hint":"Gone for good.","icon":"delete","danger":true}]}"""
         path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
         path.endsWith("/collections/frame") -> """{"ready":true,"items":[{"name":"Sea","count":${captions.size}}]}"""
         path.endsWith("/show") -> {
@@ -185,13 +185,21 @@ class CollectionsTest {
         assertTrue("read while hidden", asked.none { "/file" in it.first })
         find(root, "First · 0").performClick(); until("the other") { "None of these yet" in texts(a) }; shot(root, "11-other")
         find(root, "Second · 2").performClick(); until("back") { "Old Lamp" in texts(a) }
+        // The button at the end of the tabs asks the server again.
+        asked.clear(); find(root, "Refresh").performClick()
+        until("asked again") { asked.any { it.first == "/models" || it.first.startsWith("/models/show") } && "Old Lamp" in texts(a) }
         // A touch opens its page, its pictures hidden there too, then shown with the rest.
         find(root, "Old Lamp").performClick(); until("its page") { "Words: lamp" in texts(dialog) }; val page = dialog; shot(page, "12-page")
         assertTrue("Its site" in texts(page)); assertTrue("still nothing read", asked.none { "/file" in it.first })
         find(page, "Show the pictures").performClick()
         until("shown") { shot(page, "13-page"); shot(root, "14-shown"); asked.any { it.first == "/models/file+small" && "lamp%3A0" in it.second || "lamp:0" in it.second } && "Hide them again" in texts(page) }
+        assertTrue("Made with it" in texts(page))
+        // The server's buttons: one runs at once and the page comes back, the other asks first.
+        find(page, "Keep").performClick(); until("kept") { asked.any { it.first == "/models/action" && "keep:lamp" in it.second } && dialog !== page && "Words: lamp" in texts(dialog) }
+        val next = dialog; find(next, "Throw away").performClick(); until("asked first") { "Gone for good." in texts(dialog) }; shot(dialog, "15-danger")
+        assertTrue(asked.none { "drop:lamp" in it.second }); find(dialog, "Yes").performClick(); until("thrown") { asked.any { "drop:lamp" in it.second } }
         find(page, "Its site").performClick(); assertEquals("https://example.org/1", shadowOf(a).nextStartedActivity.dataString)
-        assertTrue(asked.none { (p, _) -> p.startsWith("/models/") && p.substringAfterLast('/').let { it != "show" && it != "about" && !it.startsWith("file") } })
+        assertTrue(asked.none { (p, _) -> p.startsWith("/models/") && p.substringAfterLast('/').let { it != "show" && it != "about" && it != "action" && !it.startsWith("file") } })
         ShadowDialog.getLatestDialog().dismiss(); screen.pause().stop()
         assertTrue(all(root).any { it.contentDescription == "Show the pictures" }); a.finish()
     }
@@ -208,6 +216,15 @@ class CollectionsTest {
         until("told") { ShadowToast.getTextOfLatestToast() == "1 picture added to Sea." }
         val sent = asked.first { it.first == "/frame/add" }.second
         assertTrue("the picture itself", picture.toString(Charsets.ISO_8859_1) in sent && "filename=\"one.png\"" in sent && "image/png" in sent)
+    }
+
+    @Test fun everyTabCanBeAskedAgain() {
+        for (screen in listOf(LibraryActivity::class.java, org.airanis.core.ui.CapturesActivity::class.java, org.airanis.core.ui.CreationsActivity::class.java,
+            org.airanis.core.ui.VaultActivity::class.java, CollectionsActivity::class.java)) {
+            val a = Robolectric.buildActivity(screen, Intent(c, screen).putExtra(CollectionsActivity.EXTRA_GROUP, "frame")).setup().get()
+            val button = all(a.window.decorView).single { it.contentDescription == "Refresh" }
+            assertTrue(screen.simpleName, button.isShown); button.performClick(); shadowOf(Looper.getMainLooper()).idle(); a.finish()
+        }
     }
 
     @Test fun oneOfThem() {

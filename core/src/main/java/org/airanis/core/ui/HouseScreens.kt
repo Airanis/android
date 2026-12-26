@@ -350,7 +350,7 @@ class CreationsActivity : AppCompatActivity() {
                 Ui.Action(R.drawable.airanis_ic_eye, getString(R.string.airanis_discreet_show)) { showHidden = !showHidden; render() },
                 Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() },
                 FileGallery.switcher(this@CreationsActivity) { render() })), Ui.lp())
-            addView(libraryTabs(this@CreationsActivity, "creations"), Ui.lp())
+            addView(libraryTabs(this@CreationsActivity, "creations") { sync(asked = true) }, Ui.lp())
         })
         fun made(f: GalleryFile) = store.list().first { "creation:${it.id}" == f.key }
         selection = Selection(this, page, vault = false, remove = { f -> made(f).let { store.delete(it.id); runCatching { store.sync() }; Files.delete(it.attachment) } },
@@ -369,10 +369,14 @@ class CreationsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         render()
+        sync()
+    }
+
+    private fun sync(asked: Boolean = false) {
         lifecycleScope.launch(Dispatchers.IO) {
-            Discreet.refresh(this@CreationsActivity); asked = true
-            runCatching { store.sync() }; runCatching { artifactStore.sync() }
-            withContext(Dispatchers.Main) { render() }
+            Discreet.refresh(this@CreationsActivity); this@CreationsActivity.asked = true
+            val done = runCatching { store.sync() }; runCatching { artifactStore.sync() }
+            withContext(Dispatchers.Main) { render(); if (asked && done.isFailure) refreshFailed(this@CreationsActivity) }
         }
     }
 
@@ -490,7 +494,19 @@ class ArtifactsActivity : AppCompatActivity() {
     }
 }
 
-fun libraryTabs(a: Activity, current: String): View = sideways(a, Ui.row(a).apply {
+/** The tabs of the library and, at their end, always in view, [refresh]: what the open one shows is asked of the server again. */
+fun libraryTabs(a: Activity, current: String, refresh: () -> Unit): View = Ui.row(a).apply {
+    gravity = android.view.Gravity.CENTER_VERTICAL
+    addView(tabsRow(a, current), LinearLayout.LayoutParams(0, -2, 1f))
+    lateinit var button: View
+    button = Ui.iconButton(a, R.drawable.airanis_ic_refresh, a.getString(R.string.airanis_refresh), sizeDp = 38) { button.animate().rotationBy(360f).setDuration(500).start(); refresh() }
+    addView(button, LinearLayout.LayoutParams(Ui.dp(a, 38), Ui.dp(a, 38)).apply { marginStart = Ui.dp(a, 6); marginEnd = Ui.dp(a, 12) })
+}
+
+/** Said when [refresh] was asked for and the server did not answer: what is shown is the phone's copy. */
+internal fun refreshFailed(a: Activity) { if (!org.airanis.core.Airanis.config.local) Notice.makeText(a, R.string.airanis_mini_app_failed, Toast.LENGTH_SHORT).show() }
+
+private fun tabsRow(a: Activity, current: String): View = sideways(a, Ui.row(a).apply {
     setPadding(Ui.dp(a, Ui.GUTTER), Ui.dp(a, 2), Ui.dp(a, Ui.GUTTER), Ui.dp(a, 6))
     // Without a server: the documents and the vault.
     listOf("documents" to R.string.airanis_documents_tab, "captures" to R.string.airanis_captures, "creations" to R.string.airanis_creations,
@@ -562,7 +578,7 @@ class VaultActivity : AppCompatActivity() {
                 FileGallery.switcher(this@VaultActivity) { render() },
                 Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) },
                 Ui.Action(R.drawable.airanis_ic_lock, getString(R.string.airanis_vault_close)) { lock() })), Ui.lp())
-            addView(libraryTabs(this@VaultActivity, "vault"), Ui.lp())
+            addView(libraryTabs(this@VaultActivity, "vault") { refresh() }, Ui.lp())
         })
         selection = Selection(this, page, vault = true, remove = { Vault.delete(it.key.removePrefix("vault:")) }, toVault = null, menu = null) { refresh() }
     }

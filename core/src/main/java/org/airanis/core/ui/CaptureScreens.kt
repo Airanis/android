@@ -51,7 +51,7 @@ class CapturesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@CapturesActivity, getString(R.string.airanis_library)), Ui.lp())
-            addView(libraryTabs(this@CapturesActivity, "captures"), Ui.lp())
+            addView(libraryTabs(this@CapturesActivity, "captures") { sync(asked = true) }, Ui.lp())
         })
     }
 
@@ -59,7 +59,14 @@ class CapturesActivity : AppCompatActivity() {
         super.onResume()
         CaptureService.listeners += changed
         render()
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; withContext(Dispatchers.Main) { render() } }
+        sync()
+    }
+
+    private fun sync(asked: Boolean = false) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val done = runCatching { store.sync() }
+            withContext(Dispatchers.Main) { render(); if (asked && done.isFailure) refreshFailed(this@CapturesActivity) }
+        }
     }
 
     override fun onPause() { CaptureService.listeners -= changed; super.onPause() }
