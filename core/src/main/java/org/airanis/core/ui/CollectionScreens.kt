@@ -463,11 +463,30 @@ class CatalogueActivity : AppCompatActivity() {
             fun draw() {
                 pictures.removeAllViews()
                 if (d.items.isEmpty()) return
+                pictures.addView(Ui.section(c, "Photos créées avec ce LoRA"), Ui.lp())
                 pictures.addView(Ui.chip(c, getString(if (shown) R.string.airanis_col_hide else R.string.airanis_col_show), false) { shown = !shown; render() }, Ui.lp(-2).apply { topMargin = Ui.dp(c, 16); bottomMargin = Ui.dp(c, 10) })
                 val files = files(of, d.items)
                 pictures.addView(FileGallery.view(c, files) { f -> FileGallery.open(c, files, f) }, Ui.lp())
             }
             sheet = Sheet.open(c, d.title.ifBlank { id }) {
+                if (d.actions.isNotEmpty()) addView(Ui.row(c).apply {
+                    d.actions.forEach { action ->
+                        val icon = if (action.icon == "delete") R.drawable.airanis_ic_delete else R.drawable.airanis_ic_pin
+                        addView(Ui.iconButton(c, icon, action.label, 44) {
+                            fun send(confirm: Boolean) {
+                                lifecycleScope.launch {
+                                    withContext(Dispatchers.IO) { runCatching { PictureCollections.act(group, of, action.id, JSONObject().put("confirm", confirm)) } }
+                                        .onSuccess { said -> Notice.makeText(c, said.message, Toast.LENGTH_LONG).show(); sheet?.first?.dismiss(); load() }
+                                        .onFailure { Notice.makeText(c, it.message ?: getString(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
+                                }
+                            }
+                            if (action.danger) androidx.appcompat.app.AlertDialog.Builder(c).setTitle(action.label)
+                                .setMessage("Cette suppression est définitive.").setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(action.label) { _, _ -> send(true) }.show()
+                            else send(false)
+                        }, Ui.lp(-2))
+                    }
+                }, Ui.lp().apply { bottomMargin = Ui.dp(c, 8) })
                 if (d.text.isNotBlank()) addView(Ui.text(c, "").apply {
                     setPadding(Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6), 0); setTextIsSelectable(true)
                     io.noties.markwon.Markwon.create(c).setMarkdown(this, d.text)

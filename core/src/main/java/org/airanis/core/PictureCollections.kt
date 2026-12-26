@@ -21,14 +21,14 @@ object PictureCollections {
     data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>, val unlock: Unlock? = null, val open: String = "")
     data class Item(val id: String, val caption: String)
     data class Field(val id: String, val label: String, val type: String, val value: String, val hint: String, val options: List<Pair<String, String>>)
-    data class Action(val id: String, val label: String, val hint: String, val button: String, val danger: Boolean, val fields: List<Field>)
+    data class Action(val id: String, val label: String, val hint: String, val button: String, val danger: Boolean, val fields: List<Field>, val icon: String = "")
     /** [name]: the collection to show now when it changed (renamed, copied), "" when it is no more; else null. */
     data class Said(val message: String, val name: String?)
     data class Job(val id: String, val label: String, val state: String, val detail: String, val progress: Int?, val stop: Boolean)
     /** [message]: said when there is no picture. */
     data class Content(val items: List<Item>, val actions: List<Action>, val jobs: List<Job>, val message: String = "")
     /** The page of a picture of fixed ones: its text (Markdown), a link (https), its pictures. */
-    data class About(val title: String, val text: String, val link: String, val linkLabel: String, val items: List<Item>)
+    data class About(val title: String, val text: String, val link: String, val linkLabel: String, val items: List<Item>, val actions: List<Action>)
 
     private val base get() = "${Airanis.config.harnessPath}/collections"
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("airanis_collections", Context.MODE_PRIVATE)
@@ -74,7 +74,7 @@ object PictureCollections {
                 Action(a.optString("id"), a.optString("label"), a.optString("hint"), a.optString("button").ifBlank { a.optString("label") }, a.optBoolean("danger"), a.optJSONArray("fields").objects().map { f ->
                     Field(f.optString("id"), f.optString("label"), f.optString("type"), f.opt("value")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty(), f.optString("hint"),
                         f.optJSONArray("options").objects().map { it.optString("id") to it.optString("label") })
-                })
+                }, a.optString("icon"))
             },
             j.optJSONArray("jobs").objects().map { Job(it.optString("id"), it.optString("label"), it.optString("state"), it.optString("detail"),
                 if (it.isNull("progress")) null else it.optInt("progress"), it.optBoolean("stop")) }, j.optString("message"))
@@ -82,7 +82,9 @@ object PictureCollections {
 
     fun about(group: String, name: String, id: String): About = Gateway.json(at(group, "/about?name=${Uri.encode(name)}&id=${Uri.encode(id)}")).let { j ->
         About(j.optString("title"), j.optString("text"), j.optString("link").takeIf { it.startsWith("https://") }.orEmpty(), j.optString("link_label"),
-            j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption")) })
+            j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption")) },
+            j.optJSONArray("actions").objects().map { a -> Action(a.optString("id"), a.optString("label"), a.optString("hint"), a.optString("button").ifBlank { a.optString("label") },
+                a.optBoolean("danger"), emptyList(), a.optString("icon")) })
     }
 
     fun file(group: String, name: String, id: String, small: Boolean = false): ByteArray =
