@@ -43,6 +43,7 @@ class LibraryActivity : AppCompatActivity() {
     private val store by lazy { LibraryStore(this) }
     private var projectId: String? = null
     private var busy = 0
+    private lateinit var selection: Selection
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@registerForActivityResult
@@ -65,11 +66,14 @@ class LibraryActivity : AppCompatActivity() {
         projectId = intent.getStringExtra(ProjectActivity.EXTRA_PROJECT)
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@LibraryActivity, getString(R.string.airanis_library),
-                actions = listOf(FileGallery.switcher(this@LibraryActivity) { render() },
+                actions = listOf(Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() }, FileGallery.switcher(this@LibraryActivity) { render() },
                     Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) })), Ui.lp())
             // Documents of a project stay on their own; the account's library has its tabs: Creations, Vault.
             if (projectId == null) addView(libraryTabs(this@LibraryActivity, "documents"), Ui.lp())
         })
+        fun doc(f: GalleryFile) = store.everything().first { "doc:${it.id}" == f.key }
+        selection = Selection(this, page, vault = false, remove = { store.remove(doc(it)); runCatching { store.sync() } },
+            toVault = { f -> org.airanis.core.Vault.add(org.airanis.core.Files.Picked(f.name, f.type, f.load()), "android") }, menu = null) { render() }
     }
 
     override fun onResume() {
@@ -80,6 +84,7 @@ class LibraryActivity : AppCompatActivity() {
 
     private fun render() {
         page.removeAllViews()
+        selection.fresh()
         val projects = ProjectStore(this)
         val here = projects.project(projectId)
         page.addView(note(this, if (here != null) getString(R.string.airanis_library_project_hint, here.name) else getString(R.string.airanis_library_hint)))
@@ -88,6 +93,7 @@ class LibraryActivity : AppCompatActivity() {
         if (projectId == null) store.everything().filter { it.projectId != null }.groupBy { it.projectId }.forEach { (pid, docs) ->
             section(projects.project(pid)?.name ?: getString(R.string.airanis_project), docs)
         }
+        selection.settle()
     }
 
     private fun section(title: String?, docs: List<LibraryDoc>) {
@@ -96,37 +102,9 @@ class LibraryActivity : AppCompatActivity() {
             if (title == null && busy == 0) page.addView(Ui.group(this, Ui.listRow(this, getString(R.string.airanis_library_empty), getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) }), Ui.lp().apply { topMargin = Ui.dp(this@LibraryActivity, 8) })
             return
         }
-        val byKey = docs.associateBy { "doc:${it.id}" }
         page.addView(FileGallery.view(this, docs.sortedByDescending { it.createdAt }.map {
             GalleryFile.of(store, it, resources.getQuantityString(R.plurals.airanis_passages, it.passages, it.passages))
-        }) { f -> menu(byKey.getValue(f.key)) }, Ui.lp().apply { topMargin = Ui.dp(this@LibraryActivity, 8) })
-    }
-
-    private fun menu(d: LibraryDoc) {
-        Sheet.show(this, d.name, listOf(
-            Sheet.item(getString(R.string.airanis_open), R.drawable.airanis_ic_file) { open(d) },
-            Sheet.item(getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) {
-                AlertDialog.Builder(this).setMessage(R.string.airanis_library_delete_confirm)
-                    .setPositiveButton(R.string.airanis_delete) { _, _ ->
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            store.remove(d); runCatching { store.sync() }
-                            withContext(Dispatchers.Main) { render() }
-                        }
-                    }.setNegativeButton(android.R.string.cancel, null).show()
-            }))
-    }
-
-    private fun open(d: LibraryDoc) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val file = runCatching {
-                File(File(cacheDir, "airanis-library").apply { mkdirs() }, d.name.replace(Regex("[/\\\\]"), "_")).apply { writeBytes(store.file(d)) }
-            }
-            withContext(Dispatchers.Main) {
-                file.onFailure { toast(getString(R.string.airanis_unavailable)) }.onSuccess { f ->
-                    org.airanis.core.Files.view(this@LibraryActivity, f, d.mime)
-                }
-            }
-        }
+        }, selection), Ui.lp().apply { topMargin = Ui.dp(this@LibraryActivity, 8) })
     }
 
     companion object {

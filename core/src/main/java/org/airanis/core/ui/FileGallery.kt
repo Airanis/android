@@ -44,6 +44,7 @@ import org.airanis.core.Airanis
 import org.airanis.core.ApiError
 import org.airanis.core.Creation
 import org.airanis.core.CreationStore
+import org.airanis.core.Discreet
 import org.airanis.core.Files
 import org.airanis.core.LibraryDoc
 import org.airanis.core.LibraryStore
@@ -63,6 +64,10 @@ class GalleryFile(val key: String, val name: String, val type: String, val size:
     val isSound get() = type.startsWith("audio/") || ext in setOf("mp3", "wav", "ogg", "opus", "m4a", "flac")
     val isPdf get() = type == "application/pdf" || ext == "pdf"
     val isText get() = type.startsWith("text/") || type == "application/json" || ext in setOf("txt", "md", "csv", "tsv", "json", "yaml", "yml", "toml", "xml", "srt", "log")
+    /** Its name with an extension, for whoever goes by it: a creation shown by its title gets its file's. */
+    val fileName: String get() = listOf(name, detail).firstOrNull { it.substringAfterLast('.', "").length in 1..5 }
+        ?: (name + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type)?.let { ".$it" } ?: ""))
+    val page: MediaPage get() = MediaPage(key, fileName, type, load = load)
     val label get() = ext.takeIf { it.length in 1..5 }?.uppercase().orEmpty()
 
     companion object {
@@ -195,22 +200,46 @@ internal object FileGallery {
     private fun detail(c: Context, f: GalleryFile) = listOf(f.detail, Formatter.formatShortFileSize(c, f.size),
         DateUtils.getRelativeTimeSpanString(f.at).toString()).filter { it.isNotBlank() }.joinToString(" · ")
 
+    /** Opens [f] here; swiping goes along those of [files] of its kind. A sound goes to the phone's app for it. */
+    fun open(a: AppCompatActivity, files: List<GalleryFile>, f: GalleryFile, folder: String = "airanis-library") {
+        val family = f.page.family
+        if (family != null) { val near = files.filter { it.page.family == family }; MediaViewer.show(a, near.map { it.page }, near.indexOf(f), folder); return }
+        a.lifecycleScope.launch(Dispatchers.IO) {
+            val copy = runCatching { Files.cached(a, f.fileName, f.load(), folder) }.getOrNull()
+            withContext(Dispatchers.Main) { if (copy == null) Toast.makeText(a, R.string.airanis_unavailable, Toast.LENGTH_LONG).show() else Files.open(a, copy, f.type) }
+        }
+    }
+
+    /** With [selection]: a long press starts choosing, a touch then chooses; else it opens the file ([open]). */
+    fun view(a: AppCompatActivity, files: List<GalleryFile>, selection: Selection, folder: String = "airanis-library"): View {
+        selection.add(files)
+        return view(a, files, selection.chosen.keys, onLong = { selection.begin(it) }, listToo = true, marks = selection.marks) { f ->
+            if (selection.on) selection.toggle(f) else open(a, files, f, folder)
+        }
+    }
+
     /** [chosen]: when picking, the keys chosen; a touch then calls [onTouch] and the cell shows its state. */
-    fun view(c: Context, files: List<GalleryFile>, chosen: Set<String>? = null, onLong: ((GalleryFile) -> Unit)? = null, onTouch: (GalleryFile) -> Unit): View {
+    fun view(c: Context, files: List<GalleryFile>, chosen: Set<String>? = null, onLong: ((GalleryFile) -> Unit)? = null, listToo: Boolean = false,
+             marks: MutableList<() -> Unit> = mutableListOf(), onTouch: (GalleryFile) -> Unit): View {
         val root = Ui.column(c)
         var shown = PAGE
         fun draw() {
             root.removeAllViews()
             val some = files.take(shown)
-            if (chosen == null && asList(c)) root.addView(Ui.group(c, *some.map { f ->
-                Ui.listRow(c, f.name, detail(c, f)) { onTouch(f) }.apply { if (onLong != null) setOnLongClickListener { onLong(f); true } }
+            if ((chosen == null || listToo) && asList(c)) root.addView(Ui.group(c, *some.map { f ->
+                Ui.listRow(c, f.name, detail(c, f)) { onTouch(f) }.apply {
+                    val plain = background
+                    val mark = { val on = chosen != null && f.key in chosen; if (on != isSelected) { isSelected = on; background = if (on) Ui.round(Ui.surface2(c), 0f, c, Ui.accent(c)) else plain } }
+                    if (onLong != null) setOnLongClickListener { onLong(f); true }
+                    marks += mark; mark()
+                }
             }.toTypedArray()), Ui.lp())
             else {
                 val columns = (c.resources.configuration.screenWidthDp / 125).coerceIn(2, 8)
                 some.chunked(columns).forEach { line ->
                     root.addView(LinearLayout(c).apply {
-                        line.forEach { f -> addView(cell(c, f, chosen, onLong, onTouch), weight(c)) }
-                        repeat(columns - line.size) { addView(View(c), weight(c)) }
+                        line.forEach { f -> addView(cell(c, f, chosen, onLong, marks, onTouch), weight(c)) }
+                        repeat(columns - line.size) { addView(android.widget.Space(c), weight(c)) }
                     }, Ui.lp().apply { bottomMargin = Ui.dp(c, 12) })
                 }
             }
@@ -223,7 +252,7 @@ internal object FileGallery {
 
     private fun weight(c: Context) = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(c, 4); marginEnd = Ui.dp(c, 4) }
 
-    private fun cell(c: Context, f: GalleryFile, chosen: Set<String>?, onLong: ((GalleryFile) -> Unit)?, onTouch: (GalleryFile) -> Unit): View = Ui.column(c).apply {
+    private fun cell(c: Context, f: GalleryFile, chosen: Set<String>?, onLong: ((GalleryFile) -> Unit)?, marks: MutableList<() -> Unit>, onTouch: (GalleryFile) -> Unit): View = Ui.column(c).apply {
         val picture = Tile(c, f)
         val name = Ui.text(c, f.name, Ui.T.CAPTION, Ui.muted(c), 1).apply { setPadding(Ui.dp(c, 2), Ui.dp(c, 5), Ui.dp(c, 2), 0) }
         fun mark() {
@@ -236,6 +265,7 @@ internal object FileGallery {
         contentDescription = f.name + ", " + detail(c, f)
         setOnClickListener { onTouch(f); mark() }
         if (onLong != null) setOnLongClickListener { onLong(f); true }
+        marks += ::mark
         mark()
     }
 
@@ -283,6 +313,119 @@ internal object FileGallery {
 }
 
 /**
+ * Several files chosen on a screen of files: a long press on one (or the button of the top bar) starts it, touches go on,
+ * Back ends it. A bar at the bottom of the screen says how many and what can be done with them. [vault]: they are the
+ * vault's (no "put in the vault", copies in its own folder). [remove] deletes one (blocking), [menu] is one file's own menu.
+ */
+internal class Selection(private val a: AppCompatActivity, page: LinearLayout, private val vault: Boolean, private val remove: (GalleryFile) -> Unit,
+                         private val toVault: ((GalleryFile) -> Unit)?, private val menu: ((GalleryFile) -> Unit)?, private val changed: () -> Unit) {
+    val chosen = LinkedHashMap<String, GalleryFile>()
+    val marks = mutableListOf<() -> Unit>()
+    var on = false; private set
+    private var busy = false
+    private val files = LinkedHashMap<String, GalleryFile>()
+    private val bar = Ui.column(a).apply { visibility = View.GONE; setBackgroundColor(Ui.surface(a)); setPadding(Ui.dp(a, 10), Ui.dp(a, 6), Ui.dp(a, 10), Ui.dp(a, 10)) }
+    private val back = object : androidx.activity.OnBackPressedCallback(false) { override fun handleOnBackPressed() { if (!busy) end() } }
+
+    init {
+        (page.parent.parent as LinearLayout).addView(bar, Ui.lp())
+        a.onBackPressedDispatcher.addCallback(a, back)
+    }
+
+    fun action() = Ui.Action(R.drawable.airanis_ic_check, a.getString(R.string.airanis_select)) { if (on) { if (!busy) end() } else if (files.isNotEmpty()) begin(null) }
+
+    /** The screen is about to be drawn again, then has been: files gone meanwhile are no longer chosen. */
+    fun fresh() { files.clear(); marks.clear() }
+    fun add(some: List<GalleryFile>) { some.forEach { files[it.key] = it } }
+    fun settle() { chosen.keys.retainAll(files.keys); if (on && files.isEmpty() && !busy) end() else if (on) draw() }
+
+    fun begin(f: GalleryFile?) { if (busy) return; on = true; if (f != null) chosen[f.key] = f; draw(); marks.forEach { it() } }
+    fun toggle(f: GalleryFile) { if (busy) return; if (chosen.remove(f.key) == null) chosen[f.key] = f; draw() }
+    fun end() { on = false; chosen.clear(); draw(); marks.forEach { it() } }
+
+    private fun toast(text: String) = Toast.makeText(a, text, Toast.LENGTH_LONG).show()
+
+    private fun draw() {
+        back.isEnabled = on
+        bar.visibility = if (on) View.VISIBLE else View.GONE
+        bar.removeAllViews()
+        if (!on) return
+        val all = chosen.size == files.size
+        bar.addView(Ui.row(a).apply {
+            addView(Ui.iconButton(a, R.drawable.airanis_ic_close, a.getString(R.string.airanis_close), 36) { if (!busy) end() })
+            addView(Ui.text(a, if (busy) a.getString(R.string.airanis_loading) else a.resources.getQuantityString(R.plurals.airanis_selected, chosen.size, chosen.size), Ui.T.LABEL, lines = 1)
+                .apply { setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 8), 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Ui.chip(a, a.getString(if (all) R.string.airanis_select_none else R.string.airanis_select_all), false) {
+                if (busy) return@chip
+                chosen.clear(); if (!all) chosen.putAll(files); draw(); marks.forEach { it() }
+            })
+        }, Ui.lp())
+        if (busy || chosen.isEmpty()) return
+        bar.addView(Ui.row(a).apply {
+            setPadding(0, Ui.dp(a, 6), 0, 0)
+            fun act(icon: Int, label: Int, danger: Boolean = false, run: () -> Unit) = addView(Ui.column(a).apply {
+                val color = if (danger) Ui.danger(a) else Ui.fg(a)
+                gravity = Gravity.CENTER; background = Ui.ripple(); setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 6))
+                addView(ImageView(a).apply { setImageResource(icon); setColorFilter(color) }, LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)))
+                addView(Ui.text(a, a.getString(label), Ui.T.CAPTION, color, 1).apply { gravity = Gravity.CENTER }, Ui.lp())
+                contentDescription = a.getString(label)
+                setOnClickListener { run() }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            act(R.drawable.airanis_ic_message, R.string.airanis_select_attach) { attach() }
+            act(R.drawable.airanis_ic_send, R.string.airanis_select_send) { send() }
+            act(R.drawable.airanis_ic_download, R.string.airanis_select_save) { save() }
+            if (toVault != null) act(R.drawable.airanis_ic_lock, R.string.airanis_vault) { each(toVault) { done, failed -> if (failed == 0) toast(a.getString(R.string.airanis_vault_added)); if (done.isNotEmpty()) end() } }
+            act(R.drawable.airanis_ic_delete, R.string.airanis_delete, danger = true) { delete() }
+            if (menu != null && chosen.size == 1) act(R.drawable.airanis_ic_more, R.string.airanis_select_more) { val f = chosen.values.first(); end(); menu.invoke(f) }
+        }, Ui.lp())
+    }
+
+    /** [job] on each file chosen, one after the other, off the main thread; then [after] with those done. */
+    private fun each(job: (GalleryFile) -> Unit, after: (done: List<GalleryFile>, failed: Int) -> Unit) {
+        if (busy) return
+        busy = true; draw()
+        val some = chosen.values.toList()
+        a.lifecycleScope.launch(Dispatchers.IO) {
+            val done = some.filter { runCatching { job(it) }.isSuccess }
+            withContext(Dispatchers.Main) {
+                busy = false; draw()
+                if (done.size < some.size) toast(a.resources.getQuantityString(R.plurals.airanis_select_failed, some.size - done.size, some.size - done.size))
+                after(done, some.size - done.size)
+            }
+        }
+    }
+
+    /** Copies in the app's cache, each in its own folder (two files may have one name). */
+    private fun copies(after: (List<Pair<File, String>>) -> Unit) {
+        val folder = if (vault) VaultActivity.VAULT_CACHE else "airanis-library"
+        val out = java.util.Collections.synchronizedList(mutableListOf<Pair<File, String>>())
+        val old = File(a.cacheDir, folder).listFiles().orEmpty().filter { it.isDirectory && System.currentTimeMillis() - it.lastModified() > 3_600_000 }
+        old.forEach { it.deleteRecursively() }
+        each({ f -> out += Files.cached(a, f.fileName, f.load(), "$folder/${UUID.randomUUID()}") to f.type }) { _, _ -> if (out.isNotEmpty()) { end(); after(out) } }
+    }
+
+    private fun send() = copies { if (it.size == 1) Files.share(a, it[0].first, it[0].second) else Files.shareAll(a, it) }
+
+    /** To a chat: the same screen as for what other apps share (a new chat, a project's, a conversation). */
+    private fun attach() {
+        if (chosen.size > ShareActivity.MAX_FILES) { toast(a.getString(R.string.airanis_pick_max)); return }
+        if (vault) toast(a.getString(R.string.airanis_vault_attach_hint))
+        copies { Files.shareAll(a, it, ShareActivity::class.java) }
+    }
+
+    private fun save() = each({ f -> check(org.airanis.core.ChatMedia.saveToPhone(a, f.fileName, f.type, f.load())) }) { done, _ ->
+        if (done.isNotEmpty()) { toast(a.getString(R.string.airanis_saved_in, a.getString(R.string.airanis_folder_download))); end() }
+    }
+
+    private fun delete() {
+        val names = chosen.values.take(5).joinToString("\n") { it.name } + if (chosen.size > 5) "\n…" else ""
+        androidx.appcompat.app.AlertDialog.Builder(a).setTitle(a.resources.getQuantityString(R.plurals.airanis_select_delete, chosen.size, chosen.size)).setMessage(names)
+            .setPositiveButton(R.string.airanis_delete) { _, _ -> each(remove) { _, _ -> end(); changed() } }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+}
+
+/**
  * Files of the library, the creations or the vault to attach to a message: several can be chosen. The result holds
  * the paths of copies in the app's cache ([EXTRA_FILES]), which the chat deletes once read.
  */
@@ -295,6 +438,8 @@ class PickFilesActivity : AppCompatActivity() {
     private var turn = 0
     private var fingerprintAsked = false
     private var sending = false
+    private var showHidden = false              // what the discreet tools made (Discreet)
+    private var hidden = 0
 
     private fun toast(id: Int) = Toast.makeText(this, id, Toast.LENGTH_LONG).show()
     private fun note(id: Int) = Ui.text(this, getString(id), Ui.T.SMALL, Ui.muted(this)).apply { setPadding(Ui.dp(this@PickFilesActivity, 6), Ui.dp(this@PickFilesActivity, 4), Ui.dp(this@PickFilesActivity, 6), Ui.dp(this@PickFilesActivity, 12)) }
@@ -308,7 +453,7 @@ class PickFilesActivity : AppCompatActivity() {
         tabs = Ui.row(this).apply { setPadding(Ui.dp(context, Ui.GUTTER), Ui.dp(context, 2), Ui.dp(context, Ui.GUTTER), Ui.dp(context, 8)) }
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@PickFilesActivity, getString(R.string.airanis_attach)), Ui.lp())
-            addView(tabs, Ui.lp())
+            addView(sideways(this@PickFilesActivity, tabs), Ui.lp())
         })
         attach = Ui.button(this, "") { send() }
         (page.parent.parent as LinearLayout).addView(attach, Ui.lp().apply { setMargins(Ui.dp(attach.context, Ui.GUTTER), Ui.dp(attach.context, 8), Ui.dp(attach.context, Ui.GUTTER), Ui.dp(attach.context, 16)) })
@@ -330,13 +475,18 @@ class PickFilesActivity : AppCompatActivity() {
             .filter { !Airanis.config.local || it.first != "creations" }.forEach { (id, label) ->
                 tabs.addView(Ui.chip(this, getString(label), id == tab) { if (tab != id) { tab = id; draw() } }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@PickFilesActivity, 8) })
             }
+        if (tab == "creations" && hidden > 0) tabs.addView(Ui.iconButton(this, if (showHidden) R.drawable.airanis_ic_eye_off else R.drawable.airanis_ic_eye,
+            getString(if (showHidden) R.string.airanis_discreet_hide else R.string.airanis_discreet_show), 36) { showHidden = !showHidden; draw() })
         page.removeAllViews()
         page.addView(note(R.string.airanis_loading))
         val from = tab
         lifecycleScope.launch(Dispatchers.IO) {
             val library = LibraryStore(this@PickFilesActivity)
             val creations = CreationStore(this@PickFilesActivity)
-            fun kept(): List<GalleryFile> = if (from == "documents") library.everything().sortedByDescending { it.createdAt }.map { GalleryFile.of(library, it) } else creations.list().map { GalleryFile.of(it) }
+            fun kept(): List<GalleryFile> = if (from == "documents") library.everything().sortedByDescending { it.createdAt }.map { GalleryFile.of(library, it) } else {
+                val groups = Discreet.groups(this@PickFilesActivity)
+                creations.list().filter { showHidden || !Discreet.hides(it, groups) }.map { GalleryFile.of(it) }
+            }
             if (from == "vault") {
                 val state = runCatching { Vault.state() }.getOrNull()
                 val items = if (state?.open == true) runCatching { Vault.list() }.getOrNull() else null
@@ -351,6 +501,12 @@ class PickFilesActivity : AppCompatActivity() {
                     }
                 }
                 return@launch
+            }
+            if (from == "creations") {
+                if (Discreet.groups(this@PickFilesActivity) == null) Discreet.refresh(this@PickFilesActivity)
+                val groups = Discreet.groups(this@PickFilesActivity)
+                val n = creations.list().count { Discreet.hides(it, groups) }
+                if ((n > 0) != (hidden > 0)) { withContext(Dispatchers.Main) { hidden = n; if (mine == turn) draw() }; return@launch }
             }
             val before = kept()
             withContext(Dispatchers.Main) { if (mine == turn && before.isNotEmpty()) { page.removeAllViews(); grid(before) } }
@@ -403,10 +559,7 @@ class PickFilesActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val paths = files.mapNotNull { f ->
                 runCatching {
-                    // The chat goes by the extension: a creation shown by its title gets its file's.
-                    val name = listOf(f.name, f.detail).firstOrNull { it.substringAfterLast('.', "").length in 1..5 }
-                        ?: (f.name + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.type)?.let { ".$it" } ?: ""))
-                    Files.cached(this@PickFilesActivity, name, f.load(), "$FOLDER/${UUID.randomUUID()}").path
+                    Files.cached(this@PickFilesActivity, f.fileName, f.load(), "$FOLDER/${UUID.randomUUID()}").path
                 }.getOrNull()
             }
             withContext(Dispatchers.Main) {

@@ -54,3 +54,9 @@ object FakeKeyStore {
         override fun engineStore(s: OutputStream?, p: CharArray?) {}
     }
 }
+
+/** FileProvider remembers the app's folders for the life of the process; each Robolectric test has new ones. */
+fun forgetFileProvider() {
+    val f = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+    (f.get(null) as MutableMap<*, *>).clear()
+}

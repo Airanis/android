@@ -68,7 +68,7 @@ class FileGalleryTest {
 
     private fun menus() = Menus::class.java.getDeclaredField("cached").apply { isAccessible = true }.set(Menus, null)
 
-    @Before fun local() { FakeKeyStore.install(); Airanis.reconfigure(Airanis.config.copy(local = true)); menus() }
+    @Before fun local() { FakeKeyStore.install(); forgetFileProvider(); Airanis.reconfigure(Airanis.config.copy(local = true)); menus() }
     @After fun back() { runCatching { Vault.close() }; Airanis.reconfigure(Airanis.config.copy(local = false)); menus() }
 
     @Test fun libraryAndVault() {

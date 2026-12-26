@@ -260,7 +260,7 @@ object Widgets {
                 val opens = it.optJSONObject("open")
                 val image = it.optString("image")
                 // The picture itself (no other file behind it): shown here, to zoom, the sharp copy if url is one.
-                val picture = image.isNotBlank() && !it.optBoolean("video") && (url.isBlank() || url == image || it.optBoolean("picture"))
+                val picture = isPicture(it)
                 val detail = it.optJSONObject("detail")
                 when {
                     opens != null -> setOnClickListener { onOpen(opens) }
@@ -310,12 +310,32 @@ object Widgets {
                     url.startsWith("http") -> setOnClickListener { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
                     url.startsWith("/") -> setOnClickListener { openGatewayFile(c, url, label) }
                     prompt.isNotBlank() -> setOnClickListener { onPrompt(prompt) }
-                    image.isNotBlank() -> setOnClickListener { showPicture(c, image) }
+                    image.isNotBlank() -> setOnClickListener { RemoteImages.show(c, image) }
                 }
             }
             line?.addView(cell, LinearLayout.LayoutParams(0, side * 9 / 16, 1f).apply { if (i % cols > 0) marginStart = gap })
         }
         if (n % cols != 0) repeat(cols - n % cols) { line?.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = gap }) }
+    }
+
+    private fun isPicture(it: JSONObject): Boolean {
+        val image = it.optString("image"); val url = it.optString("url")
+        return image.isNotBlank() && !it.optBoolean("video") && (url.isBlank() || url == image || it.optBoolean("picture"))
+    }
+
+    /** The files a touch on this widget shows in the app, in their order (MediaViewer): the same choices as when drawn. */
+    fun pages(w: org.airanis.core.Widget): List<MediaPage> {
+        fun items(name: String) = (w.data.optJSONArray(name) ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+        fun at(url: String, title: String, small: String = url) = MediaPage(url, title, "image/*", url, small)
+        return when (w.type) {
+            "gallery" -> items("items").take(60).filter { it.optJSONObject("open") == null && it.optJSONObject("detail") == null && it.optString("prompt").isBlank() && isPicture(it) }
+                .map { at(it.optString("url").ifBlank { it.optString("image") }, it.optString("title"), it.optString("image")) }
+            "mosaic" -> items("frames").take(120).filter { it.optString("image").isNotBlank() && it.optString("url").isBlank() && it.optString("prompt").isBlank() }
+                .map { at(it.optString("image"), it.optString("label")) }
+            "markdown" -> listOfNotNull(w.data.optString("image").takeIf { it.isNotBlank() }?.let { at(it, w.title) })
+            "file" -> items("items").map { FileItems.page(it) }
+            else -> emptyList()
+        }
     }
 
     private fun clock(seconds: Double): String {
@@ -346,17 +366,6 @@ object Widgets {
             }, Ui.lp().apply { topMargin = Ui.dp(c, 16) })
         }
         dialog.setContentView(android.widget.ScrollView(c).apply { addView(body) })
-        dialog.show()
-    }
-
-    /** A picture of a widget full screen, over the app (touch to close). */
-    private fun showPicture(c: Context, image: String) {
-        val dialog = android.app.Dialog(c, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        dialog.setContentView(android.widget.ImageView(c).apply {
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            RemoteImages.load(this, image, c.resources.displayMetrics.widthPixels)
-            setOnClickListener { dialog.dismiss() }
-        })
         dialog.show()
     }
 

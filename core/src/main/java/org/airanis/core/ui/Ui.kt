@@ -244,6 +244,7 @@ object Ui {
     fun chip(c: Context, label: CharSequence, selected: Boolean, onClick: () -> Unit): TextView =
         text(c, label, T.LABEL, if (selected) fg(c) else muted(c)).apply {
             setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8))
+            isSelected = selected
             background = pressable(c, round(if (selected) surface2(c) else surface(c), 50f, c, if (selected) accent(c) else line(c)))
             setOnClickListener { onClick() }
         }

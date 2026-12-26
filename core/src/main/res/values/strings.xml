@@ -221,6 +221,18 @@
     <string name="airanis_from_library">From the library</string>
     <string name="airanis_from_vault">From the vault</string>
     <string name="airanis_attach_n">Attach (%1$d)</string>
+    <string name="airanis_select">Select several</string>
+    <string name="airanis_select_all">All</string>
+    <string name="airanis_select_none">None</string>
+    <string name="airanis_select_attach">Chat</string>
+    <string name="airanis_select_send">Send</string>
+    <string name="airanis_select_save">Save</string>
+    <string name="airanis_select_more">More</string>
+    <plurals name="airanis_selected"><item quantity="one">%d selected</item><item quantity="other">%d selected</item></plurals>
+    <plurals name="airanis_select_delete"><item quantity="one">Delete %d file?</item><item quantity="other">Delete %d files?</item></plurals>
+    <plurals name="airanis_select_failed"><item quantity="one">%d file not done.</item><item quantity="other">%d files not done.</item></plurals>
+    <string name="airanis_discreet_show">Show the hidden creations</string>
+    <string name="airanis_discreet_hide">Hide them again</string>
     <string name="airanis_pick_empty">Nothing here yet.</string>
     <string name="airanis_pick_max">10 files at most.</string>
     <string name="airanis_vault_attach_hint">Once attached, the content of a file joins the conversation: it is no longer only in the vault.</string>
@@ -531,7 +543,7 @@
     <string name="airanis_messages_locked_by_admin">set by an administrator</string>
     <string name="airanis_share">Share</string>
     <string name="airanis_creations">Creations</string>
-    <string name="airanis_creations_hint">Files the assistant’s tools made for you. Long press: share, put in the vault, delete.</string>
+    <string name="airanis_creations_hint">Files the assistant’s tools made for you. Long press to choose one or several: attach, send, put in the vault, delete.</string>
     <string name="airanis_creations_none">No creation yet.</string>
     <string name="airanis_vault">Vault</string>
     <string name="airanis_vault_put">Put in the vault</string>

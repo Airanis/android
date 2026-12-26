@@ -28,6 +28,7 @@ import org.airanis.core.ApiError
 import org.airanis.core.Auth
 import org.airanis.core.Creation
 import org.airanis.core.CreationStore
+import org.airanis.core.Discreet
 import org.airanis.core.Files
 import org.airanis.core.HouseMessage
 import org.airanis.core.MessageStore
@@ -338,19 +339,39 @@ class CreationsActivity : AppCompatActivity() {
     private lateinit var page: LinearLayout
     private val store by lazy { CreationStore(this) }
     private val artifactStore by lazy { ArtifactStore(this) }
+    private lateinit var selection: Selection
+    /** What the discreet tools made shows too: asked for each time, forgotten when the screen is left. */
+    private var showHidden = false
+    private var asked = false                  // the server was asked which tools are discreet
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         page = Ui.scrollScreen(this, Ui.column(this).apply {
-            addView(Ui.topBar(this@CreationsActivity, getString(R.string.airanis_library), actions = listOf(FileGallery.switcher(this@CreationsActivity) { render() })), Ui.lp())
+            addView(Ui.topBar(this@CreationsActivity, getString(R.string.airanis_library), actions = listOf(
+                Ui.Action(R.drawable.airanis_ic_eye, getString(R.string.airanis_discreet_show)) { showHidden = !showHidden; render() },
+                Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() },
+                FileGallery.switcher(this@CreationsActivity) { render() })), Ui.lp())
             addView(libraryTabs(this@CreationsActivity, "creations"), Ui.lp())
         })
+        fun made(f: GalleryFile) = store.list().first { "creation:${it.id}" == f.key }
+        selection = Selection(this, page, vault = false, remove = { f -> made(f).let { store.delete(it.id); runCatching { store.sync() }; Files.delete(it.attachment) } },
+            toVault = { Vault.addAttachment(made(it).attachment) }, menu = { f -> menu(made(f)) }) { render() }
+    }
+
+    override fun onStop() { super.onStop(); if (showHidden && !isChangingConfigurations) { showHidden = false; render() } }
+
+    /** The eye: only when something is hidden, or shown because it was asked. */
+    private fun eye(any: Boolean) = (window.decorView.findViewWithTag<View>("action_0") as? android.view.ViewGroup)?.let { b ->
+        b.visibility = if (any) View.VISIBLE else View.GONE
+        b.contentDescription = getString(if (showHidden) R.string.airanis_discreet_hide else R.string.airanis_discreet_show)
+        (b.getChildAt(0) as? android.widget.ImageView)?.setImageResource(if (showHidden) R.drawable.airanis_ic_eye_off else R.drawable.airanis_ic_eye)
     }
 
     override fun onResume() {
         super.onResume()
         render()
         lifecycleScope.launch(Dispatchers.IO) {
+            Discreet.refresh(this@CreationsActivity); asked = true
             runCatching { store.sync() }; runCatching { artifactStore.sync() }
             withContext(Dispatchers.Main) { render() }
         }
@@ -359,8 +380,14 @@ class CreationsActivity : AppCompatActivity() {
     private fun render() {
         val c = this
         page.removeAllViews()
+        selection.fresh()
         page.addView(c.note(getString(R.string.airanis_creations_hint)))
-        val list = store.list()
+        val groups = Discreet.groups(c)
+        val all = store.list()
+        // Before the first answer of the server, nobody knows what should stay hidden: nothing shows yet.
+        if (groups == null && !asked && all.isNotEmpty()) { eye(false); page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_loading))), Ui.lp()); return }
+        val list = if (showHidden) all else all.filter { !Discreet.hides(it, groups) }
+        eye(all.any { Discreet.hides(it, groups) })
         // Artifacts have their own screen (menu › Activity › Artifacts): a row leads to it.
         val artifacts = artifactStore.all().filter { (it.optJSONArray("versions")?.length() ?: 0) > 0 }
         if (artifacts.isNotEmpty()) {
@@ -369,11 +396,9 @@ class CreationsActivity : AppCompatActivity() {
             }), Ui.lp())
             if (list.isNotEmpty()) page.addView(Ui.section(c, getString(R.string.airanis_files)), Ui.lp())
         }
-        if (list.isEmpty()) { if (artifacts.isEmpty()) page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_creations_none))), Ui.lp()); return }
-        val byKey = list.associateBy { "creation:${it.id}" }
-        page.addView(FileGallery.view(c, list.map { GalleryFile.of(it) }, onLong = { menu(byKey.getValue(it.key)) }) { f ->
-            byKey.getValue(f.key).let { k -> openAttachment(k.attachment, k.filename, k.type) }
-        }, Ui.lp())
+        if (list.isEmpty()) { if (artifacts.isEmpty()) page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_creations_none))), Ui.lp()); selection.settle(); return }
+        page.addView(FileGallery.view(c, list.map { GalleryFile.of(it) }, selection), Ui.lp())
+        selection.settle()
     }
 
     /** Redo: from how the tool made it, run again as it was, or asked again in a new chat to change it. */
@@ -466,7 +491,7 @@ class ArtifactsActivity : AppCompatActivity() {
     }
 }
 
-fun libraryTabs(a: Activity, current: String): View = Ui.row(a).apply {
+fun libraryTabs(a: Activity, current: String): View = sideways(a, Ui.row(a).apply {
     setPadding(Ui.dp(a, Ui.GUTTER), Ui.dp(a, 2), Ui.dp(a, Ui.GUTTER), Ui.dp(a, 6))
     // Without a server: the documents and the vault.
     listOf("documents" to R.string.airanis_documents_tab, "captures" to R.string.airanis_captures, "creations" to R.string.airanis_creations,
@@ -478,6 +503,15 @@ fun libraryTabs(a: Activity, current: String): View = Ui.row(a).apply {
             a.startActivity(Intent(a, target).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
             if (current != "documents") a.finish()
         }, Ui.lp(-2).apply { marginEnd = Ui.dp(a, 8) })
+    }
+})
+
+/** A row of tabs wider than a narrow screen (or a longer language) slides, the current one in view. */
+internal fun sideways(a: Activity, row: LinearLayout): View = android.widget.HorizontalScrollView(a).apply {
+    isHorizontalScrollBarEnabled = false
+    addView(row)
+    addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->          // once: a row the person slid stays there
+        if (right - left != oldRight - oldLeft) (0 until row.childCount).map { row.getChildAt(it) }.firstOrNull { it.isSelected }?.let { if (it.right > scrollX + width) scrollTo(it.right - width + Ui.dp(a, Ui.GUTTER), 0) }
     }
 }
 
@@ -494,6 +528,7 @@ class VaultActivity : AppCompatActivity() {
     private var busy = false
     /** The fingerprint is offered by itself once per visit of the closed vault (not again after a cancel). */
     private var fingerprintAsked = false
+    private lateinit var selection: Selection
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@registerForActivityResult
@@ -507,14 +542,16 @@ class VaultActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)       // no screenshots, hidden in recent apps
-        java.io.File(cacheDir, VAULT_CACHE).listFiles()?.forEach { it.delete() }
+        java.io.File(cacheDir, VAULT_CACHE).listFiles()?.forEach { it.deleteRecursively() }
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@VaultActivity, getString(R.string.airanis_vault), actions = listOf(
+                Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() },
                 FileGallery.switcher(this@VaultActivity) { render() },
                 Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) },
                 Ui.Action(R.drawable.airanis_ic_lock, getString(R.string.airanis_vault_close)) { lock() })), Ui.lp())
             addView(libraryTabs(this@VaultActivity, "vault"), Ui.lp())
         })
+        selection = Selection(this, page, vault = true, remove = { Vault.delete(it.key.removePrefix("vault:")) }, toVault = null, menu = null) { refresh() }
     }
 
     override fun onResume() { super.onResume(); refresh() }
@@ -535,6 +572,7 @@ class VaultActivity : AppCompatActivity() {
     private fun render(failed: Boolean = false) {
         val c = this
         page.removeAllViews()
+        selection.fresh()
         val s = state
         when {
             !Auth(c).isSignedIn -> page.addView(Ui.group(c, Ui.listRow(c, getString(R.string.airanis_sign_in_first))), Ui.lp())
@@ -574,8 +612,7 @@ class VaultActivity : AppCompatActivity() {
                 val list = if (sources.isEmpty() || tab == ALL) all else all.filter { tabOf(it) == tab }
                 if (list.isEmpty()) page.addView(c.note(getString(R.string.airanis_vault_empty)))
                 else {
-                    val byKey = list.associateBy { "vault:${it.id}" }
-                    page.addView(FileGallery.view(c, list.map { GalleryFile.of(it) }, onLong = { itemMenu(byKey.getValue(it.key)) }) { f -> openItem(byKey.getValue(f.key)) }, Ui.lp())
+                    page.addView(FileGallery.view(c, list.map { GalleryFile.of(it) }, selection, VAULT_CACHE), Ui.lp())
                 }
                 page.addView(Ui.button(c, getString(R.string.airanis_vault_change_code), primaryStyle = false) { changeCode() }, Ui.lp().apply { topMargin = Ui.dp(c, 16) })
                 if (VaultFingerprint.enabled(c)) page.addView(Ui.button(c, getString(R.string.airanis_vault_fingerprint_off), primaryStyle = false) {
@@ -595,6 +632,7 @@ class VaultActivity : AppCompatActivity() {
                 }, Ui.lp().apply { topMargin = Ui.dp(c, 8) })
             }
         }
+        selection.settle()
     }
 
     private fun codeDialog(title: Int, onCode: (String) -> Unit) {
@@ -707,26 +745,6 @@ class VaultActivity : AppCompatActivity() {
                 if (ok && VaultFingerprint.enabled(this@VaultActivity)) enableFingerprint(code)
             }
         }
-    }
-
-    private fun fetch(i: Vault.Item, then: (java.io.File) -> Unit) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val f = runCatching { Files.cached(this@VaultActivity, i.name, Vault.get(i.id), VAULT_CACHE) }.getOrNull()
-            withContext(Dispatchers.Main) { if (f == null) { toast(getString(R.string.airanis_unavailable)); refresh() } else then(f) }
-        }
-    }
-
-    private fun openItem(i: Vault.Item) = fetch(i) { Files.view(this, it, i.type) }
-
-    private fun itemMenu(i: Vault.Item) {
-        Sheet.show(this, i.name, listOf(
-            Sheet.item(getString(R.string.airanis_share), R.drawable.airanis_ic_send) { fetch(i) { Files.share(this, it, i.type) } },
-            Sheet.item(getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) {
-                AlertDialog.Builder(this).setMessage(getString(R.string.airanis_vault_delete_confirm, i.name))
-                    .setPositiveButton(R.string.airanis_delete) { _, _ ->
-                        lifecycleScope.launch(Dispatchers.IO) { runCatching { Vault.delete(i.id) }; withContext(Dispatchers.Main) { refresh() } }
-                    }.setNegativeButton(android.R.string.cancel, null).show()
-            }))
     }
 
     private var tab = ALL

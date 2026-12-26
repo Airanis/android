@@ -41,6 +41,7 @@ class ShareActivity : AppCompatActivity() {
         page.addView(Ui.group(this, Ui.listRow(this, getString(R.string.airanis_loading))), Ui.lp())
         val i = intent
         lifecycleScope.launch(Dispatchers.IO) {
+            File(cacheDir, FOLDER).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.forEach { it.deleteRecursively() }
             text = listOfNotNull(i.getStringExtra(Intent.EXTRA_SUBJECT), i.getStringExtra(Intent.EXTRA_TEXT))
                 .map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
             files = streams(i).mapNotNull { copy(it) }
@@ -60,7 +61,7 @@ class ShareActivity : AppCompatActivity() {
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: uri.lastPathSegment ?: "file"
-        val dir = File(cacheDir, "airanis-shared/${System.nanoTime()}").apply { mkdirs() }
+        val dir = File(cacheDir, "$FOLDER/${System.nanoTime()}").apply { mkdirs() }
         val out = File(dir, name.replace('/', '_').take(120))
         contentResolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
         out.takeIf { it.length() > 0 }
@@ -129,5 +130,5 @@ class ShareActivity : AppCompatActivity() {
         }.show()
     }
 
-    private companion object { const val MAX_FILES = 10 }
+    companion object { const val MAX_FILES = 10; const val FOLDER = "airanis-shared" }
 }

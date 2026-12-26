@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The assistant's tools without a server, on an Android emulator, driven through the screen: code run apart (the real
 WebView), an outside service signed in to with the browser, the phone's calendars, a mini-app brought from a file, a
-conversation continued from a message, a PDF of the library as a thumbnail, then attached to a message.
+conversation continued from a message, a PDF of the library as a thumbnail, then attached to a message; swiping between
+the pictures and videos of the vault, several of them chosen and deleted.
 
   tools/e2e/tools.py --sdk ~/android-sdk --apk airanis.apk [--out captures/] [--port 5582]
 
 The model and the service are stand-ins on this machine (outside.py). Needs what run.py needs.
 """
-import argparse, json, os, re, sys, time
+import argparse, json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import outside, run
 from run import Phone, first_launch, settings, back_to_chat
@@ -117,11 +118,53 @@ def library(p):
     assert "Orchard plan with apples" in json.dumps(outside.Model.asked), "the document did not reach the model"
 
 
+def swipe(p, left):
+    w, h = map(int, re.search(r"(\d+)x(\d+)", p.sh("wm size")).groups())
+    x0, x1 = (w * 8 // 10, w * 2 // 10) if left else (w * 2 // 10, w * 8 // 10)
+    p.sh(f"input swipe {x0} {h // 2} {x1} {h // 2} 200"); time.sleep(1.2)
+
+
+def viewer(p):
+    """The PDF read in the app; then the vault (no captures there: the screen refuses them)."""
+    back_to_chat(p); menu(p, "^Library$"); p.tap("^orchard.pdf$"); time.sleep(3); p.shot("viewer-pdf")
+    raw = p.adb("exec-out", "screencap"); w = int.from_bytes(raw[:4], "little"); h = int.from_bytes(raw[4:8], "little"); body = raw[len(raw) - w * h * 4:]
+    i = (h // 3 * w + w // 2) * 4
+    assert body[i] > 200 and body[i + 1] < 60, f"the page is not drawn: {tuple(body[i:i + 3])}"
+    p.sh("input keyevent 4"); time.sleep(1)
+    for name, source in (("one.png", "color=red:s=640x480"), ("clip.mp4", "testsrc=s=320x240:r=15"), ("two.png", "color=blue:s=640x480")):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", source, *(["-t", "20", "-pix_fmt", "yuv420p"] if name.endswith("mp4") else ["-frames:v", "1"]), str(p.out / name)], check=True)
+        p.adb("push", str(p.out / name), f"/sdcard/Download/{name}"); p.sh(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}", check=False)
+    p.tap("^Vault$"); p.tap("^Create the vault$|^Create"); time.sleep(1)
+    fields = [n for n in p.nodes() if "EditText" in n["class"]]
+    for n in fields[:2]:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n["bounds"])); p.sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"); p.type("abcd1234")
+    p.tap("^OK$"); p.tap("^I wrote it down$")
+    vault_files(p)
+
+
+def vault_files(p):
+    for name in ("one.png", "clip.mp4", "two.png"):
+        p.tap("^Add documents$"); time.sleep(2)
+        if not any(p.match(n, f"^{name}$", None) for n in p.nodes()): p.tap("Show roots"); p.tap("^Downloads$")
+        p.tap(f"^{name}$", scroll=True); p.find("^Change the code$", wait=20, scroll=True); p.find(f"^{name}$", wait=20)
+    p.tap("^two.png$"); p.find("^1 / 3$"); swipe(p, True); p.find("^2 / 3$")          # latest first; the clip is in the middle
+    p.find(cls="SeekBar"); swipe(p, True); p.find("^3 / 3$"); swipe(p, True); p.find("^3 / 3$"); swipe(p, False); p.find("^2 / 3$")
+    p.sh("input keyevent 4"); time.sleep(1)
+    p.tap("^clip.mp4$"); p.find(cls="SeekBar"); time.sleep(3)
+    w, h = map(int, re.search(r"(\d+)x(\d+)", p.sh("wm size")).groups())
+    p.sh(f"input tap {w // 2} {h // 2}"); time.sleep(1)                                  # paused by a touch, not closed
+    p.find("^2 / 3$"); p.sh("input keyevent 4"); time.sleep(1)
+    n = p.find("^one.png$"); x1, y1, x2, y2 = map(int, re.findall(r"\d+", n["bounds"])); x, y = (x1 + x2) // 2, (y1 + y2) // 2
+    p.sh(f"input swipe {x} {y} {x} {y} 900"); p.find("^1 selected$"); p.tap("^clip.mp4$"); p.find("^2 selected$")
+    p.tap("^Delete$"); p.find("^Delete 2 files"); p.tap("^DELETE$|^Delete$"); time.sleep(3)
+    left = [n["text"] for n in p.nodes()]; assert "two.png" in left and "one.png" not in left and "clip.mp4" not in left, left
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--sdk", required=True); a.add_argument("--apk", required=True); a.add_argument("--out", default="e2e-tools"); a.add_argument("--port", type=int, default=5582)
     a.add_argument("--image", default="system-images;android-34;google_apis;x86_64"); a.add_argument("--attach", action="store_true"); a.add_argument("--keep", action="store_true")
-    a.add_argument("--only", default="", help="some steps only: code,service,calendar,mini_app,branch,library")
+    a.add_argument("--only", default="", help="some steps only: code,service,calendar,mini_app,branch,library,viewer (after library)")
     o = a.parse_args()
     p, failed = Phone(o.sdk, os.path.abspath(o.out), o.port, o.image, "airanis-e2e-tools"), []
     p.attach, p.keep = o.attach, o.keep
@@ -137,7 +180,7 @@ def main():
             p.adb("reverse", f"tcp:{garden.server_port}", f"tcp:{garden.server_port}")
             p.sh("echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome", check=False)
             if step("first launch, without a server", first_launch, p, model.server_port):
-                steps = {"code": (code, p), "service": (service, p, garden.server_port), "calendar": (calendar, p), "mini_app": (mini_app, p), "branch": (branch, p), "library": (library, p)}
+                steps = {"code": (code, p), "service": (service, p, garden.server_port), "calendar": (calendar, p), "mini_app": (mini_app, p), "branch": (branch, p), "library": (library, p), "viewer": (viewer, p)}
                 for name, (fn, *x) in steps.items():
                     if (not o.only or name in o.only.split(",")) and not step(name, fn, *x):
                         p.sh(f"am force-stop {run.PKG}"); p.open()

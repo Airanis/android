@@ -68,7 +68,7 @@ class ZoomImageView(c: Context, private val onTap: () -> Unit = {}) : ImageView(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         scaler.onTouchEvent(e)
         if (!scaler.isInProgress) gestures.onTouchEvent(e)
-        parent?.requestDisallowInterceptTouchEvent(scale() > fit * 1.01f)
+        parent?.requestDisallowInterceptTouchEvent(scale() > fit * 1.01f || e.pointerCount > 1)
         return true
     }
 

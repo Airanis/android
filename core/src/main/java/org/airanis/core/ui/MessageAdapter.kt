@@ -30,6 +30,7 @@ class MessageAdapter(
     private val onVersion: (position: Int, step: Int) -> Unit = { _, _ -> },   // another version of the last answer
     private val onKeep: (Creation) -> Unit = {},   // a long press on a creation: save it on the phone, open it elsewhere…
     private val onMedia: (String) -> Unit = {},    // a picture or a video the user attached (a path on the phone)
+    private val onDocument: (position: Int) -> Unit = {},   // the documents the user attached to this message
 ) : RecyclerView.Adapter<MessageAdapter.Holder>() {
     var playing: String = ""                  // id of the sound being played (its button shows Stop)
     var messages: List<Message> = emptyList()
@@ -43,6 +44,10 @@ class MessageAdapter(
 
     companion object {
         const val TEXT_ONLY = "text"
+        private val DOCUMENT = Regex("<document name=\"([^\"]*)\"[^>]*>\\n?([\\s\\S]*?)\\n?</document>")
+
+        /** The documents attached to a message: name and text. */
+        fun documents(m: Message): List<Pair<String, String>> = DOCUMENT.findAll(m.documents).map { it.groupValues[1] to it.groupValues[2] }.toList()
 
         /** A square picture with rounded corners; a video gets a play mark over its frame. [fill] sets the picture. */
         fun mediaTile(c: android.content.Context, size: Int, video: Boolean, fill: (ImageView) -> Unit): FrameLayout = FrameLayout(c).apply {
@@ -183,6 +188,8 @@ class MessageAdapter(
         holder.text.setTextColor(if (m.failed || m.queued || (m.content.isEmpty() && status.isNotEmpty())) Ui.muted(c) else Ui.fg(c))
         holder.frame.setOnLongClickListener { onLongPress(holder.bindingAdapterPosition); true }
         holder.text.setOnLongClickListener { onLongPress(holder.bindingAdapterPosition); true }
+        if (m.role == "user" && documents(m).isNotEmpty()) holder.text.setOnClickListener { onDocument(holder.bindingAdapterPosition) }
+        else { holder.text.setOnClickListener(null); holder.text.isClickable = false }
         holder.text.visibility = if (m.role == "user" && holder.text.text.isEmpty()) View.GONE else View.VISIBLE
         holder.actions?.visibility = if (m.content.isBlank() || (last && busy)) View.GONE else View.VISIBLE
         // Nothing to answer again before the person has written (a greeting).

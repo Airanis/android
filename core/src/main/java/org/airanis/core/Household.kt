@@ -64,6 +64,16 @@ object Files {
         }.onFailure { Toast.makeText(a, R.string.airanis_no_viewer, Toast.LENGTH_LONG).show() }
     }
 
+    /** Several files to another app, or ([to]) to a screen of this one. */
+    fun shareAll(a: Activity, files: List<Pair<File, String>>, to: Class<*>? = null) {
+        val uris = ArrayList(files.map { uri(a, it.first) })
+        val kinds = files.map { it.second.ifBlank { "*/*" } }.distinct()
+        val type = kinds.singleOrNull() ?: kinds.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
+        val i = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = android.content.ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        a.startActivity(if (to != null) i.setClass(a, to) else Intent.createChooser(i, null))
+    }
+
     fun share(a: Activity, f: File, mime: String) {
         a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime.ifBlank { "*/*" })
             .putExtra(Intent.EXTRA_STREAM, uri(a, f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
@@ -179,6 +189,29 @@ data class Creation(val id: String, val title: String, val filename: String, val
             j.optLong("size"), j.optString("attachment"), j.optString("conversationId"), j.optString("source"), j.optLong("createdAt"),
             j.optJSONObject("recipe"), j.optJSONObject("sharedIn"))
     }
+}
+
+/**
+ * Tool groups whose creations stay hidden in Creations until the person asks to see them (the server's
+ * [mcp.<name>] discreet = true). The last answer is kept: known at once, and without a network.
+ */
+object Discreet {
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("airanis_discreet", Context.MODE_PRIVATE)
+
+    /** Null: never asked yet. */
+    fun groups(c: Context): Set<String>? = if (Airanis.config.local) emptySet() else prefs(c).getStringSet("groups", null)
+
+    /** Blocking. A server without this setting (404) hides nothing. */
+    fun refresh(c: Context) {
+        if (Airanis.config.local) return
+        val names = try {
+            val a = Gateway.json(Gateway.request("${Airanis.config.harnessPath}/creations/discreet")).optJSONArray("groups") ?: JSONArray()
+            (0 until a.length()).map { a.optString(it) }.toSet()
+        } catch (e: ApiError) { if (e.status == 404) emptySet() else return } catch (e: Exception) { return }
+        prefs(c).edit().putStringSet("groups", names).apply()
+    }
+
+    fun hides(k: Creation, groups: Set<String>?) = groups != null && (k.recipe?.optString("group").orEmpty().ifBlank { k.source }) in groups
 }
 
 class CreationStore(context: Context) : EntityStore(context, "creation") {

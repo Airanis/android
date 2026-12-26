@@ -68,21 +68,26 @@ object FileItems {
     private fun fetch(c: Context, it: JSONObject, done: (java.io.File?) -> Unit) {
         Thread {
             // An attachment of the store, or a file of the gateway ("url": a path such as /api/fichiers/…, a manual's PDF).
-            val f = runCatching {
-                val url = it.optString("url")
-                val bytes = if (url.startsWith("/")) org.airanis.core.Gateway.http.newCall(org.airanis.core.Gateway.request(url).build()).execute()
-                    .use { r -> check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.bytes() }
-                else Files.download(it.optString("attachment"))
-                Files.cached(c, it.optString("filename").ifBlank { "son" }, bytes)
-            }.getOrNull()
+            val f = runCatching { Files.cached(c, it.optString("filename").ifBlank { "son" }, bytes(it)) }.getOrNull()
             android.os.Handler(android.os.Looper.getMainLooper()).post { done(f) }
         }.start()
     }
 
-    private fun open(c: Context, it: JSONObject) = fetch(c, it) { f ->
-        val a = c as? Activity
-        if (f == null || a == null) Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
-        else Files.view(a, f, it.optString("type"))
+    private fun bytes(it: JSONObject): ByteArray {
+        val url = it.optString("url")
+        return if (url.startsWith("/")) org.airanis.core.Gateway.http.newCall(org.airanis.core.Gateway.request(url).build()).execute()
+            .use { r -> check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.bytes() }
+        else Files.download(it.optString("attachment"))
+    }
+
+    fun page(it: JSONObject) = MediaPage(it.optString("attachment").ifBlank { it.optString("url") },
+        it.optString("filename").ifBlank { it.optString("title") }, it.optString("type")) { bytes(it) }
+
+    /** Among the files of the conversation, or of this widget in a mini-app. */
+    private fun open(c: Context, it: JSONObject) {
+        val a = c as? Activity ?: return
+        val p = page(it)
+        if (!MediaViewer.openIn(a, p.key)) MediaViewer.show(a, listOf(p), 0)
     }
 
     private fun toggle(c: Context, it: JSONObject, icon: ImageView) {

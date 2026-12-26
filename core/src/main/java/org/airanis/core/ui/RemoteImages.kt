@@ -43,16 +43,20 @@ object RemoteImages {
      * can open here: a chat's greeting, a widget's picture, a gallery's.
      */
     fun show(c: android.content.Context, url: String, preview: String = url) {
-        val view = viewer(c)
+        if (!MediaViewer.openIn(c, url)) fill(viewer(c), url, preview)          // in a conversation: with those around it
+    }
+
+    internal fun fill(view: ImageView, url: String, preview: String) {
         (cache.get(url) ?: cache.get(preview))?.let { view.setImageBitmap(it) }
-        load(view, url, maxOf(c.resources.displayMetrics.widthPixels, c.resources.displayMetrics.heightPixels, 1600))
+        val screen = view.resources.displayMetrics
+        load(view, url, maxOf(screen.widthPixels, screen.heightPixels, 1600))
     }
 
     /** The picture of [f] in the same viewer, never kept in memory (a vault's file; two files of one name).
      *  [unreadable]: this phone cannot draw it (an SVG…). */
     fun showFile(a: android.app.Activity, f: java.io.File, unreadable: () -> Unit) {
         scope.launch {
-            val bmp = runCatching { whole(f) }.getOrNull()
+            val bmp = runCatching { whole(f.readBytes()) }.getOrNull()
             withContext(Dispatchers.Main) {
                 if (a.isFinishing || a.isDestroyed) return@withContext
                 if (bmp == null) unreadable() else viewer(a).setImageBitmap(bmp)
@@ -61,14 +65,14 @@ object RemoteImages {
     }
 
     /** At most 16 million pixels, turned the way the camera was held. */
-    private fun whole(f: java.io.File): Bitmap? {
+    internal fun whole(bytes: ByteArray): Bitmap? {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(f.path, o)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         if (o.outWidth <= 0 || o.outHeight <= 0) return null
         var sample = 1
         while (o.outWidth.toLong() * o.outHeight / (sample * sample) > 16_000_000) sample *= 2
-        val b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-        val turn = when (runCatching { ExifInterface(f.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }.getOrDefault(0)) {
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val turn = when (runCatching { ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }.getOrDefault(0)) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f; ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> return b
         }
         return Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(turn) }, true)

@@ -3,6 +3,15 @@
 The server's changes are in [harness](https://github.com/Airanis/harness/blob/main/CHANGELOG.md), the web and computer
 app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
+## Not released yet
+
+### Files and pictures
+- A picture, a video or a document opened from a conversation: swipe for those before and after it, sent or made. The
+  same in the library, the creations and the vault. Videos and documents open in the app.
+- Library, creations and vault: a long press chooses a file, then others, to attach them to a chat, send them to another
+  app, save them, put them in the vault or delete them.
+- Creations of the tools the server calls discreet are hidden until asked for (server to come).
+
 ## 0.4.0
 
 "Server 0.3" marks what needs version 0.3 of the server. Everything else of the app goes on working with a 0.2 server.

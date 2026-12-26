@@ -221,6 +221,18 @@
     <string name="airanis_from_library">Depuis la bibliothèque</string>
     <string name="airanis_from_vault">Depuis le coffre</string>
     <string name="airanis_attach_n">Joindre (%1$d)</string>
+    <string name="airanis_select">Sélectionner</string>
+    <string name="airanis_select_all">Tout</string>
+    <string name="airanis_select_none">Aucun</string>
+    <string name="airanis_select_attach">Discussion</string>
+    <string name="airanis_select_send">Envoyer</string>
+    <string name="airanis_select_save">Enregistrer</string>
+    <string name="airanis_select_more">Plus</string>
+    <plurals name="airanis_selected"><item quantity="one">%d sélectionné</item><item quantity="other">%d sélectionnés</item></plurals>
+    <plurals name="airanis_select_delete"><item quantity="one">Supprimer %d fichier ?</item><item quantity="other">Supprimer %d fichiers ?</item></plurals>
+    <plurals name="airanis_select_failed"><item quantity="one">%d fichier en échec.</item><item quantity="other">%d fichiers en échec.</item></plurals>
+    <string name="airanis_discreet_show">Afficher les créations masquées</string>
+    <string name="airanis_discreet_hide">Les masquer à nouveau</string>
     <string name="airanis_pick_empty">Rien pour l\'instant.</string>
     <string name="airanis_pick_max">10 fichiers au plus.</string>
     <string name="airanis_vault_attach_hint">Une fois joint, le contenu d\'un fichier entre dans la discussion : il n\'est plus seulement dans le coffre.</string>
@@ -531,7 +543,7 @@
     <string name="airanis_messages_locked_by_admin">réglé par un administrateur</string>
     <string name="airanis_share">Partager</string>
     <string name="airanis_creations">Créations</string>
-    <string name="airanis_creations_hint">Les fichiers que les outils de l’assistant ont faits pour vous. Appui long : partager, ranger au coffre, supprimer.</string>
+    <string name="airanis_creations_hint">Les fichiers que les outils de l’assistant ont faits pour vous. Appui long pour en choisir un ou plusieurs : joindre, envoyer, ranger au coffre, supprimer.</string>
     <string name="airanis_creations_none">Aucune création pour l’instant.</string>
     <string name="airanis_vault">Coffre</string>
     <string name="airanis_vault_put">Ranger au coffre</string>

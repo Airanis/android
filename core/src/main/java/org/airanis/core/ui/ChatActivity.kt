@@ -70,7 +70,7 @@ import org.json.JSONObject
  * The chat: a home page (logo, app name, welcome message) that flips to the mini-app grid when the logo is
  * touched, the conversation, the composer, the chat options sheet, and the list of conversations in a drawer.
  */
-open class ChatActivity : AppCompatActivity() {
+open class ChatActivity : AppCompatActivity(), MediaPages {
     private lateinit var drawer: DrawerLayout
     private lateinit var drawerList: LinearLayout
     private lateinit var title: TextView
@@ -105,7 +105,7 @@ open class ChatActivity : AppCompatActivity() {
     private val pins by lazy { HomePins(this) }
     private val adapter = MessageAdapter(::messageMenu, onCopy = { copyMessage(it) }, onRegenerate = { regenerate(it) }, onSent = { showSent(it) }, onVersion = { p, s -> showVersion(p, s) },
         onOpen = { openCreation(it) }, thumbnail = { k, view -> thumbnail(k, view) }, onPlay = { play(it) },
-        onKeep = { keepCreation(it) }, onMedia = { openMedia(it) },
+        onKeep = { keepCreation(it) }, onMedia = { openMedia(it) }, onDocument = { MediaViewer.openIn(this, "sent:$it:0") },
         onPrompt = { input.setText(it); input.setSelection(it.length); input.requestFocus() })
     private val thumbs = android.util.LruCache<String, android.graphics.Bitmap>(24)
     private var editingIndex: Int? = null           // a message of the user being corrected (sent in its place)
@@ -378,8 +378,11 @@ open class ChatActivity : AppCompatActivity() {
         // Shared by another app: attached and written in the field, not sent (ShareActivity).
         if (shared) {
             for (path in sharedFiles) {
-                val uri = Uri.fromFile(java.io.File(path))
-                if (path.substringAfterLast('.', "").lowercase() in IMAGE_TYPES) attachImage(uri) else attachFile(uri)
+                val f = java.io.File(path)
+                val uri = Uri.fromFile(f)
+                // The copy ShareActivity made is not kept once read: it may come from the vault.
+                val gone: () -> Unit = { if (f.path.startsWith(java.io.File(cacheDir, ShareActivity.FOLDER).path + "/")) f.parentFile?.deleteRecursively() }
+                if (path.substringAfterLast('.', "").lowercase() in IMAGE_TYPES) attachImage(uri, gone) else attachFile(uri, gone)
             }
             if (sharedText.isNotBlank()) {
                 val now = input.text.toString()
@@ -1736,8 +1739,22 @@ open class ChatActivity : AppCompatActivity() {
         if (adapter.playing.isNotEmpty()) { adapter.playing = ""; adapter.notifyDataSetChanged(); renderAttachments() }
     }
 
+    /** Everything of the conversation that opens full screen, sent or made, in its order. */
+    override fun mediaPages(): List<MediaPage> = conversation.messages.flatMapIndexed { i, m ->
+        listOfNotNull(m.image.takeIf { it.isNotBlank() }?.let { MediaPage(it, "", "image/*", it) }) +
+            m.media.filter { !ChatMedia.isAudio(it) }.map { java.io.File(it) }.filter { it.exists() }.map { f ->
+                MediaPage(f.path, f.name, if (ChatMedia.isVideo(f.path)) "video/*" else "image/*") { f.readBytes() }
+            } +
+            (if (m.role == "user") MessageAdapter.documents(m) else emptyList()).mapIndexed { n, (name, text) ->
+                MediaPage("sent:$i:$n", name.substringBeforeLast('.') + ".txt", "text/plain") { text.toByteArray() }          // the phone keeps the text read in it, not the file
+            } +
+            m.widgets.flatMap { Widgets.pages(it) } +
+            m.creations.map { k -> MediaPage(k.attachment, k.filename, k.type) { org.airanis.core.Files.download(k.attachment) } }
+    }
+
     /** A picture opens here, full screen; [elsewhere]: in another app of the phone, as asked from the menu. */
     private fun openCreation(k: org.airanis.core.Creation, elsewhere: Boolean = false) {
+        if (!elsewhere && MediaViewer.openIn(this, k.attachment)) return
         lifecycleScope.launch(Dispatchers.IO) {
             val f = runCatching { org.airanis.core.Files.cached(this@ChatActivity, k.filename, org.airanis.core.Files.download(k.attachment)) }.getOrNull()
             withContext(Dispatchers.Main) { if (f == null) toast(R.string.airanis_unavailable) 
@@ -1800,6 +1817,7 @@ open class ChatActivity : AppCompatActivity() {
         if (!f.exists()) { toast(R.string.airanis_unavailable); return }
         when {
             ChatMedia.isAudio(path) -> playFile(path, f)
+            MediaViewer.openIn(this, path) -> Unit
             ChatMedia.isVideo(path) -> org.airanis.core.Files.open(this, f, "video/*")
             else -> RemoteImages.show(this, "file://$path")
         }
