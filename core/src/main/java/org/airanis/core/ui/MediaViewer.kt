@@ -89,7 +89,7 @@ object MediaViewer {
         val count = Ui.text(a, "", Ui.T.SMALL, Color.WHITE, 1).apply { setShadowLayer(4f, 0f, 0f, Color.BLACK) }
         val pager = ViewPager2(a)
         // "Add to…" a collection of pictures: every picture of the app opens here, so it is offered for all of them.
-        var keeps = PictureCollections.groups(a).isNotEmpty()
+        var keeps = PictureCollections.open(a).isNotEmpty()
         val add = button(a, R.drawable.airanis_ic_library, PictureCollections.addLabel(a)) {
             val p = pages[pager.currentItem]
             AddToCollection.ask(a, listOf { Files.Picked(p.name.ifBlank { "picture" }, p.type, p.load?.invoke() ?: RemoteImages.bytes(p.url) ?: error(a.getString(R.string.airanis_unavailable))) })
@@ -133,7 +133,7 @@ object MediaViewer {
         dialog.show()
         scope.launch {
             withContext(Dispatchers.IO) { PictureCollections.refresh(a) }
-            keeps = PictureCollections.groups(a).isNotEmpty()
+            keeps = PictureCollections.open(a).isNotEmpty()
             add.contentDescription = PictureCollections.addLabel(a)
             add.visibility = if (keeps && pages[pager.currentItem].isImage) View.VISIBLE else View.GONE
         }

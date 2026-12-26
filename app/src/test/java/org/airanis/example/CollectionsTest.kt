@@ -20,6 +20,7 @@ import org.airanis.core.Airanis
 import org.airanis.core.Gateway
 import org.airanis.core.PictureCollections
 import org.airanis.core.R
+import org.airanis.core.ui.CatalogueActivity
 import org.airanis.core.ui.CollectionActivity
 import org.airanis.core.ui.CollectionsActivity
 import org.airanis.core.ui.LibraryActivity
@@ -58,6 +59,7 @@ class CollectionsTest {
     private val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private val captions = linkedMapOf("p1.png" to "")
     private var gone = false                   // a server without collections
+    private var fixed = false                  // one more server, which fills its own
     private var opens = "/api/house/open"
     private var closed = false                 // opened by a passphrase
     private var looks = -1                     // at the work in progress; -1: none started
@@ -67,6 +69,10 @@ class CollectionsTest {
         path == "/api/house/open" -> if ("right" in body) { closed = false; "{}" } else null
         "/collections" !in path || gone -> null
         path.endsWith("/collections/frame") && closed -> """{"ready":false,"message":"It is closed","items":[],"unlock":{"path":"$opens","label":"The word"}}"""
+        path.endsWith("/collections") && fixed -> """{"items":[{"group":"frame","label":"Albums"},{"group":"models","label":"Models","fixed":true}]}"""
+        path.endsWith("/collections/models") -> """{"open":"Second","items":[{"name":"First","count":0},{"name":"Second","count":2}]}"""
+        path.endsWith("/models/show") -> if ("Second" in body) """{"items":[{"id":"lamp","caption":"Old Lamp"},{"id":"sea","caption":"Sea Style"}]}""" else """{"items":[],"message":"None of these yet"}"""
+        path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1"}]}"""
         path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
         path.endsWith("/collections/frame") -> """{"ready":true,"items":[{"name":"Sea","count":${captions.size}}]}"""
         path.endsWith("/show") -> {
@@ -93,7 +99,7 @@ class CollectionsTest {
         Airanis.reconfigure(before.copy(gatewayUrl = "https://stand.invalid", local = false))
         val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
             val r = chain.request()
-            val body = r.body?.let { b -> Buffer().also { b.writeTo(it) }.readString(Charsets.ISO_8859_1) }.orEmpty()
+            val body = r.body?.let { b -> Buffer().also { b.writeTo(it) }.readString(Charsets.ISO_8859_1) } ?: r.url.query.orEmpty()
             asked += r.url.encodedPath.substringAfter("/collections") + (r.url.queryParameter("small")?.let { "+small" } ?: "") to body
             val said = answer(r.url.encodedPath, body)
             Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(if (said == null) 404 else 200).message("x")
@@ -163,6 +169,31 @@ class CollectionsTest {
         until("asked") { asked.size >= 2 }; shadowOf(Looper.getMainLooper()).idle()
         assertFalse("Albums" in texts(a))
         assertTrue(all(dialog).none { it.contentDescription?.startsWith("Add to") == true && it.isShown })
+    }
+
+    @Test fun thoseTheirServerFillsAreOnlyLookedAt() {
+        fixed = true
+        val library = Robolectric.buildActivity(LibraryActivity::class.java).setup().get()
+        until("the tab") { "Models" in texts(library) }
+        assertEquals("nothing is put in them", "Add to Albums", PictureCollections.addLabel(c))
+        find(library.window.decorView, "Models").performClick()
+        val open = shadowOf(library).nextStartedActivity
+        assertEquals(CatalogueActivity::class.java.name, open.component!!.className)
+        val screen = Robolectric.buildActivity(CatalogueActivity::class.java, open).setup(); val a = screen.get(); val root = a.window.decorView
+        // The one it names at once, hidden and not read; the other a touch away.
+        until("its pictures") { shot(root, "10-fixed"); "Old Lamp" in texts(a) && "Sea Style" in texts(a) }
+        assertTrue("read while hidden", asked.none { "/file" in it.first })
+        find(root, "First · 0").performClick(); until("the other") { "None of these yet" in texts(a) }; shot(root, "11-other")
+        find(root, "Second · 2").performClick(); until("back") { "Old Lamp" in texts(a) }
+        // A touch opens its page, its pictures hidden there too, then shown with the rest.
+        find(root, "Old Lamp").performClick(); until("its page") { "Words: lamp" in texts(dialog) }; val page = dialog; shot(page, "12-page")
+        assertTrue("Its site" in texts(page)); assertTrue("still nothing read", asked.none { "/file" in it.first })
+        find(page, "Show the pictures").performClick()
+        until("shown") { shot(page, "13-page"); shot(root, "14-shown"); asked.any { it.first == "/models/file+small" && "lamp%3A0" in it.second || "lamp:0" in it.second } && "Hide them again" in texts(page) }
+        find(page, "Its site").performClick(); assertEquals("https://example.org/1", shadowOf(a).nextStartedActivity.dataString)
+        assertTrue(asked.none { (p, _) -> p.startsWith("/models/") && p.substringAfterLast('/').let { it != "show" && it != "about" && !it.startsWith("file") } })
+        ShadowDialog.getLatestDialog().dismiss(); screen.pause().stop()
+        assertTrue(all(root).any { it.contentDescription == "Show the pictures" }); a.finish()
     }
 
     @Test fun aPictureOfTheViewerGoesInOne() {

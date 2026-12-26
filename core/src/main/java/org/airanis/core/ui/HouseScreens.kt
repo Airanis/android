@@ -510,7 +510,7 @@ fun libraryTabs(a: Activity, current: String): View = sideways(a, Ui.row(a).appl
         org.airanis.core.PictureCollections.groups(a).forEach { g ->
             addView(Ui.chip(a, g.label, current == "in.${g.id}") {
                 if (current == "in.${g.id}") return@chip
-                a.startActivity(Intent(a, CollectionsActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, g.id).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                a.startActivity(Intent(a, if (g.fixed) CatalogueActivity::class.java else CollectionsActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, g.id).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
                 if (current != "documents") a.finish()
             }, Ui.lp(-2).apply { marginEnd = Ui.dp(a, 8) })
         }

@@ -78,7 +78,7 @@ internal object AddToCollection {
 
     /** Asks which one, or the name of a new one; [pictures] are read (blocking) once it is chosen. */
     fun ask(a: Activity, pictures: List<() -> Files.Picked>, done: () -> Unit = {}) {
-        val groups = PictureCollections.groups(a)
+        val groups = PictureCollections.open(a)
         Sheet.open(a, PictureCollections.addLabel(a)) { sheet ->
             val body = Ui.column(a).apply { addView(note(a, a.getString(R.string.airanis_loading))) }
             addView(body, Ui.lp())
@@ -367,4 +367,116 @@ class CollectionActivity : AppCompatActivity() {
     }
 
     companion object { const val EXTRA_NAME = "name"; private const val EVERY = 4000L }
+}
+
+/** Collections their server fills itself (fixed): the one it names is shown at once, the others a touch away; a touch on a
+ *  picture opens its page. */
+class CatalogueActivity : AppCompatActivity() {
+    private lateinit var page: LinearLayout
+    private val group by lazy { intent.getStringExtra(CollectionsActivity.EXTRA_GROUP).orEmpty() }
+    private var name = ""
+    private var names = PictureCollections.Names(true, "", emptyList())
+    private var content: PictureCollections.Content? = null
+    private var asked = false                  // the fingerprint, by itself: once
+    private var look: Job? = null
+    /** The pictures stay hidden until asked for, each time: forgotten when the screen is left. */
+    private var shown = false
+    private var sheet: Pair<android.app.Dialog, () -> Unit>? = null       // the page open, and what draws its pictures again
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        name = savedInstanceState?.getString("name").orEmpty()
+        page = Ui.scrollScreen(this, Ui.column(this).apply {
+            addView(Ui.topBar(this@CatalogueActivity, getString(R.string.airanis_library), actions = listOf(
+                Ui.Action(R.drawable.airanis_ic_eye, getString(R.string.airanis_col_show)) { shown = !shown; render() },
+                FileGallery.switcher(this@CatalogueActivity) { render() })), Ui.lp())
+            addView(libraryTabs(this@CatalogueActivity, "in.$group"), Ui.lp())
+        })
+        render()
+    }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putString("name", name) }
+    override fun onResume() { super.onResume(); load() }
+    override fun onStop() { super.onStop(); if (shown && !isChangingConfigurations) { shown = false; render() } }
+    override fun onDestroy() { super.onDestroy(); sheet?.first?.dismiss() }
+
+    private fun load() {
+        val c = this
+        look?.cancel()
+        look = lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching {
+                val l = PictureCollections.names(group)
+                val wanted = name.takeIf { n -> l.items.any { it.first == n } } ?: l.open.ifBlank { l.items.firstOrNull()?.first.orEmpty() }
+                Triple(l, wanted, if (l.ready && wanted.isNotEmpty()) PictureCollections.show(group, wanted) else null)
+            } }
+            val (l, wanted, now) = r.getOrElse { if (content == null) again(it.message.orEmpty(), null); return@launch }
+            if (!l.ready) { content = null; again(l.message, l.unlock); return@launch }
+            names = l; name = wanted; content = now ?: PictureCollections.Content(emptyList(), emptyList(), emptyList())
+            c.render()
+        }
+    }
+
+    /** Not to be shown: why, what opens it, and another try. */
+    private fun again(why: String, unlock: PictureCollections.Unlock?) {
+        page.removeAllViews()
+        page.addView(AddToCollection.note(this, why.ifBlank { getString(R.string.airanis_unavailable) }))
+        unlock?.let { u ->
+            val label = PictureCollections.groups(this).firstOrNull { it.id == group }?.label.orEmpty()
+            page.addView(OpenCollections.views(this, group, label, u, !asked) { load() }, Ui.lp().apply { bottomMargin = Ui.dp(this@CatalogueActivity, 10) })
+            asked = true
+        }
+        page.addView(Ui.button(this, getString(R.string.airanis_col_again), primaryStyle = false) { load() }, Ui.lp())
+    }
+
+    private fun eye(any: Boolean) = (window.decorView.findViewWithTag<View>("action_0") as? android.view.ViewGroup)?.let { b ->
+        b.visibility = if (any) View.VISIBLE else View.GONE
+        b.contentDescription = getString(if (shown) R.string.airanis_col_hide else R.string.airanis_col_show)
+        (b.getChildAt(0) as? android.widget.ImageView)?.setImageResource(if (shown) R.drawable.airanis_ic_eye_off else R.drawable.airanis_ic_eye)
+    }
+
+    private fun files(of: String, items: List<PictureCollections.Item>) = items.map { i ->
+        GalleryFile("col:$group:$of:${i.id}", i.id, "image/jpeg", 0, 0, title = i.caption, small = { PictureCollections.file(group, of, i.id, small = true) }, veiled = !shown) { PictureCollections.file(group, of, i.id) }
+    }
+
+    private fun render() {
+        val c = this
+        val now = content
+        page.removeAllViews()
+        eye(now?.items?.isNotEmpty() == true)
+        if (now == null) { page.addView(AddToCollection.note(c, getString(R.string.airanis_loading))); return }
+        if (names.items.size > 1) page.addView(FlowLayout(c).apply {
+            setPadding(0, 0, 0, Ui.dp(c, 10))
+            names.items.forEach { (n, count) -> addView(Ui.chip(c, "$n · $count", n == name) { if (n != name) { name = n; content = null; render(); load() } }) }
+        }, Ui.lp())
+        if (now.items.isEmpty()) page.addView(AddToCollection.note(c, now.message.ifBlank { getString(R.string.airanis_col_empty) }))
+        else name.let { of -> page.addView(FileGallery.view(c, files(of, now.items), listToo = true) { f -> about(of, f.name) }, Ui.lp()) }
+        sheet?.takeIf { it.first.isShowing }?.second?.invoke()
+    }
+
+    /** The page of one: its pictures, hidden like the others until asked for, its text and its link. */
+    private fun about(of: String, id: String) {
+        val c = this
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { PictureCollections.about(group, of, id) } }
+            val d = r.getOrElse { Notice.makeText(c, it.message ?: getString(R.string.airanis_unavailable), Toast.LENGTH_LONG).show(); return@launch }
+            if (isFinishing || isDestroyed || sheet?.first?.isShowing == true) return@launch
+            val pictures = Ui.column(c)
+            fun draw() {
+                pictures.removeAllViews()
+                if (d.items.isEmpty()) return
+                pictures.addView(Ui.chip(c, getString(if (shown) R.string.airanis_col_hide else R.string.airanis_col_show), false) { shown = !shown; render() }, Ui.lp(-2).apply { topMargin = Ui.dp(c, 16); bottomMargin = Ui.dp(c, 10) })
+                val files = files(of, d.items)
+                pictures.addView(FileGallery.view(c, files) { f -> FileGallery.open(c, files, f) }, Ui.lp())
+            }
+            sheet = Sheet.open(c, d.title.ifBlank { id }) {
+                if (d.text.isNotBlank()) addView(Ui.text(c, "").apply {
+                    setPadding(Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6), 0); setTextIsSelectable(true)
+                    io.noties.markwon.Markwon.create(c).setMarkdown(this, d.text)
+                }, Ui.lp())
+                if (d.link.isNotBlank()) addView(Ui.button(c, d.linkLabel.ifBlank { getString(R.string.airanis_open) }) {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(d.link))) } }, Ui.lp().apply { topMargin = Ui.dp(c, 16) })
+                addView(pictures, Ui.lp())
+            } to ::draw
+            draw()
+        }
+    }
 }

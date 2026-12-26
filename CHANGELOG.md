@@ -39,6 +39,8 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
   own buttons and work in progress show there.
 - The pictures of a collection stay hidden until the eye is touched; a touch on one opens that one alone.
 - Closed collections open from their screen, with the passphrase their server asks for, then with the fingerprint.
+- Collections a server fills itself (a catalogue) open on the first one, the others a touch away; a touch on a picture opens its
+  page: text, link, other pictures.
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
   memories, vault) and restores what is missing from it. It needs the next version of the server.
 - Sealed things: a conversation, a note, a document or something to remember, encrypted on the phone with a key the server

@@ -14,17 +14,21 @@ import org.json.JSONObject
  * (jobs). Without such a server, nothing of this shows. Blocking calls: Dispatchers.IO.
  */
 object PictureCollections {
-    data class Group(val id: String, val label: String)
+    /** [fixed]: its server fills them itself, they are only looked at. */
+    data class Group(val id: String, val label: String, val fixed: Boolean = false)
     /** What opens a closed one: a passphrase, sent to [path] of the gateway, never to the harness. */
     data class Unlock(val path: String, val label: String)
-    data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>, val unlock: Unlock? = null)
+    data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>, val unlock: Unlock? = null, val open: String = "")
     data class Item(val id: String, val caption: String)
     data class Field(val id: String, val label: String, val type: String, val value: String, val hint: String, val options: List<Pair<String, String>>)
     data class Action(val id: String, val label: String, val hint: String, val button: String, val danger: Boolean, val fields: List<Field>)
     /** [name]: the collection to show now when it changed (renamed, copied), "" when it is no more; else null. */
     data class Said(val message: String, val name: String?)
     data class Job(val id: String, val label: String, val state: String, val detail: String, val progress: Int?, val stop: Boolean)
-    data class Content(val items: List<Item>, val actions: List<Action>, val jobs: List<Job>)
+    /** [message]: said when there is no picture. */
+    data class Content(val items: List<Item>, val actions: List<Action>, val jobs: List<Job>, val message: String = "")
+    /** The page of a picture of fixed ones: its text (Markdown), a link (https), its pictures. */
+    data class About(val title: String, val text: String, val link: String, val linkLabel: String, val items: List<Item>)
 
     private val base get() = "${Airanis.config.harnessPath}/collections"
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("airanis_collections", Context.MODE_PRIVATE)
@@ -32,7 +36,10 @@ object PictureCollections {
 
     /** Those of the last answer of the server. */
     fun groups(c: Context): List<Group> = if (Airanis.config.local) emptyList() else
-        runCatching { JSONArray(prefs(c).getString("groups", "[]")).objects().map { Group(it.optString("group"), it.optString("label")) } }.getOrDefault(emptyList())
+        runCatching { JSONArray(prefs(c).getString("groups", "[]")).objects().map { Group(it.optString("group"), it.optString("label"), it.optBoolean("fixed")) } }.getOrDefault(emptyList())
+
+    /** Those a picture can be put in. */
+    fun open(c: Context): List<Group> = groups(c).filter { !it.fixed }
 
     /** Asks the server; true when the answer changed. One without collections (404), or not for this person, has none. */
     fun refresh(c: Context): Boolean {
@@ -45,14 +52,14 @@ object PictureCollections {
     }
 
     /** "Add to Albums". */
-    fun addLabel(c: Context) = c.getString(R.string.airanis_col_add_to, groups(c).joinToString(", ") { it.label })
+    fun addLabel(c: Context) = c.getString(R.string.airanis_col_add_to, open(c).joinToString(", ") { it.label })
 
     private fun at(group: String, rest: String = "") = Gateway.request("$base/${Uri.encode(group)}$rest")
     private fun post(group: String, what: String, body: JSONObject) = Gateway.json(at(group, "/$what").post(Gateway.body(body)))
 
     fun names(group: String): Names = Gateway.json(at(group)).let { j ->
         Names(j.optBoolean("ready", true), j.optString("message"), j.optJSONArray("items").objects().map { it.optString("name") to it.optInt("count") },
-            j.optJSONObject("unlock")?.let { u -> Unlock(u.optString("path"), u.optString("label")) }?.takeIf { PATH.matches(it.path) })
+            j.optJSONObject("unlock")?.let { u -> Unlock(u.optString("path"), u.optString("label")) }?.takeIf { PATH.matches(it.path) }, j.optString("open"))
     }
 
     /** A plain path of this gateway: the passphrase goes nowhere else. */
@@ -70,7 +77,12 @@ object PictureCollections {
                 })
             },
             j.optJSONArray("jobs").objects().map { Job(it.optString("id"), it.optString("label"), it.optString("state"), it.optString("detail"),
-                if (it.isNull("progress")) null else it.optInt("progress"), it.optBoolean("stop")) })
+                if (it.isNull("progress")) null else it.optInt("progress"), it.optBoolean("stop")) }, j.optString("message"))
+    }
+
+    fun about(group: String, name: String, id: String): About = Gateway.json(at(group, "/about?name=${Uri.encode(name)}&id=${Uri.encode(id)}")).let { j ->
+        About(j.optString("title"), j.optString("text"), j.optString("link").takeIf { it.startsWith("https://") }.orEmpty(), j.optString("link_label"),
+            j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption")) })
     }
 
     fun file(group: String, name: String, id: String, small: Boolean = false): ByteArray =

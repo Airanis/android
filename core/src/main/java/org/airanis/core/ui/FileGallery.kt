@@ -380,7 +380,7 @@ internal class Selection(private val a: AppCompatActivity, page: LinearLayout, p
             act(R.drawable.airanis_ic_send, R.string.airanis_select_send) { send() }
             act(R.drawable.airanis_ic_download, R.string.airanis_select_save) { save() }
             if (toVault != null) act(R.drawable.airanis_ic_lock, R.string.airanis_vault) { each(toVault) { done, failed -> if (failed == 0) toast(a.getString(R.string.airanis_vault_added)); if (done.isNotEmpty()) end() } }
-            if (collect && chosen.values.any { it.isImage }) org.airanis.core.PictureCollections.groups(a).takeIf { it.isNotEmpty() }?.let { groups ->
+            if (collect && chosen.values.any { it.isImage }) org.airanis.core.PictureCollections.open(a).takeIf { it.isNotEmpty() }?.let { groups ->
                 act(R.drawable.airanis_ic_library, groups.singleOrNull()?.label ?: a.getString(R.string.airanis_col_tab)) {
                     AddToCollection.ask(a, chosen.values.filter { it.isImage }.map { f -> { Files.Picked(f.fileName, f.type, f.load()) } }) { if (!a.isDestroyed) end() }
                 }
