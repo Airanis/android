@@ -70,13 +70,16 @@ class CollectionsTest {
             if (looks > 1) captions.keys.toList().forEach { k -> if (captions[k] == "") captions[k] = "Written by the server" }
             JSONObject().put("items", JSONArray(captions.map { JSONObject().put("id", it.key).put("caption", it.value) }))
                 .put("actions", JSONArray("""[{"id":"all","label":"Caption everything","button":"Go","fields":[{"id":"words","label":"Words","type":"text","value":""},{"id":"n","label":"How many","type":"number","value":3},
-                    {"id":"place","label":"Where","type":"choice","value":"end","options":[{"id":"start","label":"Before"},{"id":"end","label":"After"}]},{"id":"sure","label":"Again","type":"bool","value":true}]}]"""))
+                    {"id":"place","label":"Where","type":"choice","value":"end","options":[{"id":"start","label":"Before"},{"id":"end","label":"After"}]},{"id":"sure","label":"Again","type":"bool","value":true}]},
+                    {"id":"rename","label":"Rename","button":"New name","fields":[]},{"id":"erase","label":"Erase","button":"For good","danger":true,"fields":[]}]"""))
                 .put("jobs", if (looks < 0) JSONArray() else JSONArray("""[{"id":"j","label":"Captions","state":"${if (looks > 1) "done" else "running"}","detail":"1 of 2","progress":${if (looks > 1) "null" else "40"},"stop":${looks <= 1}}]""")).toString()
         }
         path.endsWith("/file") -> picture
         path.endsWith("/describe") -> """{"text":"A plain square"}"""
         path.endsWith("/caption") -> { JSONObject(body).let { captions[it.getString("id")] = it.getString("text") }; "{}" }
         path.endsWith("/add") -> { captions["p${captions.size + 1}.png"] = ""; """{"name":"Sea","count":${captions.size}}""" }
+        path.endsWith("/action") && "rename" in body -> """{"message":"Renamed","name":"Lake"}"""
+        path.endsWith("/action") && "erase" in body -> """{"message":"Erased","name":""}"""
         path.endsWith("/action") -> { looks = 0; """{"message":"On its way"}""" }
         else -> "{}"
     }
@@ -172,5 +175,15 @@ class CollectionsTest {
         until("in progress") { "1 of 2" in texts(a) }; shot(a.window.decorView, "8-work")
         until("over, and read again") { "Written by the server" in texts(a) && texts(a).any { it.startsWith("Done") } }
         shot(a.window.decorView, "9-done")
+
+        // Renamed: opened under its new name; erased: back to the names.
+        find(a.window.decorView, "Rename").performClick(); shadowOf(Looper.getMainLooper()).idle(); find(dialog, "New name").performClick()
+        until("renamed") { a.isFinishing }
+        val renamed = shadowOf(a).nextStartedActivity
+        assertEquals("Lake", renamed.getStringExtra(CollectionActivity.EXTRA_NAME))
+        val b = Robolectric.buildActivity(CollectionActivity::class.java, renamed).setup().get()
+        until("open") { "Erase" in texts(b) }
+        find(b.window.decorView, "Erase").performClick(); shadowOf(Looper.getMainLooper()).idle(); shot(dialog, "10-erase"); find(dialog, "For good").performClick()
+        until("gone") { b.isFinishing }; assertEquals(null, shadowOf(b).nextStartedActivity)
     }
 }

@@ -179,7 +179,7 @@ class CollectionActivity : AppCompatActivity() {
         val now = content ?: run { page.addView(AddToCollection.note(c, getString(R.string.airanis_loading))); return }
         if (now.actions.isNotEmpty()) page.addView(FlowLayout(c).apply {
             setPadding(0, 0, 0, Ui.dp(c, 10))
-            now.actions.forEach { a -> addView(Ui.chip(c, a.label, false) { run(a) }) }
+            now.actions.forEach { a -> addView(Ui.chip(c, a.label, false) { run(a) }.apply { if (a.danger) setTextColor(Ui.danger(c)) }) }
         }, Ui.lp())
         page.addView(jobs, Ui.lp())
         works()
@@ -283,7 +283,19 @@ class CollectionActivity : AppCompatActivity() {
                     }
                 }
             }
-            addView(Ui.button(c, action.button) { does({ PictureCollections.act(group, name, action.id, values).ifBlank { getString(R.string.airanis_col_started) } }) { toast(it); sheet.dismiss() } },
+            var sent = false
+            addView(Ui.button(c, action.button) {
+                if (sent) return@button
+                sent = true
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { runCatching { PictureCollections.act(group, name, action.id, values) } }.onSuccess { said ->
+                        toast(said.message.ifBlank { getString(R.string.airanis_col_started) }); sheet.dismiss()
+                        if (said.name == null || said.name == name) { refresh(); return@onSuccess }
+                        if (said.name.isNotEmpty()) startActivity(Intent(c, CollectionActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, group).putExtra(EXTRA_NAME, said.name))
+                        finish()
+                    }.onFailure { sent = false; toast(it.message ?: getString(R.string.airanis_unavailable)) }
+                }
+            }.apply { if (action.danger) { background = Ui.pressable(c, Ui.round(Ui.danger(c), 16f, c)); setTextColor(android.graphics.Color.WHITE) } },
                 Ui.lp().apply { topMargin = Ui.dp(c, 18) })
         }
     }

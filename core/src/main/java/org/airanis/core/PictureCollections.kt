@@ -18,7 +18,9 @@ object PictureCollections {
     data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>)
     data class Item(val id: String, val caption: String)
     data class Field(val id: String, val label: String, val type: String, val value: String, val hint: String, val options: List<Pair<String, String>>)
-    data class Action(val id: String, val label: String, val hint: String, val button: String, val fields: List<Field>)
+    data class Action(val id: String, val label: String, val hint: String, val button: String, val danger: Boolean, val fields: List<Field>)
+    /** [name]: the collection to show now when it changed (renamed, copied), "" when it is no more; else null. */
+    data class Said(val message: String, val name: String?)
     data class Job(val id: String, val label: String, val state: String, val detail: String, val progress: Int?, val stop: Boolean)
     data class Content(val items: List<Item>, val actions: List<Action>, val jobs: List<Job>)
 
@@ -53,7 +55,7 @@ object PictureCollections {
     fun show(group: String, name: String): Content = Gateway.json(at(group, "/show?name=${Uri.encode(name)}")).let { j ->
         Content(j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption")) },
             j.optJSONArray("actions").objects().map { a ->
-                Action(a.optString("id"), a.optString("label"), a.optString("hint"), a.optString("button").ifBlank { a.optString("label") }, a.optJSONArray("fields").objects().map { f ->
+                Action(a.optString("id"), a.optString("label"), a.optString("hint"), a.optString("button").ifBlank { a.optString("label") }, a.optBoolean("danger"), a.optJSONArray("fields").objects().map { f ->
                     Field(f.optString("id"), f.optString("label"), f.optString("type"), f.opt("value")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty(), f.optString("hint"),
                         f.optJSONArray("options").objects().map { it.optString("id") to it.optString("label") })
                 })
@@ -79,7 +81,7 @@ object PictureCollections {
     /** A caption proposed by the model; not kept. */
     fun describe(group: String, name: String, id: String): String = post(group, "describe", JSONObject().put("name", name).put("id", id)).optString("text")
     fun remove(group: String, name: String, id: String) { post(group, "remove", JSONObject().put("name", name).put("ids", JSONArray(listOf(id)))) }
-    fun act(group: String, name: String, action: String, values: JSONObject): String =
-        post(group, "action", JSONObject().put("name", name).put("action", action).put("values", values)).optString("message")
+    fun act(group: String, name: String, action: String, values: JSONObject): Said =
+        post(group, "action", JSONObject().put("name", name).put("action", action).put("values", values)).let { Said(it.optString("message"), it.opt("name") as? String) }
     fun stop(group: String, name: String, job: String): String = post(group, "stop", JSONObject().put("name", name).put("job", job)).optString("message")
 }
