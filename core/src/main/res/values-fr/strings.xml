@@ -1497,6 +1497,8 @@
     <string name="airanis_col_fingerprint_changed">Les empreintes du téléphone ont changé : entrez à nouveau la phrase.</string>
     <string name="airanis_col_fingerprint_stale">La phrase gardée n\'ouvre plus : entrez la nouvelle.</string>
     <string name="airanis_col_none">Rien ici pour l\'instant.</string>
+    <string name="airanis_col_show">Afficher les images</string>
+    <string name="airanis_col_hide">Les masquer à nouveau</string>
     <string name="airanis_col_hint">Toute image de l\'app peut être ajoutée ici : ouvre-la, puis le bouton en haut.</string>
     <string name="airanis_col_add_pictures">Ajouter des images</string>
     <string name="airanis_col_no_caption">Sans légende</string>

@@ -183,6 +183,8 @@ class CollectionActivity : AppCompatActivity() {
     private val name by lazy { intent.getStringExtra(EXTRA_NAME).orEmpty() }
     private var content: PictureCollections.Content? = null
     private var look: Job? = null
+    /** The pictures stay hidden until asked for, each time: forgotten when the screen is left. */
+    private var shown = false
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) AddToCollection.put(this, group, name, false, uris.map { u -> { Files.read(applicationContext, u) } }) { refresh() }
     }
@@ -194,6 +196,7 @@ class CollectionActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@CollectionActivity, name, actions = listOf(
+                Ui.Action(R.drawable.airanis_ic_eye, getString(R.string.airanis_col_show)) { shown = !shown; render() },
                 Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() },
                 FileGallery.switcher(this@CollectionActivity) { render() },
                 Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_col_add_pictures)) { pick.launch(arrayOf("image/*")) })), Ui.lp())
@@ -205,6 +208,13 @@ class CollectionActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); refresh() }
     override fun onPause() { super.onPause(); look?.cancel() }
+    override fun onStop() { super.onStop(); if (shown && !isChangingConfigurations) { shown = false; render() } }
+
+    private fun eye(any: Boolean) = (window.decorView.findViewWithTag<View>("action_0") as? android.view.ViewGroup)?.let { b ->
+        b.visibility = if (any) View.VISIBLE else View.GONE
+        b.contentDescription = getString(if (shown) R.string.airanis_col_hide else R.string.airanis_col_show)
+        (b.getChildAt(0) as? android.widget.ImageView)?.setImageResource(if (shown) R.drawable.airanis_ic_eye_off else R.drawable.airanis_ic_eye)
+    }
 
     /** Reads it again, then only its work in progress while there is some; the pictures once more when it is over. */
     private fun refresh() {
@@ -231,6 +241,7 @@ class CollectionActivity : AppCompatActivity() {
         val c = this
         page.removeAllViews()
         selection.fresh()
+        eye(content?.items?.isNotEmpty() == true)
         val now = content ?: run { page.addView(AddToCollection.note(c, getString(R.string.airanis_loading))); return }
         if (now.actions.isNotEmpty()) page.addView(FlowLayout(c).apply {
             setPadding(0, 0, 0, Ui.dp(c, 10))
@@ -241,7 +252,7 @@ class CollectionActivity : AppCompatActivity() {
         if (now.items.isEmpty()) page.addView(AddToCollection.note(c, getString(R.string.airanis_col_empty)))
         else page.addView(FileGallery.view(c, now.items.map { i ->
             GalleryFile("col:$group:$name:${i.id}", i.id, "image/jpeg", 0, 0, title = i.caption.ifBlank { getString(R.string.airanis_col_no_caption) },
-                small = { PictureCollections.file(group, name, i.id, small = true) }) { PictureCollections.file(group, name, i.id) }
+                small = { PictureCollections.file(group, name, i.id, small = true) }, veiled = !shown) { PictureCollections.file(group, name, i.id) }
         }, selection, onLong = { menu(it) }), Ui.lp())
         selection.settle()
     }

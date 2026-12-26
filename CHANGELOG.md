@@ -28,6 +28,7 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - With a server whose tools keep collections of pictures (a trainer's datasets, albums…): one more tab in the library. Any
   picture can be added to one, from the viewer or a selection; each has a caption, by hand or by the model; the server's
   own buttons and work in progress show there.
+- The pictures of a collection stay hidden until the eye is touched; a touch on one opens that one alone.
 - Closed collections open from their screen, with the passphrase their server asks for, then with the fingerprint.
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
   memories, vault) and restores what is missing from it. It needs the next version of the server.

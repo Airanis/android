@@ -184,9 +184,22 @@ class CollectionsTest {
         until("its name") { "Sea" in texts(list) }; shot(list.window.decorView, "3-names")
         find(list.window.decorView, "Sea").performClick()
         val open = shadowOf(list).nextStartedActivity
-        val a = Robolectric.buildActivity(CollectionActivity::class.java, open).setup().get()
+        val screen = Robolectric.buildActivity(CollectionActivity::class.java, open).setup(); val a = screen.get()
+        // Hidden, and not even read, until the eye; a touch opens that one alone; hidden again once the screen is left.
+        until("the captions") { shot(a.window.decorView, "4-hidden"); "No caption" in texts(a) }
+        repeat(5) { shot(a.window.decorView, "4-hidden"); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(30) }
+        assertTrue("read while hidden", asked.none { "/file" in it.first })
+        find(a.window.decorView, "No caption").performClick()
+        until("that one alone") { asked.any { it.first == "/frame/file" } }; ShadowDialog.getLatestDialog().dismiss(); asked.clear()
+        find(a.window.decorView, "Show the pictures").performClick()
         until("the picture") { shot(a.window.decorView, "4-pictures"); "No caption" in texts(a) && asked.any { it.first == "/frame/file+small" } }
         assertTrue("small copies only", asked.none { it.first == "/frame/file" })
+
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(all(a.window.decorView).any { it.contentDescription == "Hide them again" })
+        screen.pause().stop()
+        assertTrue(all(a.window.decorView).any { it.contentDescription == "Show the pictures" })
+        screen.start().resume()
 
         // A long press: its caption, proposed by the model, kept once accepted.
         find(a.window.decorView, "No caption").performLongClick(); shadowOf(Looper.getMainLooper()).idle(); shot(dialog, "5-menu")

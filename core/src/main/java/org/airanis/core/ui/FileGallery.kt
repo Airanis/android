@@ -55,9 +55,10 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.UUID
 
-/** A file of the library, the creations or the vault, as the gallery shows it. [load] blocks (network, decryption). */
+/** A file of the library, the creations or the vault, as the gallery shows it. [load] blocks (network, decryption).
+ *  [veiled]: its picture is neither shown nor read before a touch, which then opens this one alone. */
 class GalleryFile(val key: String, val name: String, val type: String, val size: Long, val at: Long, val detail: String = "",
-                  private val title: String = "", val small: (() -> ByteArray)? = null, val load: () -> ByteArray) {
+                  private val title: String = "", val small: (() -> ByteArray)? = null, val veiled: Boolean = false, val load: () -> ByteArray) {
     /** What is written under it: a caption, else its name. */
     val shown get() = title.ifBlank { name }
     private val ext = name.substringAfterLast('.', "").lowercase()
@@ -205,7 +206,7 @@ internal object FileGallery {
     /** Opens [f] here; swiping goes along those of [files] of its kind. A sound goes to the phone's app for it. */
     fun open(a: AppCompatActivity, files: List<GalleryFile>, f: GalleryFile, folder: String = "airanis-library") {
         val family = f.page.family
-        if (family != null) { val near = files.filter { it.page.family == family }; MediaViewer.show(a, near.map { it.page }, near.indexOf(f), folder); return }
+        if (family != null) { val near = if (f.veiled) listOf(f) else files.filter { it.page.family == family }; MediaViewer.show(a, near.map { it.page }, near.indexOf(f), folder); return }
         a.lifecycleScope.launch(Dispatchers.IO) {
             val copy = runCatching { Files.cached(a, f.fileName, f.load(), folder) }.getOrNull()
             withContext(Dispatchers.Main) { if (copy == null) Notice.makeText(a, R.string.airanis_unavailable, Toast.LENGTH_LONG).show() else Files.open(a, copy, f.type) }
@@ -274,11 +275,11 @@ internal object FileGallery {
     /** A square that asks for its picture when it comes on screen. */
     private class Tile(c: Context, private val f: GalleryFile) : FrameLayout(c), ViewTreeObserver.OnPreDrawListener {
         private val icon = ImageView(c).apply {
-            setImageResource(when { f.isImage -> R.drawable.airanis_ic_image; f.isVideo -> R.drawable.airanis_ic_video; f.isSound -> R.drawable.airanis_ic_play; else -> R.drawable.airanis_ic_file })
+            setImageResource(when { f.veiled -> R.drawable.airanis_ic_eye_off; f.isImage -> R.drawable.airanis_ic_image; f.isVideo -> R.drawable.airanis_ic_video; f.isSound -> R.drawable.airanis_ic_play; else -> R.drawable.airanis_ic_file })
             setColorFilter(Ui.muted(c))
         }
         private val type = Ui.text(c, f.label, Ui.T.CAPTION, Ui.muted(c), 1).apply { setPadding(Ui.dp(c, 8), 0, 0, Ui.dp(c, 6)) }
-        private var asked = !Thumbs.drawable(f)
+        private var asked = f.veiled || !Thumbs.drawable(f)
         @Volatile private var here = false
         private val rect = Rect()
 
@@ -287,7 +288,7 @@ internal object FileGallery {
             clipToOutline = true
             addView(icon, LayoutParams(Ui.dp(c, 32), Ui.dp(c, 32), Gravity.CENTER))
             addView(type, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
-            Thumbs.ready(f)?.let { asked = true; show(it) }
+            if (!f.veiled) Thumbs.ready(f)?.let { asked = true; show(it) }
         }
 
         override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w), MeasureSpec.EXACTLY))
