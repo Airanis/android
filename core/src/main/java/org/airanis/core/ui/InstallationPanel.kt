@@ -27,6 +27,8 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
     private var models: Models? = null
     private var groups: List<Group>? = null
     private var limits: Limits? = null
+    private var state: List<ServerAdmin.Check>? = null
+    private var allChecks = false
     private var loading = true
     private var failed: String? = null
     private var watching = false
@@ -36,13 +38,15 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
         a.lifecycleScope.launch(Dispatchers.IO) {
             val m = runCatching { ServerAdmin.models() }; val l = runCatching { ServerAdmin.limits() }
             withContext(Dispatchers.Main) { models = m.getOrNull(); limits = l.getOrNull(); failed = m.exceptionOrNull()?.message; loading = false; redraw(); watch() }
+            val c = runCatching { ServerAdmin.state() }.getOrNull()
+            withContext(Dispatchers.Main) { state = c; redraw() }
             // Last: the server asks every group whether it answers.
             val g = runCatching { ServerAdmin.groups() }.getOrNull()
             withContext(Dispatchers.Main) { groups = g; redraw() }
         }
     }
 
-    internal fun show(m: Models?, g: List<Group>?, l: Limits?) { models = m; groups = g; limits = l; loading = false }
+    internal fun show(m: Models?, g: List<Group>?, l: Limits?, c: List<ServerAdmin.Check>? = null) { models = m; groups = g; limits = l; state = c; loading = false }
 
     /** Follows a download while the screen is there. */
     private fun watch() {
@@ -65,9 +69,10 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
     fun render(page: LinearLayout) {
         hint(page, s(R.string.airanis_server_hint))
         if (loading) { page.addView(Ui.group(a, Ui.listRow(a, s(R.string.airanis_loading))), Ui.lp()); return }
-        if (models == null && groups == null && limits == null) {
+        if (models == null && groups == null && limits == null && state == null) {
             page.addView(Ui.group(a, Ui.listRow(a, failed ?: s(R.string.airanis_unavailable))), Ui.lp()); return
         }
+        state?.let { stateRows(page, it) }
         models?.let { modelRows(page, it) }
         groups?.let { toolRows(page, it) }
         limits?.let { limitRows(page, it) }
@@ -89,6 +94,19 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
     private fun backRow(run: () -> Unit) = Ui.listRow(a, s(R.string.airanis_server_back), color = Ui.accent(a), onClick = run)
     private fun field(param: String, label: Int, hint: String = "", value: String = "") =
         JSONObject().put("param", param).put("label", s(label)).put("hint", hint).put("value", value)
+
+    // Its state -------------------------------------------------------------------------------------------------------
+
+    /** What needs a look first; the rest behind one row. */
+    private fun stateRows(page: LinearLayout, checks: List<ServerAdmin.Check>) {
+        val (well, wrong) = checks.partition { it.state == "ok" }
+        page.addView(Ui.section(a, s(R.string.airanis_state)))
+        val rows = wrong.map { Ui.listRow(a, it.title + " · " + s(if (it.state == "bad") R.string.airanis_state_bad else R.string.airanis_state_warn), it.text,
+            color = if (it.state == "bad") Ui.danger(a) else Ui.fg(a)) }.toMutableList()
+        if (well.isNotEmpty()) rows += Ui.listRow(a, if (wrong.isEmpty()) s(R.string.airanis_state_all, well.size) else s(R.string.airanis_state_rest, well.size)) { allChecks = !allChecks; redraw() }
+        if (allChecks) rows += well.map { Ui.listRow(a, it.title, it.text) }
+        page.addView(Ui.group(a, *rows.toTypedArray()), Ui.lp())
+    }
 
     // Models ----------------------------------------------------------------------------------------------------------
 

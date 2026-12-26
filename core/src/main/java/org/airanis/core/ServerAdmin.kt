@@ -25,6 +25,12 @@ object ServerAdmin {
     /** [harness]: the name the gateway gives the assistant's route. */
     data class Limits(val editable: Boolean, val changed: Boolean, val rules: List<Rule>, val harness: String?)
 
+    /** One thing looked at, in the server's own words. [state]: ok, warn or bad. */
+    data class Check(val id: String, val state: String, val title: String, val text: String)
+
+    internal fun checks(j: JSONObject) = objects(j.optJSONArray("checks")).map { Check(it.optString("id"), it.optString("state"), it.optString("title"), it.optString("text")) }
+    fun state(): List<Check>? = read("/admin/state", ::checks)
+
     val QUESTIONS = listOf("^/chat$", "^/ask$")
 
     private val base get() = "${Airanis.config.harnessPath}/admin"

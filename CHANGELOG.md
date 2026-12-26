@@ -13,6 +13,10 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
   memories, vault) and restores what is missing from it. It needs the next version of the server.
 
+### This server
+- Settings, This server: its state (services, disk, last backup, HTTPS certificates, new versions) and what to do when
+  something is wrong. It needs the next version of the server.
+
 ### Files and pictures
 - A picture, a video or a document opened from a conversation: swipe for those before and after it, sent or made. The
   same in the library, the creations and the vault. Videos and documents open in the app.

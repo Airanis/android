@@ -70,8 +70,20 @@ class InstallationTest {
         p = InstallationPanel(a, { it }) { draw() }
         return p to { draw(); rowOf(page, "▸  info")?.performClick(); texts(page) }
     }
-    private fun InstallationPanel.show(m: ServerAdmin.Models?, g: List<ServerAdmin.Group>?, l: ServerAdmin.Limits?) =
-        InstallationPanel::class.java.declaredMethods.first { it.name.startsWith("show") }.apply { isAccessible = true }.invoke(this, m, g, l)
+    private fun InstallationPanel.show(m: ServerAdmin.Models?, g: List<ServerAdmin.Group>?, l: ServerAdmin.Limits?, s: List<ServerAdmin.Check>? = null) =
+        InstallationPanel::class.java.declaredMethods.first { it.name.startsWith("show") && it.parameterCount == 4 }.apply { isAccessible = true }.invoke(this, m, g, l, s)
+
+    @Test fun whatIsWrongFirst() {
+        val (p, shown) = panel()
+        val checks = call<List<ServerAdmin.Check>>("checks", JSONObject("""{"checks": [{"id": "memory", "state": "bad", "title": "memory", "text": "Does not answer."},
+            {"id": "disk", "state": "ok", "title": "Disk", "text": "400 GB free."}]}"""))
+        p.show(null, null, null, checks)
+        val all = shown()
+        assertTrue("Does not answer." in all && "memory · " + c.getString(R.string.airanis_state_bad) in all && c.getString(R.string.airanis_state_rest, 1) in all)
+        assertFalse("400 GB free." in all)
+        p.show(null, null, null, checks.drop(1))
+        assertTrue(c.getString(R.string.airanis_state_all, 1) in shown())
+    }
 
     @Test fun everyPartIsShown() {
         val (p, shown) = panel()

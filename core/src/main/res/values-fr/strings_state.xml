@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings, This server: is all well? (InstallationPanel) -->
+<resources>
+    <string name="airanis_state">État du serveur</string>
+    <string name="airanis_state_warn">À regarder</string>
+    <string name="airanis_state_bad">Problème</string>
+    <string name="airanis_state_all">Tout va bien (%1$d points vérifiés)</string>
+    <string name="airanis_state_rest">Le reste va bien (%1$d)</string>
+</resources>
