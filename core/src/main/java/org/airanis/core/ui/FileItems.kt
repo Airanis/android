@@ -101,7 +101,7 @@ object FileItems {
             if (playingId != id) return@fetch
             val p = f?.let { file -> runCatching { MediaPlayer().apply {
                 setDataSource(file.path); setOnCompletionListener { stop() }; prepare(); start() } }.getOrNull() }
-            if (p == null) { Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show(); stop() } else player = p
+            if (p == null) { Notice.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show(); stop() } else player = p
         }
     }
 

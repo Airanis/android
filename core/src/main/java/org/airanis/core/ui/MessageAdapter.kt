@@ -290,7 +290,7 @@ class MessageAdapter(
                 if (call.ok) Ui.fg(c) else Ui.danger(c)) { detail.visibility = if (detail.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
             list.addView(detail)
         }
-        androidx.appcompat.app.AlertDialog.Builder(c).setTitle(R.string.airanis_tools_used_title)
+        Popup(c).setTitle(R.string.airanis_tools_used_title)
             .setView(android.widget.ScrollView(c).apply { addView(list) })
             .setPositiveButton(android.R.string.ok, null).show()
     }

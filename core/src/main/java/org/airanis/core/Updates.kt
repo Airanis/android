@@ -1,5 +1,7 @@
 package org.airanis.core
 
+import org.airanis.core.ui.Notice
+import org.airanis.core.ui.Popup
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -7,7 +9,6 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.ProgressBar
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import org.json.JSONObject
@@ -62,7 +63,7 @@ object Updates {
             val code = v?.optLong("versionCode") ?: 0
             if (v == null || code <= versionCode(activity) || code == declined.toLong()) {
                 if (manual) activity.runOnUiThread {
-                    if (alive(activity)) Toast.makeText(activity, if (v == null) activity.getString(R.string.airanis_update_unreachable)
+                    if (alive(activity)) Notice.makeText(activity, if (v == null) activity.getString(R.string.airanis_update_unreachable)
                         else activity.getString(R.string.airanis_up_to_date, versionName(activity)), Toast.LENGTH_LONG).show()
                 }
                 return@Thread
@@ -71,13 +72,13 @@ object Updates {
         }.start()
     }
 
-    private fun toast(a: Activity, res: Int) = a.runOnUiThread { if (alive(a)) Toast.makeText(a, res, Toast.LENGTH_LONG).show() }
+    private fun toast(a: Activity, res: Int) = a.runOnUiThread { if (alive(a)) Notice.makeText(a, res, Toast.LENGTH_LONG).show() }
 
     private fun alive(a: Activity) = !a.isFinishing && !a.isDestroyed
 
     private fun offer(a: Activity, v: JSONObject) {
         if (!alive(a)) { lastCheck = 0; return }
-        AlertDialog.Builder(a)
+        Popup(a)
             .setTitle(R.string.airanis_update_title)
             .setMessage(a.getString(R.string.airanis_update_message, v.optString("versionName"), versionName(a),
                 (v.optLong("size") / (1024 * 1024)).coerceAtLeast(1)))
@@ -89,7 +90,7 @@ object Updates {
     private fun canInstall(a: Activity) = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || a.packageManager.canRequestPackageInstalls()
 
     private fun askPermission(a: Activity, v: JSONObject) {
-        AlertDialog.Builder(a)
+        Popup(a)
             .setTitle(R.string.airanis_update_permission_title)
             .setMessage(a.getString(R.string.airanis_update_permission_message, a.getString(R.string.airanis_app_name)))
             .setPositiveButton(R.string.airanis_continue) { _, _ ->
@@ -109,7 +110,7 @@ object Updates {
             setPadding(p, p, p, p)
         }
         var cancelled = false
-        val dialog = AlertDialog.Builder(a)
+        val dialog = Popup(a)
             .setTitle(a.getString(R.string.airanis_update_downloading, v.optString("versionName")))
             .setView(bar).setCancelable(false)
             .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled = true }
@@ -145,7 +146,7 @@ object Updates {
                     cancelled -> file.delete()
                     error != null -> {
                         file.delete(); lastCheck = 0
-                        if (alive(a)) AlertDialog.Builder(a).setTitle(R.string.airanis_update_failed)
+                        if (alive(a)) Popup(a).setTitle(R.string.airanis_update_failed)
                             .setMessage(a.getString(R.string.airanis_update_failed_message, error.message.orEmpty()))
                             .setPositiveButton(android.R.string.ok, null).show()
                     }

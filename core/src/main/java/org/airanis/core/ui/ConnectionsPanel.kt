@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -68,11 +67,11 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
         // Without a server the names hidden from the model stay hidden from the service too, unless the person says so.
         if (local) items += Sheet.item(a.getString(R.string.airanis_connection_real, c.label), R.drawable.airanis_ic_person, active = c.real) {
             if (c.real) act { McpClient.setReal(a, c.id, false); null }
-            else AlertDialog.Builder(a).setMessage(a.getString(R.string.airanis_connection_real_confirm, c.label))
+            else Popup(a).setMessage(a.getString(R.string.airanis_connection_real_confirm, c.label))
                 .setPositiveButton(R.string.airanis_connection_real_do) { _, _ -> act { McpClient.setReal(a, c.id, true); null } }.setNegativeButton(android.R.string.cancel, null).show()
         }
         items += Sheet.item(a.getString(R.string.airanis_connection_remove), R.drawable.airanis_ic_delete, danger = true) {
-            AlertDialog.Builder(a).setTitle(c.label).setMessage(if (local) R.string.airanis_connection_remove_local else R.string.airanis_connection_remove_hint)
+            Popup(a, danger = true).setTitle(c.label).setMessage(if (local) R.string.airanis_connection_remove_local else R.string.airanis_connection_remove_hint)
                 .setPositiveButton(R.string.airanis_connection_remove) { _, _ -> act { ConnectionsApi.remove(c.id); null } }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
@@ -87,7 +86,7 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
     }
 
     private fun connect(k: ConnectionsApi.Known) {
-        AlertDialog.Builder(a).setTitle(k.label).setMessage(Uri.parse(k.url).host + "\n\n" + a.getString(if (local) R.string.airanis_connection_warning_local else R.string.airanis_connection_warning) +
+        Popup(a).setTitle(k.label).setMessage(Uri.parse(k.url).host + "\n\n" + a.getString(if (local) R.string.airanis_connection_warning_local else R.string.airanis_connection_warning) +
             when { k.key.isNotEmpty() -> "\n\n" + a.getString(R.string.airanis_connector_key_hint); k.signIn -> "\n\n" + a.getString(R.string.airanis_connector_account); else -> "" })
             .apply { if (k.key.isNotEmpty()) setNeutralButton(R.string.airanis_connector_key_get) { _, _ -> runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(k.key))) } } }
             .setNegativeButton(android.R.string.cancel, null)
@@ -105,7 +104,7 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
         val fields = listOf(field("url", R.string.airanis_connection_url, "https://mcp.example.org/mcp"), field("label", R.string.airanis_connection_name),
             field("token", R.string.airanis_connection_key)) +
             if (signIn) listOf(field("client_id", R.string.airanis_connection_client, if (local) a.getString(R.string.airanis_connection_redirect, McpClient.REDIRECT) else ""), field("client_secret", R.string.airanis_connection_secret)) else emptyList()
-        AlertDialog.Builder(a).setTitle(R.string.airanis_connection_add).setMessage(if (local) R.string.airanis_connection_warning_local else R.string.airanis_connection_warning)
+        Popup(a).setTitle(R.string.airanis_connection_add).setMessage(if (local) R.string.airanis_connection_warning_local else R.string.airanis_connection_warning)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.airanis_connection_go_on) { _, _ ->
                 Forms.ask(a, a.getString(R.string.airanis_connection_add), fields, JSONObject()) { form ->
@@ -122,7 +121,7 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
             withContext(Dispatchers.Main) {
                 busy = false
                 if (a.isFinishing) return@withContext
-                done.onFailure { Toast.makeText(a, it.message ?: a.getString(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
+                done.onFailure { Notice.makeText(a, it.message ?: a.getString(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
                 redraw(true)
                 // https only (or the home network, without a server): the address comes from the service.
                 done.getOrNull()?.authorize?.takeIf { it.startsWith("https://") || (local && CloudApi.homeHttp(it)) }?.let { page ->

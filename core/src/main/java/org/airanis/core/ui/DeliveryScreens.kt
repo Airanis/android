@@ -10,7 +10,6 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
@@ -89,10 +88,10 @@ object SendTo {
             val targets = runCatching { Connectors.targets() }.getOrNull()?.filter { wanted in it.accepts || (wanted == "image" && "file" in it.accepts) }
             withContext(Dispatchers.Main) {
                 if (targets.isNullOrEmpty()) {
-                    Toast.makeText(a, if (targets == null) R.string.airanis_unavailable else R.string.airanis_send_to_none, Toast.LENGTH_LONG).show()
+                    Notice.makeText(a, if (targets == null) R.string.airanis_unavailable else R.string.airanis_send_to_none, Toast.LENGTH_LONG).show()
                     return@withContext
                 }
-                AlertDialog.Builder(a).setTitle(R.string.airanis_send_to)
+                Popup(a).setTitle(R.string.airanis_send_to)
                     .setItems(targets.map { it.label }.toTypedArray()) { _, i ->
                         val t = targets[i]
                         if (t.where == "device" && !t.target.contains('/')) chooseAction(a, t.target, title, text, files)
@@ -104,7 +103,7 @@ object SendTo {
 
     private fun chooseAction(a: Activity, target: String, title: String, text: String, files: List<Triple<String, String, ByteArray>>) {
         val actions = listOf("notify" to R.string.airanis_send_notify, "show" to R.string.airanis_send_show, "speak" to R.string.airanis_send_speak)
-        AlertDialog.Builder(a).setItems(actions.map { a.getString(it.second) }.toTypedArray()) { _, i ->
+        Popup(a).setItems(actions.map { a.getString(it.second) }.toTypedArray()) { _, i ->
             send(a, target, title, text, actions[i].first, files)
         }.show()
     }
@@ -114,7 +113,7 @@ object SendTo {
         scope.launch(Dispatchers.IO) {
             val r = runCatching { Connectors.send(target, title, text, action, files) }
             withContext(Dispatchers.Main) {
-                Toast.makeText(a, r.getOrNull()?.ifBlank { null } ?: a.getString(if (r.isSuccess) R.string.airanis_sent else R.string.airanis_unavailable),
+                Notice.makeText(a, r.getOrNull()?.ifBlank { null } ?: a.getString(if (r.isSuccess) R.string.airanis_sent else R.string.airanis_unavailable),
                     Toast.LENGTH_LONG).show()
             }
         }
@@ -137,7 +136,7 @@ class DeviceSettingsActivity : AppCompatActivity() {
         page.addView(Ui.group(c,
             Ui.listRow(c, getString(R.string.airanis_device_name), Connectors.name) {
                 val field = Ui.field(c, getString(R.string.airanis_device_name), Connectors.name)
-                AlertDialog.Builder(c).setTitle(R.string.airanis_device_name).setView(field)
+                Popup(c).setTitle(R.string.airanis_device_name).setView(field)
                     .setPositiveButton(android.R.string.ok) { _, _ -> if (field.text.isNotBlank()) Connectors.name = field.text.toString(); announce(); render() }
                     .setNegativeButton(android.R.string.cancel, null).show()
             },

@@ -185,7 +185,7 @@ class ArtifactActivity : AppCompatActivity() {
     /** A chat with the artifacts tools, about this one: the assistant reads it and changes it (a version each time). */
     private fun work() {
         val a = artifact ?: return
-        if (!org.airanis.core.Auth(this).isSignedIn) { Toast.makeText(this, R.string.airanis_sign_in_first, Toast.LENGTH_SHORT).show(); return }
+        if (!org.airanis.core.Auth(this).isSignedIn) { Notice.makeText(this, R.string.airanis_sign_in_first, Toast.LENGTH_SHORT).show(); return }
         ChatActivity.discuss(this, JSONObject().put("title", a.optString("title"))
             .put("context", getString(R.string.airanis_artifact_work_context, a.optString("title"), a.optString("id"), label(this, type())))
             .put("tools", JSONArray().put("artifacts")))
@@ -213,7 +213,7 @@ class ArtifactActivity : AppCompatActivity() {
             }
             items += Sheet.item(getString(R.string.airanis_artifact_copy_link), R.drawable.airanis_ic_copy) {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(a.optString("title"), pub.optString("url")))
-                Toast.makeText(this, R.string.airanis_copied, Toast.LENGTH_SHORT).show()
+                Notice.makeText(this, R.string.airanis_copied, Toast.LENGTH_SHORT).show()
             }
             if (pub.optInt("version") != last) items += Sheet.item(getString(R.string.airanis_artifact_republish, last), R.drawable.airanis_ic_refresh) { publish() }
             items += Sheet.item(getString(R.string.airanis_artifact_unpublish), R.drawable.airanis_ic_delete, danger = true) { unpublish() }
@@ -225,18 +225,18 @@ class ArtifactActivity : AppCompatActivity() {
 
     /** Publishes the latest version (synced first: the server publishes what it has); the link is copied. */
     private fun publish() {
-        Toast.makeText(this, R.string.airanis_artifact_publishing, Toast.LENGTH_SHORT).show()
+        Notice.makeText(this, R.string.airanis_artifact_publishing, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch(Dispatchers.IO) {
             val got = runCatching { store.sync(); org.airanis.core.HarnessApi.publish(id) }
             runCatching { store.sync() }
             withContext(Dispatchers.Main) {
                 got.onSuccess { p ->
                     (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(artifact?.optString("title"), p.optString("url")))
-                    Toast.makeText(c(), getString(R.string.airanis_artifact_published, p.optString("url")), Toast.LENGTH_LONG).show()
+                    Notice.makeText(c(), getString(R.string.airanis_artifact_published, p.optString("url")), Toast.LENGTH_LONG).show()
                     store.get(id)?.let { artifact = it; paint() }
                 }.onFailure { e ->
                     val off = (e as? org.airanis.core.ApiError)?.status == 404
-                    Toast.makeText(c(), if (off) getString(R.string.airanis_artifact_publish_off) else getString(R.string.airanis_artifact_publish_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
+                    Notice.makeText(c(), if (off) getString(R.string.airanis_artifact_publish_off) else getString(R.string.airanis_artifact_publish_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -247,8 +247,8 @@ class ArtifactActivity : AppCompatActivity() {
             val got = runCatching { org.airanis.core.HarnessApi.unpublish(id) }
             runCatching { store.sync() }
             withContext(Dispatchers.Main) {
-                if (got.isSuccess) { Toast.makeText(c(), R.string.airanis_artifact_unpublished, Toast.LENGTH_SHORT).show(); store.get(id)?.let { artifact = it; paint() } }
-                else Toast.makeText(c(), getString(R.string.airanis_artifact_publish_failed, got.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_LONG).show()
+                if (got.isSuccess) { Notice.makeText(c(), R.string.airanis_artifact_unpublished, Toast.LENGTH_SHORT).show(); store.get(id)?.let { artifact = it; paint() } }
+                else Notice.makeText(c(), getString(R.string.airanis_artifact_publish_failed, got.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -267,7 +267,7 @@ class ArtifactActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 val fresh = store.get(id) ?: s?.artifact
                 if (fresh == null) {
-                    if (artifact == null || s != null) { Toast.makeText(c(), R.string.airanis_artifact_missing, Toast.LENGTH_LONG).show(); finish() }
+                    if (artifact == null || s != null) { Notice.makeText(c(), R.string.airanis_artifact_missing, Toast.LENGTH_LONG).show(); finish() }
                     return@withContext
                 }
                 // Drawn again for a new version, or for what was done on another device (never over what is done here).
@@ -334,7 +334,7 @@ class ArtifactActivity : AppCompatActivity() {
                 if (changed == text) return@button
                 artifact?.let { store.addVersion(it, changed, getString(R.string.airanis_artifact_note_edited)) }
                 shown = 0; editor = null; paint(); syncSoon()
-                Toast.makeText(c, R.string.airanis_artifact_saved, Toast.LENGTH_SHORT).show()
+                Notice.makeText(c, R.string.airanis_artifact_saved, Toast.LENGTH_SHORT).show()
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(c, 10) })
         }, Ui.lp())
     }
@@ -360,7 +360,7 @@ class ArtifactActivity : AppCompatActivity() {
     private fun copy() {
         val text = editor?.text?.toString() ?: current()?.optString("content") ?: return
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(artifact?.optString("title"), text))
-        Toast.makeText(this, R.string.airanis_copied, Toast.LENGTH_SHORT).show()
+        Notice.makeText(this, R.string.airanis_copied, Toast.LENGTH_SHORT).show()
     }
 
     /** As a file other apps open (a page in the browser, an .svg, a .md…). */

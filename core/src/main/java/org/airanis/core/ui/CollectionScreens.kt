@@ -10,7 +10,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +37,7 @@ internal object OpenCollections {
         }
         val keep = androidx.appcompat.widget.SwitchCompat(a).apply { text = a.getString(R.string.airanis_col_fingerprint_keep); isChecked = true; setTextColor(Ui.fg(a)) }
         var busy = false
-        fun say(m: String) = Toast.makeText(a, m, Toast.LENGTH_LONG).show()
+        fun say(m: String) = Notice.makeText(a, m, Toast.LENGTH_LONG).show()
         fun open(secret: String, kept: Boolean) {
             if (secret.isEmpty() || busy) return
             busy = true
@@ -105,7 +104,7 @@ internal object AddToCollection {
     /** The name of a new collection. */
     fun name(a: Activity, then: (String) -> Unit) {
         val field = Ui.field(a, a.getString(R.string.airanis_col_name)).apply { isSingleLine = true }
-        AlertDialog.Builder(a).setTitle(R.string.airanis_col_new).setView(padded(a, field)).setPositiveButton(android.R.string.ok) { _, _ ->
+        Popup(a).setTitle(R.string.airanis_col_new).setView(padded(a, field)).setPositiveButton(android.R.string.ok) { _, _ ->
             field.text.toString().trim().takeIf { it.isNotEmpty() }?.let(then) }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
@@ -116,7 +115,7 @@ internal object AddToCollection {
             withContext(Dispatchers.IO) {
                 for (p in pictures) runCatching { kept = PictureCollections.add(group, kept, create && added == 0, p()); added++ }.onFailure { why = it.message.orEmpty() }
             }
-            Toast.makeText(app, listOf(if (added > 0) app.resources.getQuantityString(R.plurals.airanis_col_added, added, added, kept) else "",
+            Notice.makeText(app, listOf(if (added > 0) app.resources.getQuantityString(R.plurals.airanis_col_added, added, added, kept) else "",
                 if (added < pictures.size) why.ifBlank { app.getString(R.string.airanis_unavailable) } else "").filter { it.isNotBlank() }.joinToString(" "), Toast.LENGTH_LONG).show()
             if (added > 0) done()
         }
@@ -188,7 +187,7 @@ class CollectionActivity : AppCompatActivity() {
         if (uris.isNotEmpty()) AddToCollection.put(this, group, name, false, uris.map { u -> { Files.read(applicationContext, u) } }) { refresh() }
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun toast(text: String) = Notice.makeText(this, text, Toast.LENGTH_LONG).show()
     private fun id(f: GalleryFile) = f.key.removePrefix("col:$group:$name:")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -299,7 +298,7 @@ class CollectionActivity : AppCompatActivity() {
                 wait.visibility = View.GONE
             }
         }
-        AlertDialog.Builder(c).setTitle(R.string.airanis_col_caption).setView(AddToCollection.padded(c, Ui.column(c).apply {
+        Popup(c).setTitle(R.string.airanis_col_caption).setView(AddToCollection.padded(c, Ui.column(c).apply {
             addView(text, Ui.lp())
             addView(Ui.row(c).apply { setPadding(0, Ui.dp(c, 10), 0, 0); addView(Ui.chip(c, getString(R.string.airanis_col_caption_make), false) { propose() }, Ui.lp(-2)); addView(wait, Ui.lp(-2).apply { marginStart = Ui.dp(c, 12) }) }, Ui.lp())
         })).setPositiveButton(R.string.airanis_save) { _, _ -> val said = text.text.toString(); does({ PictureCollections.caption(group, name, id, said); "" }) }

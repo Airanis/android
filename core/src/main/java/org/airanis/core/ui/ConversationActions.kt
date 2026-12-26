@@ -1,7 +1,6 @@
 package org.airanis.core.ui
 
 import android.widget.FrameLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +20,7 @@ import org.airanis.core.R
 object ConversationActions {
     fun menu(a: AppCompatActivity, conv: Conversation, done: (Conversation?) -> Unit) {
         if (conv.isTheirs) {           // its owner's to name, move and delete
-            android.widget.Toast.makeText(a, a.getString(R.string.airanis_shared_by, conv.sharedOwnerName), android.widget.Toast.LENGTH_SHORT).show()
+            Notice.makeText(a, a.getString(R.string.airanis_shared_by, conv.sharedOwnerName), android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         val project = ProjectStore(a).project(conv.projectId)
@@ -73,12 +72,12 @@ object ConversationActions {
         val current = convs.map { it.projectId }.distinct().singleOrNull()
         val labels = listOf(a.getString(R.string.airanis_no_project)) + choices.map { (p, depth) -> "    ".repeat(depth) + p.name }
         val checked = if (current == null) 0 else choices.indexOfFirst { it.first.id == current } + 1
-        AlertDialog.Builder(a).setTitle(R.string.airanis_move_to_project)
+        Popup(a).setTitle(R.string.airanis_move_to_project)
             .setSingleChoiceItems(labels.toTypedArray(), checked) { d, i ->
                 d.dismiss()
                 val target = if (i == 0) null else choices[i - 1].first.id
                 val moved = convs.map { save(a, it.copy(projectId = target)) }
-                android.widget.Toast.makeText(a, if (target == null) a.getString(R.string.airanis_moved_out)
+                Notice.makeText(a, if (target == null) a.getString(R.string.airanis_moved_out)
                     else a.getString(R.string.airanis_moved_to, choices[i - 1].first.name), android.widget.Toast.LENGTH_SHORT).show()
                 done(moved)
             }.setNegativeButton(android.R.string.cancel, null).show()
@@ -87,7 +86,7 @@ object ConversationActions {
     /** A new project named after the conversation, the conversation in it; then its settings, to write its instructions. */
     fun toProject(a: AppCompatActivity, conv: Conversation, done: (Conversation) -> Unit) {
         val field = Ui.field(a, a.getString(R.string.airanis_project_name), conv.title.take(60))
-        AlertDialog.Builder(a).setTitle(R.string.airanis_make_project).setMessage(R.string.airanis_make_project_hint)
+        Popup(a).setTitle(R.string.airanis_make_project).setMessage(R.string.airanis_make_project_hint)
             .setView(FrameLayout(a).apply { setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0); addView(field) })
             .setPositiveButton(R.string.airanis_create) { _, _ ->
                 val name = field.text.toString().trim().ifBlank { a.getString(R.string.airanis_untitled) }
@@ -107,7 +106,7 @@ object ConversationActions {
 
     fun rename(a: AppCompatActivity, conv: Conversation, done: (Conversation) -> Unit) {
         val field = Ui.field(a, a.getString(R.string.airanis_title), conv.title)
-        AlertDialog.Builder(a).setTitle(R.string.airanis_rename)
+        Popup(a).setTitle(R.string.airanis_rename)
             .setView(FrameLayout(a).apply { setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0); addView(field) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val t = field.text.toString().trim()
@@ -116,7 +115,7 @@ object ConversationActions {
     }
 
     fun delete(a: AppCompatActivity, conv: Conversation, done: () -> Unit) {
-        AlertDialog.Builder(a).setMessage(if (org.airanis.core.Sharing.isShared(a, conv)) R.string.airanis_delete_shared_confirm else R.string.airanis_delete_confirm)
+        Popup(a, danger = true).setMessage(if (org.airanis.core.Sharing.isShared(a, conv)) R.string.airanis_delete_shared_confirm else R.string.airanis_delete_confirm)
             .setPositiveButton(R.string.airanis_delete) { _, _ ->
                 val store = ConversationStore(a)
                 store.delete(conv.id)

@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -172,7 +171,7 @@ class JobsActivity : AppCompatActivity() {
         if (j.failed) section(getString(R.string.airanis_job_error), listOf(j.message, j.result).filter { it.isNotBlank() }.distinct().joinToString("\n"))
         else section(getString(R.string.airanis_job_result), listOf(j.message, j.result).filter { it.isNotBlank() }.distinct().joinToString("\n\n"))
         if (j.conversation.isNotBlank() && !chatKnown(j)) section("", getString(R.string.airanis_job_chat_gone))
-        val b = AlertDialog.Builder(c).setTitle(listOf(j.heading, j.subject).filter { it.isNotBlank() }.joinToString(" — "))
+        val b = Popup(c).setTitle(listOf(j.heading, j.subject).filter { it.isNotBlank() }.joinToString(" — "))
             .setMessage(text).setPositiveButton(android.R.string.ok, null)
         if (chatKnown(j)) b.setNeutralButton(R.string.airanis_job_open_chat) { _, _ -> ChatActivity.open(c, j.conversation) }
         if (!j.running) b.setNegativeButton(R.string.airanis_jobs_forget) { _, _ -> clear(j.id) }
@@ -235,7 +234,7 @@ class ScheduledTasksActivity : AppCompatActivity() {
             Sheet.item(getString(R.string.airanis_run_now), R.drawable.airanis_ic_send) {
                 lifecycleScope.launch(Dispatchers.IO) {
                     val ok = runCatching { store.sync(); ScheduledTaskStore.runNow(t.id) }.isSuccess
-                    withContext(Dispatchers.Main) { android.widget.Toast.makeText(this@ScheduledTasksActivity,
+                    withContext(Dispatchers.Main) { Notice.makeText(this@ScheduledTasksActivity,
                         if (ok) R.string.airanis_run_started else R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show() }
                 }
             },
@@ -249,7 +248,7 @@ class ScheduledTasksActivity : AppCompatActivity() {
             }
         })
         items += Sheet.item(getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) {
-            AlertDialog.Builder(this).setMessage(R.string.airanis_scheduled_delete_confirm)
+            Popup(this, danger = true).setMessage(R.string.airanis_scheduled_delete_confirm)
                 .setPositiveButton(R.string.airanis_delete) { _, _ -> store.delete(t.id); changed() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
@@ -304,12 +303,12 @@ class ScheduledTasksActivity : AppCompatActivity() {
         box.addView(freq, Ui.lp().apply { topMargin = Ui.dp(c, 12) })
         box.addView(whenRow, Ui.lp().apply { topMargin = Ui.dp(c, 10) })
         refresh()
-        AlertDialog.Builder(c).setTitle(if (t == null) R.string.airanis_scheduled_new else R.string.airanis_scheduled_edit)
+        Popup(c).setTitle(if (t == null) R.string.airanis_scheduled_new else R.string.airanis_scheduled_edit)
             .setView(android.widget.ScrollView(c).apply { addView(box) })
             .setPositiveButton(R.string.airanis_save) { _, _ ->
                 val p = prompt.text.toString().trim()
                 if (p.isEmpty() || (task.frequency == "weekly" && task.weekdays.isEmpty())) {
-                    android.widget.Toast.makeText(c, R.string.airanis_scheduled_incomplete, android.widget.Toast.LENGTH_LONG).show()
+                    Notice.makeText(c, R.string.airanis_scheduled_incomplete, android.widget.Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 // A changed schedule starts again from now: lastRunAt is kept, the harness computes the next run.

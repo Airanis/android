@@ -141,7 +141,7 @@ class QuickCapture(private val a: AppCompatActivity) {
                         is HarnessApi.Event.Failed -> failed = e.message
                         is HarnessApi.Event.Done -> {}
                         is HarnessApi.Event.Ask -> {}       // a quick capture opens nothing: the answer says what to do
-                        is HarnessApi.Event.Device -> a.runOnUiThread { android.widget.Toast.makeText(a, org.airanis.core.DeviceActions.run(a, e.action), android.widget.Toast.LENGTH_SHORT).show() }
+                        is HarnessApi.Event.Device -> a.runOnUiThread { Notice.makeText(a, org.airanis.core.DeviceActions.run(a, e.action), android.widget.Toast.LENGTH_SHORT).show() }
                         is HarnessApi.Event.Made -> {}      // kept in the Creations; the answer says so
                         is HarnessApi.Event.Called -> {}
                         is HarnessApi.Event.Shown -> {}       // drawn in the chat; here the answer is spoken

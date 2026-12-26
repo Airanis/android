@@ -1,12 +1,12 @@
 package org.airanis.core
 
+import org.airanis.core.ui.Popup
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -43,7 +43,7 @@ object CrashLog {
             setText(text); setTextIsSelectable(true); textSize = 11f
             val pad = (16 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 2, pad, pad / 2)
         }
-        AlertDialog.Builder(a).setTitle(R.string.airanis_crash_title)
+        Popup(a).setTitle(R.string.airanis_crash_title)
             .setView(ScrollView(a).apply { addView(view) })
             .setPositiveButton(R.string.airanis_crash_copy) { _, _ ->
                 a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("crash", text))

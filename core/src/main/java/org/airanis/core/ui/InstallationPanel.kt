@@ -3,7 +3,6 @@ package org.airanis.core.ui
 import android.text.format.Formatter
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +72,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
         if (!c.on) { hint(page, s(R.string.airanis_care_off)); return }
         if (c.last?.busy == true) return
         fun row(what: String, label: Int, confirm: Int) = Ui.listRow(a, s(label), color = Ui.accent(a)) {
-            AlertDialog.Builder(a).setTitle(label).setMessage(confirm).setNegativeButton(android.R.string.cancel, null).setPositiveButton(label) { _, _ ->
+            Popup(a).setTitle(label).setMessage(confirm).setNegativeButton(android.R.string.cancel, null).setPositiveButton(label) { _, _ ->
                 act({ ServerAdmin.state()?.let { state = it.first; care = it.second } }) { ServerAdmin.care(what) }
             }.show()
         }
@@ -118,7 +117,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
             val done = runCatching(call)
             runCatching(again)
             withContext(Dispatchers.Main) {
-                done.onFailure { Toast.makeText(a, it.message ?: s(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
+                done.onFailure { Notice.makeText(a, it.message ?: s(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
                 redraw(); watch(); follow()
             }
         }
@@ -176,7 +175,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
             return
         }
         val on = BooleanArray(names.size) { names[it] in m.offered }
-        AlertDialog.Builder(a).setTitle(R.string.airanis_server_offered)
+        Popup(a).setTitle(R.string.airanis_server_offered)
             .setMultiChoiceItems(names.map(label).toTypedArray(), on) { _, i, v -> on[i] = v }
             .setPositiveButton(android.R.string.ok) { _, _ -> done(names.filterIndexed { i, _ -> on[i] }) }
             .setNegativeButton(android.R.string.cancel, null).show()
@@ -226,7 +225,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
         val now = key(g.profiles)
         val items = who.map { (k, label) -> Sheet.item(s(label), R.drawable.airanis_ic_check, active = k == now) { if (k != now) toolAct { ServerAdmin.allow(g.id, list(k)) } } }.toMutableList()
         if (g.added) items += Sheet.item(s(R.string.airanis_connection_remove), R.drawable.airanis_ic_delete, danger = true) {
-            AlertDialog.Builder(a).setTitle(s(R.string.airanis_server_remove, g.label))
+            Popup(a, danger = true).setTitle(s(R.string.airanis_server_remove, g.label))
                 .setPositiveButton(R.string.airanis_connection_remove) { _, _ -> toolAct { ServerAdmin.resetGroup(g.id) } }
                 .setNegativeButton(android.R.string.cancel, null).show()
         } else if (g.changed) items += Sheet.item(s(R.string.airanis_server_back), R.drawable.airanis_ic_refresh) { toolAct { ServerAdmin.resetGroup(g.id) } }
@@ -237,7 +236,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
         .put("choices", JSONArray(choices.map { (value, text) -> JSONObject().put("label", text).put("value", value) }))
 
     private fun add() {
-        AlertDialog.Builder(a).setTitle(R.string.airanis_server_add).setMessage(R.string.airanis_server_add_hint)
+        Popup(a).setTitle(R.string.airanis_server_add).setMessage(R.string.airanis_server_add_hint)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.airanis_connection_go_on) { _, _ ->
                 Forms.ask(a, s(R.string.airanis_server_add), listOf(field("url", R.string.airanis_connection_url, "http://127.0.0.1:8412/sse"), field("label", R.string.airanis_connection_name),
@@ -289,7 +288,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
         Forms.ask(a, s(if (r == null) R.string.airanis_limit_add else R.string.airanis_limit_change), listOf(choice("what", R.string.airanis_limit_what, kinds, kind), choice("who", R.string.airanis_limit_who, people, now),
             number("minute", R.string.airanis_limit_minute, r?.perMinute), number("day", R.string.airanis_limit_day, r?.perDay), number("month", R.string.airanis_limit_month, r?.perMonth)), JSONObject()) { f ->
             val rule = rule(l, r, kind, f)
-            if (rule == null) Toast.makeText(a, R.string.airanis_limit_need, Toast.LENGTH_LONG).show()
+            if (rule == null) Notice.makeText(a, R.string.airanis_limit_need, Toast.LENGTH_LONG).show()
             else limitAct { ServerAdmin.setLimits(if (r == null) l.rules + rule else l.rules.map { if (it === r) rule else it }) }
         }
     }

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import org.airanis.core.Auth
 import org.airanis.core.Background
@@ -66,17 +65,17 @@ class HomeWidgetsActivity : AppCompatActivity() {
 
     private fun menu(w: HomeWidget) = Sheet.show(this, w.title, listOf(
         Sheet.item(getString(R.string.airanis_widget_place), R.drawable.airanis_ic_add) {
-            if (!HomeWidgets.place(this, w.id)) Toast.makeText(this, R.string.airanis_widget_by_hand, Toast.LENGTH_LONG).show() },
+            if (!HomeWidgets.place(this, w.id)) Notice.makeText(this, R.string.airanis_widget_by_hand, Toast.LENGTH_LONG).show() },
         Sheet.item(getString(R.string.airanis_modify), R.drawable.airanis_ic_edit) { ask(w.title, w) },
         Sheet.item(getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) {
-            AlertDialog.Builder(this).setMessage(getString(R.string.airanis_widget_delete_confirm, w.title))
+            Popup(this, danger = true).setMessage(getString(R.string.airanis_widget_delete_confirm, w.title))
                 .setPositiveButton(R.string.airanis_delete) { _, _ -> HomeWidgets.delete(this, w.id); render() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }))
 
     /** A chat with the sentence begun; to change one, with what it is made of (the assistant gives it back whole). */
     private fun ask(title: String, w: HomeWidget? = null) {
-        if (!Auth(this).isSignedIn) { Toast.makeText(this, R.string.airanis_sign_in_first, Toast.LENGTH_SHORT).show(); return }
+        if (!Auth(this).isSignedIn) { Notice.makeText(this, R.string.airanis_sign_in_first, Toast.LENGTH_SHORT).show(); return }
         if (w == null) ChatActivity.write(this, getString(R.string.airanis_widget_new_prompt))
         else ChatActivity.discuss(this, JSONObject().put("title", title).put("tools", org.json.JSONArray().put("phone"))
             .put("context", getString(R.string.airanis_widget_change_context, JSONObject().put("title", w.title).put("blocks", org.json.JSONArray(w.blocks)).toString())),
@@ -94,7 +93,7 @@ class HomeWidgetActActivity : Activity() {
             "tick" -> {
                 val store = TaskStore(this)
                 store.task(a.optString("id"))?.let { store.save(it.copy(done = true)); Background.syncSoon(this) }
-                Toast.makeText(this, R.string.airanis_widget_ticked, Toast.LENGTH_SHORT).show()
+                Notice.makeText(this, R.string.airanis_widget_ticked, Toast.LENGTH_SHORT).show()
             }
             "open" -> open(a)
         }

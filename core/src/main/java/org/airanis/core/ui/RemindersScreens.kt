@@ -13,7 +13,6 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -113,7 +112,7 @@ class RemindersActivity : AppCompatActivity() {
     }
 
     private fun delete(r: Reminder) {
-        AlertDialog.Builder(this).setMessage(R.string.airanis_reminder_delete_confirm)
+        Popup(this, danger = true).setMessage(R.string.airanis_reminder_delete_confirm)
             .setPositiveButton(R.string.airanis_delete) { _, _ -> store.delete(r.id); changed() }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -142,7 +141,7 @@ class RemindersActivity : AppCompatActivity() {
             addView(whenRow, Ui.lp())
             addView(Ui.switchRow(c, getString(R.string.airanis_alarm), getString(R.string.airanis_alarm_hint), alarm) { alarm = it }, Ui.lp())
         }
-        AlertDialog.Builder(c).setTitle(if (r == null) R.string.airanis_reminder_new else R.string.airanis_reminder)
+        Popup(c).setTitle(if (r == null) R.string.airanis_reminder_new else R.string.airanis_reminder)
             .setView(box)
             .setPositiveButton(R.string.airanis_save) { _, _ ->
                 val t = text.text.toString().trim()

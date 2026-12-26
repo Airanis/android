@@ -1,5 +1,6 @@
 package org.airanis.core
 
+import org.airanis.core.ui.Notice
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
@@ -75,7 +76,7 @@ class Auth(context: Context) {
         AuthorizationServiceConfiguration.fetchFromIssuer(Uri.parse(cfg.oidcIssuer)) { config, ex ->
             if (config == null || ex != null) {
                 activity.runOnUiThread {
-                    android.widget.Toast.makeText(activity, R.string.airanis_sign_in_unreachable, android.widget.Toast.LENGTH_LONG).show()
+                    Notice.makeText(activity, R.string.airanis_sign_in_unreachable, android.widget.Toast.LENGTH_LONG).show()
                 }
                 return@fetchFromIssuer
             }

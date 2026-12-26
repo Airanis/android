@@ -208,7 +208,7 @@ internal object FileGallery {
         if (family != null) { val near = files.filter { it.page.family == family }; MediaViewer.show(a, near.map { it.page }, near.indexOf(f), folder); return }
         a.lifecycleScope.launch(Dispatchers.IO) {
             val copy = runCatching { Files.cached(a, f.fileName, f.load(), folder) }.getOrNull()
-            withContext(Dispatchers.Main) { if (copy == null) Toast.makeText(a, R.string.airanis_unavailable, Toast.LENGTH_LONG).show() else Files.open(a, copy, f.type) }
+            withContext(Dispatchers.Main) { if (copy == null) Notice.makeText(a, R.string.airanis_unavailable, Toast.LENGTH_LONG).show() else Files.open(a, copy, f.type) }
         }
     }
 
@@ -346,7 +346,7 @@ internal class Selection(private val a: AppCompatActivity, page: LinearLayout, p
     fun toggle(f: GalleryFile) { if (busy) return; if (chosen.remove(f.key) == null) chosen[f.key] = f; draw() }
     fun end() { on = false; chosen.clear(); draw(); marks.forEach { it() } }
 
-    private fun toast(text: String) = Toast.makeText(a, text, Toast.LENGTH_LONG).show()
+    private fun toast(text: String) = Notice.makeText(a, text, Toast.LENGTH_LONG).show()
 
     private fun draw() {
         back.isEnabled = on
@@ -429,7 +429,7 @@ internal class Selection(private val a: AppCompatActivity, page: LinearLayout, p
 
     private fun delete() {
         val names = chosen.values.take(5).joinToString("\n") { it.name } + if (chosen.size > 5) "\n…" else ""
-        androidx.appcompat.app.AlertDialog.Builder(a).setTitle(a.resources.getQuantityString(R.plurals.airanis_select_delete, chosen.size, chosen.size)).setMessage(names)
+        Popup(a, danger = true).setTitle(a.resources.getQuantityString(R.plurals.airanis_select_delete, chosen.size, chosen.size)).setMessage(names)
             .setPositiveButton(R.string.airanis_delete) { _, _ -> each(remove) { _, _ -> end(); changed() } }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -451,7 +451,7 @@ class PickFilesActivity : AppCompatActivity() {
     private var showHidden = false              // what the discreet tools made (Discreet)
     private var hidden = 0
 
-    private fun toast(id: Int) = Toast.makeText(this, id, Toast.LENGTH_LONG).show()
+    private fun toast(id: Int) = Notice.makeText(this, id, Toast.LENGTH_LONG).show()
     private fun note(id: Int) = Ui.text(this, getString(id), Ui.T.SMALL, Ui.muted(this)).apply { setPadding(Ui.dp(this@PickFilesActivity, 6), Ui.dp(this@PickFilesActivity, 4), Ui.dp(this@PickFilesActivity, 6), Ui.dp(this@PickFilesActivity, 12)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -549,7 +549,7 @@ class PickFilesActivity : AppCompatActivity() {
         page.addView(Ui.button(this, getString(R.string.airanis_vault_open)) { unlock(code.text.toString()) }, Ui.lp().apply { topMargin = Ui.dp(this@PickFilesActivity, 10) })
     }
 
-    private fun byFingerprint() = VaultFingerprint.read(this, ::unlock) { m -> if (m != null) Toast.makeText(this, m, Toast.LENGTH_LONG).show() }
+    private fun byFingerprint() = VaultFingerprint.read(this, ::unlock) { m -> if (m != null) Notice.makeText(this, m, Toast.LENGTH_LONG).show() }
 
     private fun unlock(code: String) {
         if (code.isBlank()) return

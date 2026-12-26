@@ -2,7 +2,6 @@ package org.airanis.core.ui
 
 import android.content.Context
 import android.view.Gravity
-import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
 
 /**
@@ -50,7 +49,7 @@ object Forms {
                 }
             }
         }
-        AlertDialog.Builder(c)
+        Popup(c)
             .setTitle(title)
             .setView(android.widget.ScrollView(c).apply { addView(form) })
             .setNegativeButton(android.R.string.cancel, null)

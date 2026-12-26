@@ -12,7 +12,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -182,7 +181,7 @@ object Recorder {
         }
         val ok = runCatching { setUp(MediaRecorder.AudioSource.UNPROCESSED); r.prepare(); r.start() }.isSuccess ||
             runCatching { r.reset(); setUp(MediaRecorder.AudioSource.MIC); r.prepare(); r.start() }.isSuccess
-        if (!ok) { r.release(); f.delete(); Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_LONG).show(); return }
+        if (!ok) { r.release(); f.delete(); Notice.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_LONG).show(); return }
         stopPlaying()
         recorder = r; recording = f; recordingKey = key; startedAt = SystemClock.elapsedRealtime()
         recordingSource = usb?.let { Tuner.Usb.name(c, it) + if (stereo) " · " + c.getString(R.string.airanis_recorder_stereo) else "" }.orEmpty()
@@ -215,7 +214,7 @@ object Recorder {
         player = runCatching { MediaPlayer().apply {
             setDataSource(f.path); setOnCompletionListener { stopPlaying(); changed?.invoke() }; prepare(); start()
         } }.getOrNull()
-        if (player == null) Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show() else playingId = id
+        if (player == null) Notice.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show() else playingId = id
     }
 
     private fun stopPlaying() {
@@ -231,7 +230,7 @@ object Recorder {
         val items = listOf(
             c.getString(R.string.airanis_rename) to {
                 val field = Ui.field(c, "", t.optString("title"))
-                AlertDialog.Builder(c).setTitle(R.string.airanis_rename)
+                Popup(c).setTitle(R.string.airanis_rename)
                     .setView(Ui.column(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -243,10 +242,10 @@ object Recorder {
                     val copy = File(File(c.cacheDir, "airanis-exports").apply { mkdirs() }, safeName(t) + "." + f.extension)
                     f.copyTo(copy, overwrite = true)
                     org.airanis.core.ConversationExport.share(c, copy, "audio/mp4")
-                }.onFailure { Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show() }
+                }.onFailure { Notice.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show() }
             },
             c.getString(R.string.airanis_delete) to {
-                AlertDialog.Builder(c).setMessage(c.getString(R.string.airanis_recorder_delete, t.optString("title")))
+                Popup(c, danger = true).setMessage(c.getString(R.string.airanis_recorder_delete, t.optString("title")))
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.airanis_delete) { _, _ ->
                         if (playingId == id) stopPlaying()
@@ -257,7 +256,7 @@ object Recorder {
                     }.show()
             },
         )
-        AlertDialog.Builder(c).setTitle(t.optString("title")).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Popup(c).setTitle(t.optString("title")).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     // Actions --------------------------------------------------------------------------------------------------------
@@ -292,7 +291,7 @@ object Recorder {
                 val res = o.optJSONArray("results") ?: JSONArray().also { o.put("results", it) }
                 res.put(JSONObject().put("label", label).put("text", text).put("widgets", JSONArray(widgets.map { it.toJson() })))
             }
-            changed?.invoke() ?: Toast.makeText(c, c.getString(R.string.airanis_recorder_done, label), Toast.LENGTH_SHORT).show()
+            changed?.invoke() ?: Notice.makeText(c, c.getString(R.string.airanis_recorder_done, label), Toast.LENGTH_SHORT).show()
         }
     }
 }

@@ -35,7 +35,7 @@ object LegalNotice {
     }
 
     fun show(a: Activity, first: Boolean = false): AlertDialog {
-        val b = AlertDialog.Builder(a).setTitle(R.string.airanis_legal_title).setMessage(R.string.airanis_legal_text)
+        val b = Popup(a).setTitle(R.string.airanis_legal_title).setMessage(R.string.airanis_legal_text)
             .setPositiveButton(if (first) R.string.airanis_legal_accept else android.R.string.ok) { _, _ ->
                 prefs(a).edit().putInt("seen", VERSION).apply()
             }

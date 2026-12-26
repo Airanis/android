@@ -11,7 +11,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -101,7 +100,7 @@ class InterpreterActivity : AppCompatActivity() {
             addView(Ui.chip(c, name(langRight), false) { pick(langRight) { langRight = it; render() } })
             addView(Ui.chip(c, getString(if (server) R.string.airanis_interpreter_voice_server else R.string.airanis_interpreter_voice_phone), server) {
                 if (serverVoice == null && !server) {
-                    android.widget.Toast.makeText(c, R.string.airanis_interpreter_no_server_voice, android.widget.Toast.LENGTH_LONG).show()
+                    Notice.makeText(c, R.string.airanis_interpreter_no_server_voice, android.widget.Toast.LENGTH_LONG).show()
                 } else { server = !server; render() }
             })
         })
@@ -143,7 +142,7 @@ class InterpreterActivity : AppCompatActivity() {
 
     private fun pick(current: String, onPick: (String) -> Unit) {
         val codes = LANGUAGES.sortedBy { name(it) }
-        AlertDialog.Builder(this).setTitle(R.string.airanis_interpreter_language)
+        Popup(this).setTitle(R.string.airanis_interpreter_language)
             .setSingleChoiceItems(codes.map { name(it) }.toTypedArray(), codes.indexOf(current)) { d, i -> d.dismiss(); onPick(codes[i]) }
             .show()
     }
@@ -160,7 +159,7 @@ class InterpreterActivity : AppCompatActivity() {
         l.start(onResult = { heard -> runOnUiThread { heard(lang, heard) } },
             onError = { e -> runOnUiThread {
                 busy = null; render()
-                android.widget.Toast.makeText(this, getString(R.string.airanis_interpreter_not_heard, e), android.widget.Toast.LENGTH_LONG).show()
+                Notice.makeText(this, getString(R.string.airanis_interpreter_not_heard, e), android.widget.Toast.LENGTH_LONG).show()
             } },
             onLevel = {})
     }
@@ -178,7 +177,7 @@ class InterpreterActivity : AppCompatActivity() {
                 said.onSuccess { s ->
                     if (s.isNotBlank()) { turns += Turn(from, to, text, s); say(s, to) }
                 }.onFailure {
-                    android.widget.Toast.makeText(this@InterpreterActivity, getString(R.string.airanis_interpreter_failed, it.message ?: ""), android.widget.Toast.LENGTH_LONG).show()
+                    Notice.makeText(this@InterpreterActivity, getString(R.string.airanis_interpreter_failed, it.message ?: ""), android.widget.Toast.LENGTH_LONG).show()
                 }
                 render()
             }

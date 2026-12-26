@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +176,7 @@ object ProjectActions {
         val choices = ConversationActions.tree(store, except = below)
         val labels = listOf(a.getString(R.string.airanis_top_level)) + choices.map { (x, depth) -> "    ".repeat(depth) + x.name }
         val checked = if (p.parentId == null) 0 else choices.indexOfFirst { it.first.id == p.parentId } + 1
-        AlertDialog.Builder(a).setTitle(R.string.airanis_move_project)
+        Popup(a).setTitle(R.string.airanis_move_project)
             .setSingleChoiceItems(labels.toTypedArray(), checked) { d, i ->
                 d.dismiss()
                 store.save(p.copy(parentId = if (i == 0) null else choices[i - 1].first.id))
@@ -190,10 +189,10 @@ object ProjectActions {
     fun addConversations(a: AppCompatActivity, p: Project, done: () -> Unit) {
         val names = ProjectStore(a).list().associate { it.id to it.name }
         val outside = ConversationStore(a).list().filter { it.projectId != p.id && !it.archived && !it.temporary && !it.isTheirs }
-        if (outside.isEmpty()) { android.widget.Toast.makeText(a, R.string.airanis_no_conversations, android.widget.Toast.LENGTH_SHORT).show(); return }
+        if (outside.isEmpty()) { Notice.makeText(a, R.string.airanis_no_conversations, android.widget.Toast.LENGTH_SHORT).show(); return }
         val picked = BooleanArray(outside.size)
         val labels = outside.map { c -> c.title.ifBlank { a.getString(R.string.airanis_new_chat) } + (names[c.projectId]?.let { " · $it" } ?: "") }
-        AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_add_conversations_to, p.name))
+        Popup(a).setTitle(a.getString(R.string.airanis_add_conversations_to, p.name))
             .setMultiChoiceItems(labels.toTypedArray(), picked) { _, i, on -> picked[i] = on }
             .setPositiveButton(R.string.airanis_add) { _, _ ->
                 outside.filterIndexed { i, _ -> picked[i] }.forEach { ConversationActions.save(a, it.copy(projectId = p.id)) }
@@ -216,12 +215,12 @@ object ProjectActions {
             a.lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() }; runCatching { conversations.sync() } }
             done()
         }
-        val b = AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_delete_project_named, p.name))
+        val b = Popup(a, danger = true).setTitle(a.getString(R.string.airanis_delete_project_named, p.name))
         if (chats.isEmpty()) b.setMessage(R.string.airanis_delete_project_confirm).setPositiveButton(R.string.airanis_delete) { _, _ -> remove(false) }
         else b.setMessage(a.resources.getQuantityString(R.plurals.airanis_delete_project_chats, chats.size, chats.size))
             .setPositiveButton(R.string.airanis_delete_keep_chats) { _, _ -> remove(false) }
             .setNeutralButton(R.string.airanis_delete_with_chats) { _, _ ->
-                AlertDialog.Builder(a).setMessage(a.resources.getQuantityString(R.plurals.airanis_delete_chats_confirm, chats.size, chats.size))
+                Popup(a, danger = true).setMessage(a.resources.getQuantityString(R.plurals.airanis_delete_chats_confirm, chats.size, chats.size))
                     .setPositiveButton(R.string.airanis_delete) { _, _ -> remove(true) }.setNegativeButton(android.R.string.cancel, null).show()
             }
         b.setNegativeButton(android.R.string.cancel, null).show()
@@ -352,7 +351,7 @@ class ProjectEditActivity : AppCompatActivity() {
         page.addView(Ui.section(c, getString(R.string.airanis_parent_project)))
         page.addView(Ui.group(c, Ui.listRow(c, store.project(project.parentId)?.name ?: getString(R.string.airanis_none)) {
             val names = listOf(getString(R.string.airanis_none)) + parents.map { it.name }
-            AlertDialog.Builder(c).setItems(names.toTypedArray()) { _, i ->
+            Popup(c).setItems(names.toTypedArray()) { _, i ->
                 project = project.copy(name = name.text.toString(), instructions = instructions.text.toString(), parentId = if (i == 0) null else parents[i - 1].id); render()
             }.show()
         }), Ui.lp())

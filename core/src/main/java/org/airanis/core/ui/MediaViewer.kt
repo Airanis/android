@@ -108,7 +108,7 @@ object MediaViewer {
             val p = pages[pager.currentItem]
             scope.launch {
                 val f = withContext(Dispatchers.IO) { runCatching { Files.cached(a, p.name.ifBlank { "file" }, adapter.bytes(p), "$elsewhere/${UUID.randomUUID()}") }.getOrNull() }
-                if (f == null) android.widget.Toast.makeText(a, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show() else Files.open(a, f, p.type)
+                if (f == null) Notice.makeText(a, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show() else Files.open(a, f, p.type)
             }
         }
         adapter.outside = ::outside

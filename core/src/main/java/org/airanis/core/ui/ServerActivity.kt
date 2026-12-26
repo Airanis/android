@@ -8,7 +8,6 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +94,7 @@ class ServerActivity : AppCompatActivity() {
         door(R.string.airanis_start_server, getString(R.string.airanis_start_server_hint), Step.SERVER)
         page.addView(note(getString(R.string.airanis_start_unsure), 18, 12), Ui.lp())
         page.addView(Ui.button(c, getString(R.string.airanis_server_none), primaryStyle = false) {
-            AlertDialog.Builder(c).setTitle(R.string.airanis_server_none).setMessage(R.string.airanis_server_none_confirm)
+            Popup(c).setTitle(R.string.airanis_server_none).setMessage(R.string.airanis_server_none_confirm)
                 .setPositiveButton(R.string.airanis_continue) { _, _ -> ServerConfig.saveLocal(c); restart() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }, Ui.lp())
@@ -203,7 +202,7 @@ class ServerActivity : AppCompatActivity() {
                     }.onSuccess { found ->
                         if (found.isEmpty()) fail(getString(R.string.airanis_start_no_model))
                         else if (found.size == 1) keep(url, value, found.first())
-                        else AlertDialog.Builder(c).setTitle(R.string.airanis_start_which)
+                        else Popup(c).setTitle(R.string.airanis_start_which)
                             .setItems(found.toTypedArray()) { _, i -> keep(url, value, found[i]) }
                             .setNegativeButton(android.R.string.cancel, null).show()
                     }
@@ -241,7 +240,7 @@ class ServerActivity : AppCompatActivity() {
         LegalNotice.showOnce(this)
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+    private fun toast(s: String) = Notice.makeText(this, s, Toast.LENGTH_LONG).show()
 
     private fun check(input: String) {
         if (busy) return
@@ -260,7 +259,7 @@ class ServerActivity : AppCompatActivity() {
                     // Where the person will type their password is shown, with a warning when it is another domain.
                     var message = getString(R.string.airanis_server_confirm, host, issuer)
                     if (!ServerConfig.sameDomain(host, issuer)) message += "\n\n" + getString(R.string.airanis_server_other_domain, issuer)
-                    AlertDialog.Builder(this@ServerActivity).setTitle(R.string.airanis_server_choose)
+                    Popup(this@ServerActivity).setTitle(R.string.airanis_server_choose)
                         .setMessage(message)
                         .setPositiveButton(R.string.airanis_continue) { _, _ -> use(found) }
                         .setNegativeButton(android.R.string.cancel, null).show()

@@ -67,7 +67,7 @@ class CapturesActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (shown != null) { shown = null; render() } else @Suppress("DEPRECATION") super.onBackPressed() }
 
-    private fun toast(res: Int, vararg args: Any) = Toast.makeText(this, getString(res, *args), Toast.LENGTH_LONG).show()
+    private fun toast(res: Int, vararg args: Any) = Notice.makeText(this, getString(res, *args), Toast.LENGTH_LONG).show()
 
     private fun clock(ms: Long): String = DateUtils.formatElapsedTime(ms / 1000)
 
@@ -250,7 +250,7 @@ class CapturesActivity : AppCompatActivity() {
 
     private fun rename(k: Capture) {
         val field = Ui.field(this, getString(R.string.airanis_rename), k.title)
-        AlertDialog.Builder(this).setTitle(R.string.airanis_rename).setView(Ui.column(this).apply {
+        Popup(this).setTitle(R.string.airanis_rename).setView(Ui.column(this).apply {
             setPadding(Ui.dp(this@CapturesActivity, 20), Ui.dp(this@CapturesActivity, 8), Ui.dp(this@CapturesActivity, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ ->
             val t = field.text.toString().trim()
@@ -259,7 +259,7 @@ class CapturesActivity : AppCompatActivity() {
     }
 
     private fun delete(k: Capture) {
-        AlertDialog.Builder(this).setMessage(R.string.airanis_capture_delete_confirm)
+        Popup(this, danger = true).setMessage(R.string.airanis_capture_delete_confirm)
             .setPositiveButton(R.string.airanis_delete) { _, _ ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     store.remove(k); runCatching { store.sync() }

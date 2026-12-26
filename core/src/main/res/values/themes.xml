@@ -8,6 +8,7 @@
         <item name="android:fontFamily">@font/inter</item>
         <item name="fontFamily">@font/inter</item>
         <item name="bottomSheetDialogTheme">@style/Theme.Airanis.BottomSheet</item>
+        <item name="alertDialogTheme">@style/Theme.Airanis.Dialog</item>
     </style>
     <style name="Theme.Airanis.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Airanis.BottomSheet</item>
@@ -24,11 +25,84 @@
         <item name="android:fontFamily">@font/inter</item>
         <item name="fontFamily">@font/inter</item>
         <item name="bottomSheetDialogTheme">@style/Theme.Airanis.LightSheet</item>
+        <item name="alertDialogTheme">@style/Theme.Airanis.LightDialog</item>
     </style>
     <style name="Theme.Airanis.LightSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Airanis.LightSheet</item>
     </style>
     <style name="Airanis.LightSheet" parent="Widget.Material3.BottomSheet.Modal">
         <item name="backgroundTint">@color/airanis_light_background</item>
+    </style>
+
+    <!-- Alerts, questions and small forms: ui/Popup.kt makes them, layout/airanis_dialog.xml lays them out. -->
+    <style name="Theme.Airanis.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="alertDialogStyle">@style/Airanis.Dialog</item>
+        <item name="android:windowBackground">@drawable/airanis_dialog_background</item>
+        <item name="android:windowAnimationStyle">@style/Airanis.Dialog.Motion</item>
+        <item name="android:backgroundDimAmount">0.55</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Airanis.Dialog.Button.Main</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Airanis.Dialog.Button</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Airanis.Dialog.Button</item>
+        <item name="colorPrimary">@color/airanis_accent</item>
+        <item name="colorSurface">@color/airanis_surface</item>
+        <item name="colorOnSurface">@color/airanis_on_background</item>
+        <item name="colorOnSurfaceVariant">@color/airanis_muted</item>
+        <item name="colorSecondary">@color/airanis_accent</item>
+        <item name="textColorAlertDialogListItem">@color/airanis_on_background</item>
+        <item name="colorPrimaryContainer">@color/airanis_primary</item>
+        <item name="colorOnPrimaryContainer">@color/airanis_on_primary</item>
+        <item name="colorSecondaryContainer">@color/airanis_surface2</item>
+        <item name="colorOnSecondaryContainer">@color/airanis_on_background</item>
+    </style>
+    <style name="Theme.Airanis.LightDialog" parent="Theme.Airanis.Dialog">
+        <item name="android:windowBackground">@drawable/airanis_light_dialog_background</item>
+        <item name="android:backgroundDimAmount">0.35</item>
+        <item name="colorPrimary">@color/airanis_light_accent</item>
+        <item name="colorSurface">@color/airanis_light_background</item>
+        <item name="colorOnSurface">@color/airanis_light_on_background</item>
+        <item name="colorOnSurfaceVariant">@color/airanis_light_muted</item>
+        <item name="colorSecondary">@color/airanis_light_accent</item>
+        <item name="textColorAlertDialogListItem">@color/airanis_light_on_background</item>
+        <item name="colorPrimaryContainer">@color/airanis_light_primary</item>
+        <item name="colorOnPrimaryContainer">@color/airanis_light_on_primary</item>
+        <item name="colorSecondaryContainer">@color/airanis_light_surface2</item>
+        <item name="colorOnSecondaryContainer">@color/airanis_light_on_background</item>
+    </style>
+    <style name="Airanis.Dialog" parent="MaterialAlertDialog.Material3">
+        <item name="android:layout">@layout/airanis_dialog</item>
+    </style>
+    <style name="Airanis.Dialog.Motion" parent="">
+        <item name="android:windowEnterAnimation">@anim/airanis_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/airanis_dialog_out</item>
+    </style>
+    <style name="Airanis.Dialog.Title" parent="">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:fontFamily">@font/source_serif</item>
+        <item name="fontFamily">@font/source_serif</item>
+    </style>
+    <style name="Airanis.Dialog.Text" parent="">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:lineSpacingMultiplier">1.18</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+    </style>
+    <style name="Airanis.Dialog.Button" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:minWidth">72dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:maxLines">2</item>
+        <item name="backgroundTint">?attr/colorSecondaryContainer</item>
+        <item name="android:textColor">?attr/colorOnSecondaryContainer</item>
+    </style>
+    <style name="Airanis.Dialog.Button.Main">
+        <item name="backgroundTint">?attr/colorPrimaryContainer</item>
+        <item name="android:textColor">?attr/colorOnPrimaryContainer</item>
     </style>
 </resources>

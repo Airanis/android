@@ -1,5 +1,6 @@
 package org.airanis.core
 
+import org.airanis.core.ui.Notice
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -61,7 +62,7 @@ object Files {
     fun open(a: Activity, f: File, mime: String) {
         runCatching {
             a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri(a, f), mime.ifBlank { "*/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        }.onFailure { Toast.makeText(a, R.string.airanis_no_viewer, Toast.LENGTH_LONG).show() }
+        }.onFailure { Notice.makeText(a, R.string.airanis_no_viewer, Toast.LENGTH_LONG).show() }
     }
 
     /** Several files to another app, or ([to]) to a screen of this one. */
@@ -170,7 +171,7 @@ data class Creation(val id: String, val title: String, val filename: String, val
     fun copyCode(c: android.content.Context) {
         (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
             .setPrimaryClip(android.content.ClipData.newPlainText("reference", code))
-        android.widget.Toast.makeText(c, c.getString(R.string.airanis_reference_copied, code), android.widget.Toast.LENGTH_LONG).show()
+        Notice.makeText(c, c.getString(R.string.airanis_reference_copied, code), android.widget.Toast.LENGTH_LONG).show()
     }
 
     /** The message that asks for it again: what the person said, then how the tool was called (to change at will). */

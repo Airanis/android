@@ -37,7 +37,7 @@ class ShareActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         page = Ui.scrollScreen(this, Ui.topBar(this, getString(R.string.airanis_share_title)))
-        if (!Auth(this).isSignedIn) { Toast.makeText(this, R.string.airanis_sign_in_first, Toast.LENGTH_LONG).show(); ChatActivity.open(this, back = false); finish(); return }
+        if (!Auth(this).isSignedIn) { Notice.makeText(this, R.string.airanis_sign_in_first, Toast.LENGTH_LONG).show(); ChatActivity.open(this, back = false); finish(); return }
         page.addView(Ui.group(this, Ui.listRow(this, getString(R.string.airanis_loading))), Ui.lp())
         val i = intent
         lifecycleScope.launch(Dispatchers.IO) {
@@ -81,12 +81,12 @@ class ShareActivity : AppCompatActivity() {
         )
         val projects = ConversationActions.tree(ProjectStore(c))
         if (projects.isNotEmpty()) rows += Ui.listRow(c, getString(R.string.airanis_share_in_project)) {
-            android.app.AlertDialog.Builder(c).setTitle(R.string.airanis_share_in_project)
+            Popup(c).setTitle(R.string.airanis_share_in_project)
                 .setItems(projects.map { (p, d) -> "    ".repeat(d) + p.name }.toTypedArray()) { _, i -> toChat(null, projects[i].first.id) }.show()
         }
         val recent = ConversationStore(c).list().filter { !it.archived }.take(30)
         if (recent.isNotEmpty()) rows += Ui.listRow(c, getString(R.string.airanis_share_in_conversation)) {
-            android.app.AlertDialog.Builder(c).setTitle(R.string.airanis_share_in_conversation)
+            Popup(c).setTitle(R.string.airanis_share_in_conversation)
                 .setItems(recent.map { "${it.title.ifBlank { getString(R.string.airanis_new_chat) }} · ${DateUtils.getRelativeTimeSpanString(it.updatedAt)}" }.toTypedArray()) { _, i ->
                     toChat(recent[i].id, null)
                 }.show()
@@ -105,7 +105,7 @@ class ShareActivity : AppCompatActivity() {
         val store = TaskStore(this)
         store.save(Task(title = text.lineSequence().first().take(300), description = text.lineSequence().drop(1).joinToString("\n").trim()))
         Background.syncSoon(this)
-        Toast.makeText(this, R.string.airanis_share_task_added, Toast.LENGTH_SHORT).show()
+        Notice.makeText(this, R.string.airanis_share_task_added, Toast.LENGTH_SHORT).show()
         finish()
     }
 
@@ -113,7 +113,7 @@ class ShareActivity : AppCompatActivity() {
     private fun toLibrary() {
         val projects = ConversationActions.tree(ProjectStore(this))
         val labels = listOf(getString(R.string.airanis_library)) + projects.map { (p, d) -> "    ".repeat(d) + p.name }
-        android.app.AlertDialog.Builder(this).setTitle(R.string.airanis_add_to_library).setItems(labels.toTypedArray()) { _, i ->
+        Popup(this).setTitle(R.string.airanis_add_to_library).setItems(labels.toTypedArray()) { _, i ->
             val project = if (i == 0) null else projects[i - 1].first
             page.removeAllViews()
             page.addView(Ui.group(this, Ui.listRow(this, getString(R.string.airanis_loading))), Ui.lp())
@@ -122,7 +122,7 @@ class ShareActivity : AppCompatActivity() {
                 val memory = project?.memoryName ?: Airanis.config.documentsMemory
                 val failed = files.count { f -> runCatching { lib.add(Uri.fromFile(f), project?.id, memory) }.isFailure }
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@ShareActivity, if (failed == 0) getString(R.string.airanis_share_library_done, files.size)
+                    Notice.makeText(this@ShareActivity, if (failed == 0) getString(R.string.airanis_share_library_done, files.size)
                         else getString(R.string.airanis_share_library_failed, failed), Toast.LENGTH_LONG).show()
                     finish()
                 }

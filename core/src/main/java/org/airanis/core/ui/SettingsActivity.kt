@@ -9,7 +9,6 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
 import org.airanis.core.StoreApi
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -140,7 +139,7 @@ open class SettingsActivity : AppCompatActivity() {
         val c = this
         lifecycleScope.launch(Dispatchers.IO) {
             val ok = runCatching { org.airanis.core.LocalModel.download(c, getString(R.string.airanis_local_server_model)) }.isSuccess
-            withContext(Dispatchers.Main) { if (!ok) Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_LONG).show(); render() }
+            withContext(Dispatchers.Main) { if (!ok) Notice.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_LONG).show(); render() }
         }
     }
 
@@ -154,7 +153,7 @@ open class SettingsActivity : AppCompatActivity() {
             val r = runCatching { org.airanis.core.LocalModel.importFrom(this@SettingsActivity, uri) { p -> importing = p; runOnUiThread { render() } } }
             withContext(Dispatchers.Main) {
                 importing = null
-                r.exceptionOrNull()?.let { Toast.makeText(this@SettingsActivity, getString(R.string.airanis_local_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+                r.exceptionOrNull()?.let { Notice.makeText(this@SettingsActivity, getString(R.string.airanis_local_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
                 render()
             }
         }
@@ -167,7 +166,7 @@ open class SettingsActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
-        AlertDialog.Builder(c).setTitle(title)
+        Popup(c).setTitle(title)
             .setView(FrameLayout(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
             .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString()); render() }
             .setNegativeButton(android.R.string.cancel, null).show()
@@ -214,7 +213,7 @@ open class SettingsActivity : AppCompatActivity() {
                 else -> R.string.airanis_local_anonymize_rules_only
             }), harness.anonymize(c)) { on ->
                 if (on) { harness.setAnonymize(c, true); render() }
-                else AlertDialog.Builder(c).setMessage(R.string.airanis_local_anonymize_off_confirm)
+                else Popup(c).setMessage(R.string.airanis_local_anonymize_off_confirm)
                     .setPositiveButton(R.string.airanis_local_anonymize_off) { _, _ -> harness.setAnonymize(c, false); render() }
                     .setNegativeButton(android.R.string.cancel) { _, _ -> render() }.show()
             },
@@ -222,7 +221,7 @@ open class SettingsActivity : AppCompatActivity() {
             Ui.switchRow(c, getString(R.string.airanis_local_pq), getString(if (plain) R.string.airanis_local_pq_plain else R.string.airanis_local_pq_hint),
                 harness.postQuantum(c)) { on ->
                 if (on) { harness.setPostQuantum(c, true); render() }
-                else AlertDialog.Builder(c).setMessage(R.string.airanis_local_pq_off_confirm)
+                else Popup(c).setMessage(R.string.airanis_local_pq_off_confirm)
                     .setPositiveButton(R.string.airanis_local_anonymize_off) { _, _ -> harness.setPostQuantum(c, false); render() }
                     .setNegativeButton(android.R.string.cancel) { _, _ -> render() }.show()
             },
@@ -320,7 +319,7 @@ open class SettingsActivity : AppCompatActivity() {
                 if (!child) rows += Ui.listRow(c, getString(R.string.airanis_local_download_url), getString(R.string.airanis_local_download_url_hint)) {
                     ask(R.string.airanis_local_download_url, "https://…/model.task", "") { url ->
                         if (url.isNotBlank()) runCatching { m.downloadFrom(c, url) }
-                            .onFailure { Toast.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }
+                            .onFailure { Notice.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }
                     }
                 }
             }
@@ -345,7 +344,7 @@ open class SettingsActivity : AppCompatActivity() {
                 addView(Ui.listRow(c, label, listOfNotNull(android.text.format.Formatter.formatShortFileSize(c, f.length()), if (f == current) getString(R.string.airanis_who_used) else null,
                     need?.let { getString(R.string.airanis_who_too_big, it) }).joinToString(" · ")), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(Ui.iconButton(c, R.drawable.airanis_ic_delete, getString(R.string.airanis_who_delete_one, label)) {
-                    AlertDialog.Builder(c).setTitle(getString(R.string.airanis_who_delete_one, label)).setMessage(R.string.airanis_who_delete_confirm)
+                    Popup(c, danger = true).setTitle(getString(R.string.airanis_who_delete_one, label)).setMessage(R.string.airanis_who_delete_confirm)
                         .setPositiveButton(R.string.airanis_delete) { _, _ -> m.delete(c, f); render() }
                         .setNegativeButton(android.R.string.cancel, null).show()
                 }, LinearLayout.LayoutParams(Ui.dp(c, 42), Ui.dp(c, 42)).apply { marginEnd = Ui.dp(c, 12) })
@@ -359,11 +358,11 @@ open class SettingsActivity : AppCompatActivity() {
         val c = this
         val m = org.airanis.core.LocalModel
         val size = android.text.format.Formatter.formatShortFileSize(c, k.size)
-        if (!m.fits(c, k)) { AlertDialog.Builder(c).setMessage(getString(R.string.airanis_local_no_room, size)).setPositiveButton(android.R.string.ok, null).show(); return }
+        if (!m.fits(c, k)) { Popup(c).setMessage(getString(R.string.airanis_local_no_room, size)).setPositiveButton(android.R.string.ok, null).show(); return }
         val small = m.ram(c) < k.ram
         val warning = if (small) "\n\n" + getString(R.string.airanis_local_too_small, k.ram, m.ram(c)) else ""
-        fun start(mobile: Boolean) { runCatching { m.download(c, k, mobile) }.onFailure { Toast.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }; render() }
-        val ask = AlertDialog.Builder(c).setTitle(k.label)
+        fun start(mobile: Boolean) { runCatching { m.download(c, k, mobile) }.onFailure { Notice.makeText(c, it.message ?: "", Toast.LENGTH_LONG).show() }; render() }
+        val ask = Popup(c).setTitle(k.label)
         if (m.metered(c)) ask.setMessage(getString(R.string.airanis_local_get_mobile, size) + warning)
             .setPositiveButton(R.string.airanis_local_get_wait) { _, _ -> start(false) }
             .setNeutralButton(R.string.airanis_local_get_anyway) { _, _ -> start(true) }
@@ -398,11 +397,11 @@ open class SettingsActivity : AppCompatActivity() {
             if (Airanis.config.local) restoreFrom(uri, it) else restoreAccount(uri, it) }
     }
 
-    private fun say(text: Int) = AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
+    private fun say(text: Int) = Popup(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
 
     /** The server says why itself (wrong password, no room…), in its own words. */
     private fun said(e: Throwable?, otherwise: Int) = if (e is org.airanis.core.ApiError && !Airanis.config.local)
-        AlertDialog.Builder(this).setMessage(e.message).setPositiveButton(android.R.string.ok, null).show() else say(otherwise)
+        Popup(this).setMessage(e.message).setPositiveButton(android.R.string.ok, null).show() else say(otherwise)
 
     private fun restoreAccount(uri: Uri, password: String) {
         val c = this
@@ -414,7 +413,7 @@ open class SettingsActivity : AppCompatActivity() {
                 backupBusy = false; render()
                 val back = r.getOrNull()
                 if (back == null) said(r.exceptionOrNull(), R.string.airanis_account_backup_failed)
-                else AlertDialog.Builder(c).setMessage(getString(R.string.airanis_account_backup_restored, back.documents, back.files, back.memories) +
+                else Popup(c).setMessage(getString(R.string.airanis_account_backup_restored, back.documents, back.files, back.memories) +
                     if (back.otherVault) "\n\n" + getString(R.string.airanis_account_backup_vault) else "").setPositiveButton(android.R.string.ok, null).show()
             }
         }
@@ -444,7 +443,7 @@ open class SettingsActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 backupBusy = false
                 val e = r.exceptionOrNull()
-                if (e == null) AlertDialog.Builder(c).setMessage(R.string.airanis_backup_restored).setCancelable(false)
+                if (e == null) Popup(c).setMessage(R.string.airanis_backup_restored).setCancelable(false)
                     .setPositiveButton(android.R.string.ok) { _, _ -> org.airanis.core.Backup.startAgain(c) }.show()
                 else {
                     android.util.Log.e("AiranisBackup", "restore failed", e)
@@ -461,7 +460,7 @@ open class SettingsActivity : AppCompatActivity() {
         fun field(hint: Int) = Ui.field(c, getString(hint)).apply { isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
         val one = field(R.string.airanis_backup_password); val two = field(R.string.airanis_backup_password_again)
-        AlertDialog.Builder(c).setTitle(title).setMessage(message).setView(Ui.column(c).apply {
+        Popup(c).setTitle(title).setMessage(message).setView(Ui.column(c).apply {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(one, Ui.lp())
             if (twice) addView(two, Ui.lp().apply { topMargin = Ui.dp(c, 8) })
         }).setPositiveButton(android.R.string.ok) { _, _ ->
@@ -485,10 +484,10 @@ open class SettingsActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 bringing = null; render()
                 val all = fresh + already
-                if (failed || all == 0) { AlertDialog.Builder(c).setMessage(R.string.airanis_import_unreadable).setPositiveButton(android.R.string.ok, null).show(); return@withContext }
-                if (fresh == 0) { AlertDialog.Builder(c).setMessage(R.string.airanis_import_nothing_new).setPositiveButton(android.R.string.ok, null).show(); return@withContext }
+                if (failed || all == 0) { Popup(c).setMessage(R.string.airanis_import_unreadable).setPositiveButton(android.R.string.ok, null).show(); return@withContext }
+                if (fresh == 0) { Popup(c).setMessage(R.string.airanis_import_nothing_new).setPositiveButton(android.R.string.ok, null).show(); return@withContext }
                 val archive = booleanArrayOf(false)
-                AlertDialog.Builder(c).setTitle(resources.getQuantityString(R.plurals.airanis_import_found, fresh, fresh))
+                Popup(c).setTitle(resources.getQuantityString(R.plurals.airanis_import_found, fresh, fresh))
                     .setMultiChoiceItems(arrayOf(getString(R.string.airanis_import_archive)), archive) { _, _, on -> archive[0] = on }
                     .setPositiveButton(R.string.airanis_import_do) { _, _ -> bring(uri, archive[0]) }
                     .setNegativeButton(android.R.string.cancel, null).show()
@@ -503,7 +502,7 @@ open class SettingsActivity : AppCompatActivity() {
             val done = runCatching { org.airanis.core.ConversationImport.bring(c, uri, archive) }
             withContext(Dispatchers.Main) {
                 bringing = null; render()
-                Toast.makeText(c, done.getOrNull()?.let { resources.getQuantityString(R.plurals.airanis_import_done, it.added, it.added) }
+                Notice.makeText(c, done.getOrNull()?.let { resources.getQuantityString(R.plurals.airanis_import_done, it.added, it.added) }
                     ?: getString(R.string.airanis_import_unreadable), Toast.LENGTH_LONG).show()
             }
             if (!Airanis.config.local) runCatching { org.airanis.core.ConversationStore(c).sync() }
@@ -534,7 +533,7 @@ open class SettingsActivity : AppCompatActivity() {
             Ui.switchRow(c, getString(R.string.airanis_local_learn), getString(R.string.airanis_local_learn_hint), harness.learn(c)) { harness.setLearn(c, it) },
             Ui.listRow(c, getString(R.string.airanis_local_memory_count), resources.getQuantityString(R.plurals.airanis_local_memories, count, count)),
             Ui.listRow(c, getString(R.string.airanis_local_memory_clear), color = Ui.danger(c)) {
-                AlertDialog.Builder(c).setMessage(R.string.airanis_local_memory_clear_confirm)
+                Popup(c, danger = true).setMessage(R.string.airanis_local_memory_clear_confirm)
                     .setPositiveButton(R.string.airanis_delete) { _, _ -> org.airanis.core.LocalMemory.clear(); render() }
                     .setNegativeButton(android.R.string.cancel, null).show()
             })
@@ -550,7 +549,7 @@ open class SettingsActivity : AppCompatActivity() {
                 if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 else inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             }
-            AlertDialog.Builder(c).setTitle(title)
+            Popup(c).setTitle(title)
                 .setView(FrameLayout(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
                 .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString()); render() }
                 .setNegativeButton(android.R.string.cancel, null).show()
@@ -579,7 +578,7 @@ open class SettingsActivity : AppCompatActivity() {
         val ner = org.airanis.core.anonymize.NerModel
         return when {
             ner.ready(c) -> Ui.listRow(c, getString(R.string.airanis_ner), getString(R.string.airanis_ner_ready)) {
-                AlertDialog.Builder(c).setMessage(R.string.airanis_ner_delete_confirm)
+                Popup(c, danger = true).setMessage(R.string.airanis_ner_delete_confirm)
                     .setPositiveButton(R.string.airanis_delete) { _, _ -> ner.delete(c); render() }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }
@@ -593,7 +592,7 @@ open class SettingsActivity : AppCompatActivity() {
                     }.isSuccess
                     withContext(Dispatchers.Main) {
                         nerProgress = null
-                        if (!ok) android.widget.Toast.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_LONG).show()
+                        if (!ok) Notice.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_LONG).show()
                         render()
                     }
                 }
@@ -691,7 +690,7 @@ open class SettingsActivity : AppCompatActivity() {
                 Ui.listRow(c, getString(R.string.airanis_location_place),
                     org.airanis.core.UserLocation.place(c).ifBlank { getString(R.string.airanis_location_place_none) }) {
                     val field = Ui.field(c, getString(R.string.airanis_location_place_hint), org.airanis.core.UserLocation.place(c)).apply { isSingleLine = true }
-                    AlertDialog.Builder(c).setTitle(R.string.airanis_location_place)
+                    Popup(c).setTitle(R.string.airanis_location_place)
                         .setView(android.widget.FrameLayout(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
                         .setPositiveButton(android.R.string.ok) { _, _ -> org.airanis.core.UserLocation.setPlace(c, field.text.toString()); render() }
                         .setNegativeButton(android.R.string.cancel, null).show()
@@ -762,7 +761,7 @@ open class SettingsActivity : AppCompatActivity() {
                 }
                 val mine = mutableListOf(Ui.listRow(c, getString(R.string.airanis_push), state) {
                     if (push.viaProvider(c)) Unit
-                    else if (distributors.isEmpty()) AlertDialog.Builder(c).setTitle(R.string.airanis_push).setMessage(R.string.airanis_push_explain)
+                    else if (distributors.isEmpty()) Popup(c).setTitle(R.string.airanis_push).setMessage(R.string.airanis_push_explain)
                         .setPositiveButton(android.R.string.ok, null).show()
                     else push.choose(this) { push.setup(this); render() }
                 })
@@ -784,7 +783,7 @@ open class SettingsActivity : AppCompatActivity() {
                 if (auth.isSignedIn && who != null) group(getString(R.string.airanis_account),
                     Ui.listRow(c, who.name.ifBlank { who.username }, getString(R.string.airanis_signed_in_as, who.username, profileLabel(c, who.profile))),
                     Ui.listRow(c, getString(R.string.airanis_sign_out), color = Ui.danger(c)) {
-                        AlertDialog.Builder(c).setMessage(R.string.airanis_sign_out_confirm)
+                        Popup(c).setMessage(R.string.airanis_sign_out_confirm)
                             .setPositiveButton(R.string.airanis_sign_out) { _, _ -> auth.signOut(); render() }
                             .setNegativeButton(android.R.string.cancel, null).show()
                     })
@@ -810,7 +809,7 @@ open class SettingsActivity : AppCompatActivity() {
                 else if (Airanis.config.serverChoice) Ui.listRow(c, getString(if (local) R.string.airanis_local_mode else R.string.airanis_server),
                     if (local) getString(R.string.airanis_local_mode_hint) else Airanis.config.gatewayUrl) {
                     // Without a server, the phone holds the only copy: the message says so.
-                    AlertDialog.Builder(c).setTitle(R.string.airanis_server_change)
+                    Popup(c).setTitle(R.string.airanis_server_change)
                         .setMessage(if (local) R.string.airanis_local_leave_confirm else R.string.airanis_server_change_confirm)
                         .setPositiveButton(R.string.airanis_server_change) { _, _ ->
                             (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData()
@@ -841,7 +840,7 @@ open class SettingsActivity : AppCompatActivity() {
         val url = Airanis.config.gatewayUrl
         val qr = runCatching { BarcodeEncoder().encodeBitmap(url, BarcodeFormat.QR_CODE, Ui.dp(this, 280), Ui.dp(this, 280)) }.getOrNull()
         if (qr == null) {
-            Toast.makeText(this, getString(R.string.airanis_server_invite_failed), Toast.LENGTH_LONG).show()
+            Notice.makeText(this, getString(R.string.airanis_server_invite_failed), Toast.LENGTH_LONG).show()
             return
         }
         val image = ImageView(this).apply { setImageBitmap(qr); contentDescription = getString(R.string.airanis_server_invite) }
@@ -853,7 +852,7 @@ open class SettingsActivity : AppCompatActivity() {
             addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this@SettingsActivity, 280)).apply { topMargin = Ui.dp(this@SettingsActivity, 16) })
             addView(Ui.text(this@SettingsActivity, url, Ui.T.SMALL, Ui.muted(this@SettingsActivity)).apply { setPadding(0, Ui.dp(this@SettingsActivity, 12), 0, 0) }, Ui.lp())
         }
-        AlertDialog.Builder(this).setTitle(R.string.airanis_server_invite).setView(box).setPositiveButton(android.R.string.ok, null).show()
+        Popup(this).setTitle(R.string.airanis_server_invite).setView(box).setPositiveButton(android.R.string.ok, null).show()
     }
 
     /** The server's services that have a new version (administrators, when the server checks). */
@@ -870,7 +869,7 @@ open class SettingsActivity : AppCompatActivity() {
                     news.available(this@SettingsActivity).isEmpty() -> getString(R.string.airanis_up_to_date, news.installed(this@SettingsActivity))
                     else -> null
                 }
-                if (text != null) Toast.makeText(this@SettingsActivity, text, Toast.LENGTH_LONG).show() else render()
+                if (text != null) Notice.makeText(this@SettingsActivity, text, Toast.LENGTH_LONG).show() else render()
             }
         }
     }
@@ -891,7 +890,7 @@ open class SettingsActivity : AppCompatActivity() {
 
     private fun chooseTheme() {
         val ids = listOf(Look.DARK, Look.LIGHT, Look.PHONE)
-        AlertDialog.Builder(this).setTitle(R.string.airanis_theme)
+        Popup(this).setTitle(R.string.airanis_theme)
             .setSingleChoiceItems(ids.map(::themeLabel).toTypedArray(), ids.indexOf(Look.theme(this))) { d, i ->
                 val before = Look.light(this)
                 Look.setTheme(this, ids[i]); d.dismiss()
@@ -901,7 +900,7 @@ open class SettingsActivity : AppCompatActivity() {
 
     private fun chooseStyle() {
         val ids = listOf("precise", "", "creative")
-        AlertDialog.Builder(this).setTitle(R.string.airanis_style)
+        Popup(this).setTitle(R.string.airanis_style)
             .setSingleChoiceItems(ids.map(::styleLabel).toTypedArray(), ids.indexOf(options.style)) { d, i ->
                 save(options.copy(style = ids[i])); d.dismiss(); render()
             }.show()
@@ -912,10 +911,10 @@ open class SettingsActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val m = runCatching { HarnessApi.models() }.getOrNull()
             withContext(Dispatchers.Main) {
-                if (m == null) { AlertDialog.Builder(this@SettingsActivity).setMessage(R.string.airanis_unavailable).show(); return@withContext }
+                if (m == null) { Popup(this@SettingsActivity).setMessage(R.string.airanis_unavailable).show(); return@withContext }
                 val names = (listOf(m.default) + m.models).filter { it.isNotBlank() }.distinct()
                 val current = options.model.ifBlank { m.default }
-                AlertDialog.Builder(this@SettingsActivity).setTitle(R.string.airanis_model)
+                Popup(this@SettingsActivity).setTitle(R.string.airanis_model)
                     .setSingleChoiceItems(names.map { if (it == m.default) getString(R.string.airanis_model_server_default, it) else it }.toTypedArray(),
                         names.indexOf(current)) { d, i ->
                         save(options.copy(model = if (names[i] == m.default) "" else names[i])); d.dismiss(); render()
@@ -926,7 +925,7 @@ open class SettingsActivity : AppCompatActivity() {
 
     private fun editInstructions() {
         val field = Ui.field(this, getString(R.string.airanis_instructions_hint), options.instructions).apply { minLines = 4; gravity = android.view.Gravity.TOP }
-        AlertDialog.Builder(this).setTitle(R.string.airanis_instructions).setView(FrameLayout(this).apply {
+        Popup(this).setTitle(R.string.airanis_instructions).setView(FrameLayout(this).apply {
             setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ -> save(options.copy(instructions = field.text.toString().trim())); render() }
             .setNegativeButton(android.R.string.cancel, null).show()
@@ -991,7 +990,7 @@ open class SettingsActivity : AppCompatActivity() {
         val list = Ui.column(c).apply { setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), Ui.dp(c, 8)) }
         if (g.tools.isEmpty()) list.addView(Ui.listRow(c, getString(R.string.airanis_unavailable), color = Ui.muted(c)))
         g.tools.forEach { (name, description) -> list.addView(Ui.listRow(c, name, description.lineSequence().first().take(400))) }
-        AlertDialog.Builder(c).setTitle(g.label)
+        Popup(c).setTitle(g.label)
             .setView(android.widget.ScrollView(c).apply { addView(list) })
             .setPositiveButton(android.R.string.ok, null).show()
     }
@@ -1047,12 +1046,12 @@ open class SettingsActivity : AppCompatActivity() {
                     var on = app.visible[p] == true
                     lateinit var chip: android.widget.TextView
                     chip = Ui.chip(c, profileLabel(c, p), on) {
-                        if (locked != null) { Toast.makeText(c, locked, Toast.LENGTH_SHORT).show(); return@chip }
+                        if (locked != null) { Notice.makeText(c, locked, Toast.LENGTH_SHORT).show(); return@chip }
                         val want = !on
                         lifecycleScope.launch(Dispatchers.IO) {
                             val ok = runCatching { StoreApi.setMiniAppVisible(app.id, p, want) }.isSuccess
                             withContext(Dispatchers.Main) {
-                                if (ok) { on = want; render() } else Toast.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
+                                if (ok) { on = want; render() } else Notice.makeText(c, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
                             }
                         }
                     }.apply { if (locked != null) alpha = 0.4f }
@@ -1091,12 +1090,12 @@ open class SettingsActivity : AppCompatActivity() {
         val field = Ui.field(c, getString(R.string.airanis_parent_code_new)).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
         }
-        AlertDialog.Builder(c).setTitle(R.string.airanis_parent_code).setView(Ui.column(c).apply {
+        Popup(c).setTitle(R.string.airanis_parent_code).setView(Ui.column(c).apply {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field, Ui.lp())
         }).setPositiveButton(R.string.airanis_save) { _, _ ->
             val code = field.text.toString().trim()
             if (code.length >= 4) { org.airanis.core.ParentalControl.setCode(c, code); render() }
-            else Toast.makeText(c, R.string.airanis_parent_code_short, Toast.LENGTH_SHORT).show()
+            else Notice.makeText(c, R.string.airanis_parent_code_short, Toast.LENGTH_SHORT).show()
         }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
@@ -1107,12 +1106,12 @@ open class SettingsActivity : AppCompatActivity() {
         val field = Ui.field(c, getString(R.string.airanis_parent_code)).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
         }
-        AlertDialog.Builder(c).setTitle(R.string.airanis_parent_code).setMessage(R.string.airanis_parent_code_ask)
+        Popup(c).setTitle(R.string.airanis_parent_code).setMessage(R.string.airanis_parent_code_ask)
             .setView(Ui.column(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field, Ui.lp()) })
             .setCancelable(false)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 if (org.airanis.core.ParentalControl.unlock(c, field.text.toString())) render()
-                else { Toast.makeText(c, R.string.airanis_parent_code_wrong, Toast.LENGTH_SHORT).show(); finish() }
+                else { Notice.makeText(c, R.string.airanis_parent_code_wrong, Toast.LENGTH_SHORT).show(); finish() }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }.show()
     }

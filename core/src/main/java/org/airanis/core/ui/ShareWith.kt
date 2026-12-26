@@ -21,7 +21,7 @@ object ShareWith {
             val got = runCatching { before(); Sharing.refresh(a); MessagesApi.contacts() }
             val common = if (app) runCatching { SharedApp.isCommon(Sharing.me(a), id) }.getOrNull() else null
             withContext(Dispatchers.Main) {
-                val contacts = got.getOrNull() ?: run { Toast.makeText(a, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show(); return@withContext }
+                val contacts = got.getOrNull() ?: run { Notice.makeText(a, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show(); return@withContext }
                 val with = Sharing.mine(a).filter { it.kind == kind && it.id == id }.associate { it.member to it.memberName }
                 // Those it is shared with already stay in the list, to be able to stop.
                 val all = (contacts.groups + contacts.people).associate { it.id to it.name }.let { it + with.filterKeys { k -> k !in it } }
@@ -41,7 +41,7 @@ object ShareWith {
                 addView(Ui.group(a, Ui.switchRow(a, a.getString(R.string.airanis_chat_app_common), a.getString(R.string.airanis_chat_app_common_hint), common) { on ->
                     a.lifecycleScope.launch(Dispatchers.IO) {
                         val failed = runCatching { SharedApp.setCommon(Sharing.me(a), id, on) }.exceptionOrNull() ?: return@launch
-                        withContext(Dispatchers.Main) { Toast.makeText(a, a.getString(R.string.airanis_people_failed, failed.message.orEmpty()), Toast.LENGTH_LONG).show() }
+                        withContext(Dispatchers.Main) { Notice.makeText(a, a.getString(R.string.airanis_people_failed, failed.message.orEmpty()), Toast.LENGTH_LONG).show() }
                     }
                 }), Ui.lp())
             }
@@ -52,7 +52,7 @@ object ShareWith {
         a.lifecycleScope.launch(Dispatchers.IO) {
             val failed = runCatching { Sharing.set(a, kind, id, member, label, on) }.exceptionOrNull() ?: return@launch
             withContext(Dispatchers.Main) {
-                Toast.makeText(a, a.getString(R.string.airanis_share_failed, failed.message.orEmpty()), Toast.LENGTH_LONG).show()
+                Notice.makeText(a, a.getString(R.string.airanis_share_failed, failed.message.orEmpty()), Toast.LENGTH_LONG).show()
             }
         }
     }

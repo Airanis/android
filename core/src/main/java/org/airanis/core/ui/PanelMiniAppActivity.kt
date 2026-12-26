@@ -498,7 +498,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
     }
 
     private fun openChat() {
-        if (!Auth(this).isSignedIn) { android.widget.Toast.makeText(this, R.string.airanis_sign_in_first, android.widget.Toast.LENGTH_SHORT).show(); return }
+        if (!Auth(this).isSignedIn) { Notice.makeText(this, R.string.airanis_sign_in_first, android.widget.Toast.LENGTH_SHORT).show(); return }
         ChatActivity.discuss(this, chatAbout())
     }
 
@@ -659,14 +659,14 @@ class PanelMiniAppActivity : AppCompatActivity() {
                 val got = runCatching { HarnessApi.toolCall(group, tool, JSONObject((m.optJSONObject("args") ?: JSONObject()).toString()), miniApp = id, touched = true) }
                 withContext(Dispatchers.Main) {
                     val text = got.getOrNull()?.first ?: got.exceptionOrNull()?.message ?: getString(R.string.airanis_unavailable)
-                    if (text.isNotBlank()) android.widget.Toast.makeText(c, text.lineSequence().first().take(160), android.widget.Toast.LENGTH_SHORT).show()
+                    if (text.isNotBlank()) Notice.makeText(c, text.lineSequence().first().take(160), android.widget.Toast.LENGTH_SHORT).show()
                     if (got.isSuccess) refresh(shown().filter(::callable))
                 }
             }
         }
         val confirm = m.optString("confirm")
         if (confirm.isBlank()) run()
-        else androidx.appcompat.app.AlertDialog.Builder(c).setMessage(confirm)
+        else Popup(c).setMessage(confirm)
             .setPositiveButton(m.optString("label").ifBlank { getString(android.R.string.ok) }) { _, _ -> run() }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -706,7 +706,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
         val c = this
         val (group, tool) = a.optString("tool").split(".", limit = 2).let { it.first() to it.getOrElse(1) { "" } }
         val quiet = a.optBoolean("quiet")
-        val wait = if (quiet) null else androidx.appcompat.app.AlertDialog.Builder(c).setTitle(a.optString("label"))
+        val wait = if (quiet) null else Popup(c).setTitle(a.optString("label"))
             .setMessage(R.string.airanis_status_thinking).setCancelable(false).show()
         lifecycleScope.launch(Dispatchers.IO) {
             val got = runCatching {
@@ -724,7 +724,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
                 wait?.dismiss()
                 if (quiet) {
                     if (got.isSuccess) refresh(shown().filter(::callable))
-                    else android.widget.Toast.makeText(c, got.exceptionOrNull()?.message ?: getString(R.string.airanis_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+                    else Notice.makeText(c, got.exceptionOrNull()?.message ?: getString(R.string.airanis_unavailable), android.widget.Toast.LENGTH_SHORT).show()
                     return@withContext
                 }
                 val (text, widgets) = got.getOrElse { (it.message ?: getString(R.string.airanis_unavailable)) to emptyList() }
@@ -734,7 +734,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
                     widgets.forEach { w -> addView(Widgets.view(c, w, { p -> ChatActivity.discuss(c, chatAbout(), p) },
                         { spec -> page(c, this@PanelMiniAppActivity.id, spec, chat, origin) }), Ui.lp().apply { topMargin = Ui.dp(c, 8) }) }
                 }
-                androidx.appcompat.app.AlertDialog.Builder(c).setTitle(a.optString("label"))
+                Popup(c).setTitle(a.optString("label"))
                     .setView(android.widget.ScrollView(c).apply { addView(body) })
                     .setPositiveButton(android.R.string.ok, null).show()
                 if (got.isSuccess) refresh(shown().filter(::callable))

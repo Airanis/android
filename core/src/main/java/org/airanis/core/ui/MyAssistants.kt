@@ -7,7 +7,6 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +52,7 @@ class AssistantsActivity : AppCompatActivity() {
         }
     }
 
-    private fun say(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun say(text: Int) = Notice.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun render() {
         page.removeAllViews()
@@ -73,7 +72,7 @@ class AssistantsActivity : AppCompatActivity() {
         Sheet.show(this, x.name, listOfNotNull(
             Sheet.item(getString(R.string.airanis_new_chat), R.drawable.airanis_ic_new_chat) { ChatActivity.openWith(this, x) },
             Sheet.item(getString(R.string.airanis_assistant_instructions), R.drawable.airanis_ic_notes) {
-                AlertDialog.Builder(this).setTitle(x.name).setMessage(x.instructions + if (x.tools.isEmpty()) "" else "\n\n" + getString(R.string.airanis_assistant_tools, x.tools.joinToString(", ")))
+                Popup(this).setTitle(x.name).setMessage(x.instructions + if (x.tools.isEmpty()) "" else "\n\n" + getString(R.string.airanis_assistant_tools, x.tools.joinToString(", ")))
                     .setPositiveButton(android.R.string.ok, null).show() },
             if (x.memoryName.isEmpty()) null else Sheet.item(getString(R.string.airanis_library), R.drawable.airanis_ic_library) { LibraryActivity.open(this, x) },
             if (x.memoryName.isEmpty()) null else Sheet.item(getString(R.string.airanis_memory), R.drawable.airanis_ic_person) { MemoryActivity.open(this, x.memoryName, x.name) },
@@ -85,7 +84,7 @@ class AssistantsActivity : AppCompatActivity() {
             Sheet.item(getString(R.string.airanis_assistant_to_file), R.drawable.airanis_ic_share) {
                 leaving = x; target.launch(x.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").ifBlank { "assistant" } + ".airanis-assistant.json") },
             if (from != null) null else Sheet.item(getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) {
-                AlertDialog.Builder(this).setMessage(getString(if (x.memoryName.isEmpty()) R.string.airanis_assistant_delete else R.string.airanis_assistant_delete_apart, x.name)).setNegativeButton(android.R.string.cancel, null)
+                Popup(this, danger = true).setMessage(getString(if (x.memoryName.isEmpty()) R.string.airanis_assistant_delete else R.string.airanis_assistant_delete_apart, x.name)).setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.airanis_delete) { _, _ -> erase(x) }.show() }),
             listOfNotNull(from?.let { getString(R.string.airanis_shared_by, it) }, x.description.ifBlank { null }).joinToString(" · "))
     }

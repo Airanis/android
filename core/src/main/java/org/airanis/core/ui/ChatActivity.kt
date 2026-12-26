@@ -30,7 +30,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
@@ -550,7 +549,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             return true
         }
         val c = Commands.named(text, all)?.takeIf { it.confirm } ?: return false
-        AlertDialog.Builder(this).setTitle("/${c.name}").setMessage(getString(R.string.airanis_command_confirm, c.title))
+        Popup(this).setTitle("/${c.name}").setMessage(getString(R.string.airanis_command_confirm, c.title))
             .setPositiveButton(R.string.airanis_command_run) { _, _ -> if (conversation.id == conv.id && !bringIn(text)) deliver(text) }
             .setNegativeButton(android.R.string.cancel, null).show()
         return true
@@ -588,7 +587,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         if (news.isEmpty()) return false
         val names = news.joinToString(", ") { it.name }
         if (conv.messages.isEmpty() && announced == news.map { it.id }.toSet()) { invite(news, names, text); return true }
-        AlertDialog.Builder(this).setTitle(getString(R.string.airanis_invite_title, names))
+        Popup(this).setTitle(getString(R.string.airanis_invite_title, names))
             .setMessage(getString(if (conv.messages.isEmpty()) R.string.airanis_invite_new else R.string.airanis_invite_all, names))
             .setPositiveButton(R.string.airanis_invite_send) { _, _ -> if (conversation.id == conv.id) invite(news, names, text) }
             .setNegativeButton(R.string.airanis_invite_without) { _, _ -> if (conversation.id == conv.id) deliver(text) }
@@ -610,7 +609,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
                 if (kept == null) {
                     // A new one was taken back from the store: it starts again under another name.
                     if (conv.messages.isEmpty()) conversation = conv.copy(id = java.util.UUID.randomUUID().toString())
-                    Toast.makeText(this@ChatActivity, getString(R.string.airanis_invite_failed, names, done.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_LONG).show()
+                    Notice.makeText(this@ChatActivity, getString(R.string.airanis_invite_failed, names, done.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_LONG).show()
                     return@withContext
                 }
                 conversation = kept
@@ -629,7 +628,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val auth = Auth(this)
         if (auth.sessionExpiredNotice) {
             auth.clearNotice()
-            AlertDialog.Builder(this).setTitle(R.string.airanis_session_expired_title)
+            Popup(this).setTitle(R.string.airanis_session_expired_title)
                 .setMessage(R.string.airanis_session_expired_message)
                 .setPositiveButton(R.string.airanis_sign_in) { _, _ -> auth.begin(this) }
                 .setNegativeButton(R.string.airanis_later, null).show()
@@ -991,7 +990,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
 
     private fun explainContext() {
         val r = org.airanis.core.ContextGauge.get(this, conversation.id) ?: return
-        AlertDialog.Builder(this).setTitle(R.string.airanis_context)
+        Popup(this).setTitle(R.string.airanis_context)
             .setMessage(getString(R.string.airanis_context_explain, r.percent, r.tokens, r.size) +
                 (if (r.compressAt > 0) "\n\n" + getString(R.string.airanis_context_explain_compress, r.compressAt) else "") +
                 (if (r.compressed > 0) "\n\n" + getString(R.string.airanis_context_explain_compressed, r.compressed) else ""))
@@ -1191,7 +1190,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private fun openChatApp() {
         conversation.app?.let { ArtifactActivity.openApp(this, it, conversation); return }
         if (isSending() || !mayMakeApp() || conversation.messages.isEmpty()) return
-        AlertDialog.Builder(this).setTitle(R.string.airanis_chat_app_make).setMessage(R.string.airanis_chat_app_make_message)
+        Popup(this).setTitle(R.string.airanis_chat_app_make).setMessage(R.string.airanis_chat_app_make_message)
             .setPositiveButton(R.string.airanis_chat_app_make_do) { _, _ ->
                 if (isSending()) return@setPositiveButton
                 val draft = input.text.toString().takeIf { editingIndex == null }.orEmpty()
@@ -1429,7 +1428,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     /** The conversation as Markdown or PDF (ConversationExport), through the share sheet. */
     private fun exportConversation() {
         val snapshot = conversation
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.airanis_export)
+        Popup(this).setTitle(R.string.airanis_export)
             .setItems(arrayOf(getString(R.string.airanis_export_markdown), getString(R.string.airanis_export_pdf))) { _, which ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     val file = runCatching {
@@ -1877,7 +1876,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             withContext(Dispatchers.Main) {
                 when {
                     bytes == null || saved == null -> toast(R.string.airanis_save_failed)
-                    saved -> Toast.makeText(this@ChatActivity, getString(R.string.airanis_saved_in,
+                    saved -> Notice.makeText(this@ChatActivity, getString(R.string.airanis_saved_in,
                         getString(R.string.airanis_folder_download)), Toast.LENGTH_LONG).show()
                     else -> { saving = bytes; saveAs.launch(k.filename) }   // Android 9 and older: the person picks where
                 }
@@ -2002,7 +2001,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         else io.noties.markwon.Markwon.builder(this).usePlugin(io.noties.markwon.ext.tables.TablePlugin.create(this)).build()
             .setMarkdown(text, m.content)
         text.setTextIsSelectable(true)
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.airanis_select_text)
+        Popup(this).setTitle(R.string.airanis_select_text)
             .setView(android.widget.ScrollView(this).apply { addView(text) })
             .setPositiveButton(R.string.airanis_copy_all) { _, _ -> copyMessage(position) }
             .setNegativeButton(android.R.string.cancel, null).show()
@@ -2136,7 +2135,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     /** The discussion starts again from this message of the user: what follows is deleted. */
     private fun resumeHere(position: Int) {
         val after = conversation.messages.size - position - 1
-        AlertDialog.Builder(this).setTitle(R.string.airanis_resume_here_title)
+        Popup(this).setTitle(R.string.airanis_resume_here_title)
             .setMessage(resources.getQuantityString(R.plurals.airanis_resume_here_message, after, after))
             .setPositiveButton(R.string.airanis_resume_here) { _, _ ->
                 if (isSending() || position >= conversation.messages.size) return@setPositiveButton
@@ -2162,7 +2161,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
 
     /** This message of the user and the answer that follows it. */
     private fun deleteMessage(position: Int) {
-        AlertDialog.Builder(this).setMessage(R.string.airanis_delete_message_confirm)
+        Popup(this, danger = true).setMessage(R.string.airanis_delete_message_confirm)
             .setPositiveButton(R.string.airanis_delete) { _, _ ->
                 val msgs = conversation.messages
                 if (isSending() || position !in msgs.indices) return@setPositiveButton
@@ -2273,7 +2272,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             "canvas" -> if (m == null || CanvasActivity.blocks(m.content).isEmpty()) null else item(R.string.airanis_canvas_open, R.drawable.airanis_ic_edit) {
                 val blocks = CanvasActivity.blocks(m.content)
                 if (blocks.size == 1) canvas.launch(CanvasActivity.intent(this, blocks[0].first, blocks[0].second))
-                else androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.airanis_canvas_open)
+                else Popup(this).setTitle(R.string.airanis_canvas_open)
                     .setItems(blocks.map { (lang, code) -> (lang.ifBlank { "…" }) + " · " + code.lineSequence().firstOrNull().orEmpty().take(50) }.toTypedArray()) { _, i ->
                         canvas.launch(CanvasActivity.intent(this, blocks[i].first, blocks[i].second))
                     }.show()
@@ -2372,7 +2371,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         Sheet.show(this, who.name.ifBlank { who.username }, listOf(
             Sheet.item(getString(R.string.airanis_settings), R.drawable.airanis_ic_settings) { startActivity(Intent(this, SettingsActivity::class.java)) },
             Sheet.item(getString(R.string.airanis_sign_out), R.drawable.airanis_ic_person, danger = true) {
-                AlertDialog.Builder(this).setMessage(R.string.airanis_sign_out_confirm)
+                Popup(this).setMessage(R.string.airanis_sign_out_confirm)
                     .setPositiveButton(R.string.airanis_sign_out) { _, _ -> auth.signOut(); render() }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }), getString(R.string.airanis_signed_in_as, who.username, SettingsActivity.profileLabel(this, who.profile)))
@@ -2397,7 +2396,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             }
             render()
         }
-        AlertDialog.Builder(this).setTitle(R.string.airanis_cast).setMessage(R.string.airanis_cast_explain).setView(FrameLayout(this).apply {
+        Popup(this).setTitle(R.string.airanis_cast).setMessage(R.string.airanis_cast_explain).setView(FrameLayout(this).apply {
             setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ -> keep(field.text.toString().trim()) }
             .setNeutralButton(R.string.airanis_cast_clear) { _, _ -> keep("") }
@@ -2406,7 +2405,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
 
     private fun rename() {
         val field = Ui.field(this, getString(R.string.airanis_title), conversation.title)
-        AlertDialog.Builder(this).setTitle(R.string.airanis_rename).setView(FrameLayout(this).apply {
+        Popup(this).setTitle(R.string.airanis_rename).setView(FrameLayout(this).apply {
             setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ ->
             val t = field.text.toString().trim()
@@ -2443,7 +2442,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     }
 
     private fun delete(id: String) {
-        AlertDialog.Builder(this).setMessage(if (Sharing.isShared(this, conversation)) R.string.airanis_delete_shared_confirm else R.string.airanis_delete_confirm)
+        Popup(this, danger = true).setMessage(if (Sharing.isShared(this, conversation)) R.string.airanis_delete_shared_confirm else R.string.airanis_delete_confirm)
             .setPositiveButton(R.string.airanis_delete) { _, _ ->
                 store.delete(id)
                 ConversationFiles.delete(this, id)
@@ -2461,7 +2460,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val c = conversation
         if (c.messages.isEmpty() || c.isTheirs) return
         if (c.temporary) { newChat(temporary = true); toast(R.string.airanis_erased); return }
-        AlertDialog.Builder(this).setTitle(R.string.airanis_erase).setMessage(R.string.airanis_erase_confirm)
+        Popup(this, danger = true).setTitle(R.string.airanis_erase).setMessage(R.string.airanis_erase_confirm)
             .setPositiveButton(R.string.airanis_erase_do) { _, _ ->
                 val memories = (org.airanis.core.ChatTurn.prepare(this, c, options).memories + Airanis.config.chatMemories()
                     + org.airanis.core.SharedMemories.names(this)).distinct()
@@ -2518,7 +2517,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             Sheet.item(getString(if (pinned) R.string.airanis_unpin_home else R.string.airanis_pin_home), R.drawable.airanis_ic_check, active = pinned) {
                 when {
                     pinned -> pins.set(current - key)
-                    current.size >= HomePins.MAX -> { Toast.makeText(this, getString(R.string.airanis_pins_full, HomePins.MAX), Toast.LENGTH_LONG).show(); return@item }
+                    current.size >= HomePins.MAX -> { Notice.makeText(this, getString(R.string.airanis_pins_full, HomePins.MAX), Toast.LENGTH_LONG).show(); return@item }
                     else -> pins.set(current + key)
                 }
                 render()
@@ -2701,7 +2700,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         return ByteArrayOutputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 85, it); Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) }
     }
 
-    private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_SHORT).show()
+    private fun toast(res: Int) = Notice.makeText(this, res, Toast.LENGTH_SHORT).show()
 
     companion object {
         private const val READ_PREFS = "airanis_chat_read_aloud"

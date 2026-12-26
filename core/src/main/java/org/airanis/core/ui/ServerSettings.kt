@@ -5,7 +5,6 @@ import android.os.Looper
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -106,14 +105,14 @@ class ServerSettingsPanel(private val host: AppCompatActivity, private val visib
             host.lifecycleScope.launch(Dispatchers.IO) {
                 val ok = runCatching { ServerPanel.act(action.optString("post")) }.isSuccess
                 withContext(Dispatchers.Main) {
-                    if (!ok) Toast.makeText(host, R.string.airanis_unavailable, Toast.LENGTH_LONG).show()
+                    if (!ok) Notice.makeText(host, R.string.airanis_unavailable, Toast.LENGTH_LONG).show()
                     load()
                 }
             }
         }
         val confirm = action.optString("confirm")
         if (confirm.isBlank()) go()
-        else AlertDialog.Builder(host).setMessage(confirm).setPositiveButton(action.optString("label").ifBlank { "OK" }) { _, _ -> go() }
+        else Popup(host).setMessage(confirm).setPositiveButton(action.optString("label").ifBlank { "OK" }) { _, _ -> go() }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 

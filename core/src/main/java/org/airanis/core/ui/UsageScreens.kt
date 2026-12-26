@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -282,7 +281,7 @@ class UsageActivity : AppCompatActivity() {
         fun syncDialog(a: AppCompatActivity, done: () -> Unit) {
             val r = SyncHealth.report(a)
             val text = syncLabel(a) + if (r.lastError > r.lastOk && r.error.isNotBlank()) "\n\n" + r.error else ""
-            AlertDialog.Builder(a).setTitle(R.string.airanis_sync).setMessage(text)
+            Popup(a).setTitle(R.string.airanis_sync).setMessage(text)
                 .setPositiveButton(R.string.airanis_sync_now) { _, _ ->
                     a.lifecycleScope.launch(Dispatchers.IO) { Background.syncAll(a); withContext(Dispatchers.Main) { done() } }
                 }

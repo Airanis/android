@@ -113,7 +113,7 @@ object Widgets {
         val entries = (0 until menu.length()).mapNotNull { menu.optJSONObject(it) }.filter { it.optString("label").isNotBlank() }
         if (onMenu == null || entries.isEmpty()) return
         v.setOnLongClickListener {
-            androidx.appcompat.app.AlertDialog.Builder(c).setTitle(item.optString("title"))
+            Popup(c).setTitle(item.optString("title"))
                 .setItems(entries.map { it.optString("label") }.toTypedArray()) { _, i -> onMenu(entries[i]) }.show()
             true
         }
@@ -702,11 +702,11 @@ object Widgets {
                 }
             }.getOrNull()
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                if (file == null) { android.widget.Toast.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show(); return@post }
+                if (file == null) { Notice.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show(); return@post }
                 val uri = androidx.core.content.FileProvider.getUriForFile(c, "${c.packageName}.airanis.files", file.first)
                 fun view(type: String) = c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 runCatching { view(file.second) }.recoverCatching { view("*/*") }   // no app for that exact type: let the person choose
-                    .onFailure { android.widget.Toast.makeText(c, R.string.airanis_device_no_app, android.widget.Toast.LENGTH_SHORT).show() }
+                    .onFailure { Notice.makeText(c, R.string.airanis_device_no_app, android.widget.Toast.LENGTH_SHORT).show() }
             }
         }.start()
     }

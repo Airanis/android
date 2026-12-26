@@ -11,7 +11,6 @@ import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -149,7 +148,7 @@ class TasksActivity : AppCompatActivity() {
             isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_DONE
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
-        val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.airanis_task_add_in, category.ifBlank { getString(R.string.airanis_task_no_category) }))
+        val dialog = Popup(this).setTitle(getString(R.string.airanis_task_add_in, category.ifBlank { getString(R.string.airanis_task_no_category) }))
             .setView(FrameLayout(this).apply { setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field) })
             .setPositiveButton(R.string.airanis_add) { _, _ -> addIn(category, field.text.toString()) }
             .setNegativeButton(android.R.string.cancel, null).create()
@@ -168,7 +167,7 @@ class TasksActivity : AppCompatActivity() {
     /** A new task in a shared list: its title asked, then opened. */
     private fun addTo(st: TaskStore) {
         val field = Ui.field(this, getString(R.string.airanis_title)).apply { isSingleLine = true }
-        AlertDialog.Builder(this).setTitle(R.string.airanis_task_new)
+        Popup(this).setTitle(R.string.airanis_task_new)
             .setView(FrameLayout(this).apply { setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = field.text.toString().trim().ifEmpty { return@setPositiveButton }
@@ -409,7 +408,7 @@ class TaskActivity : AppCompatActivity() {
         val stores = listOf(TaskStore(this)) + org.airanis.core.SharedLists.cached(this).map { TaskStore(this, it.name) }
         val others = stores.flatMap { st -> st.list().filter { it.subtasks.isNotEmpty() && !(it.id == task.id && st.space == store.space) } }
             .sortedByDescending { it.updatedAt }
-        if (others.isEmpty()) { android.widget.Toast.makeText(this, R.string.airanis_task_copy_none, android.widget.Toast.LENGTH_SHORT).show(); return }
+        if (others.isEmpty()) { Notice.makeText(this, R.string.airanis_task_copy_none, android.widget.Toast.LENGTH_SHORT).show(); return }
         Sheet.show(this, getString(R.string.airanis_task_copy_from), others.take(30).map { other ->
             Sheet.item("${other.title} (${other.subtasks.size})", R.drawable.airanis_ic_copy) {
                 update { t ->
@@ -530,7 +529,7 @@ class CalendarActivity : AppCompatActivity() {
     private fun open(o: Occurrence) {
         val own = store.list().firstOrNull { it.id == o.eventId }
         if (own != null && !own.readOnly && own.source.isBlank()) return edit(own)
-        AlertDialog.Builder(this).setTitle(o.title)
+        Popup(this).setTitle(o.title)
             .setMessage(listOf(DateFormat.getLongDateFormat(this).format(Date(o.start)), label(o)).joinToString("\n"))
             .setPositiveButton(android.R.string.ok, null).show()
     }
@@ -576,7 +575,7 @@ class CalendarActivity : AppCompatActivity() {
             Ui.lp().apply { topMargin = Ui.dp(c, 10) })
         box.addView(notes, Ui.lp().apply { topMargin = Ui.dp(c, 10) })
         refresh()
-        val dialog = AlertDialog.Builder(c).setTitle(if (e == null) R.string.airanis_event_new else R.string.airanis_event_edit).setView(box)
+        val dialog = Popup(c).setTitle(if (e == null) R.string.airanis_event_new else R.string.airanis_event_edit).setView(box)
             .setPositiveButton(R.string.airanis_save) { _, _ ->
                 val t = title.text.toString().trim()
                 if (t.isNotEmpty()) {

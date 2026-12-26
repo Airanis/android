@@ -25,7 +25,7 @@ import org.json.JSONObject
 
 /** What the screens share about sealing (Seal): its passphrase asked or made, a thing sealed after a word about it. */
 object SealUi {
-    fun told(a: AppCompatActivity, e: Throwable) = Toast.makeText(a, when {
+    fun told(a: AppCompatActivity, e: Throwable) = Notice.makeText(a, when {
         e is Seal.Wrong -> a.getString(R.string.airanis_seal_wrong)
         e is Seal.Half -> a.getString(R.string.airanis_seal_half, e.message.orEmpty())
         e is ApiError && e.status == 409 -> a.getString(R.string.airanis_seal_other_device)
@@ -52,7 +52,7 @@ object SealUi {
             if (text.isNotEmpty()) addView(Ui.text(a, text, Ui.T.SMALL, Ui.muted(a)))
             views.forEach { addView(it, Ui.lp().apply { topMargin = Ui.dp(a, 8) }) }
         }
-        return AlertDialog.Builder(a).setTitle(title).setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton(android.R.string.cancel, null)
+        return Popup(a).setTitle(title).setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton(android.R.string.cancel, null)
     }
     private fun AlertDialog.Builder.secure(): AlertDialog = create().apply { window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE); show() }
 
@@ -103,14 +103,14 @@ object SealUi {
 
     /** Seals after a word about what it means. [job]: one of Seal's. */
     fun seal(a: AppCompatActivity, name: String, job: () -> Unit, done: () -> Unit) {
-        AlertDialog.Builder(a).setTitle(R.string.airanis_seal_do).setMessage(listOf(name, a.getString(R.string.airanis_seal_confirm)).filter { it.isNotBlank() }.joinToString("\n\n"))
+        Popup(a).setTitle(R.string.airanis_seal_do).setMessage(listOf(name, a.getString(R.string.airanis_seal_confirm)).filter { it.isNotBlank() }.joinToString("\n\n"))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.airanis_seal_do) { _, _ -> ready(a) {
-                Toast.makeText(a, R.string.airanis_sealing, Toast.LENGTH_SHORT).show()
+                Notice.makeText(a, R.string.airanis_sealing, Toast.LENGTH_SHORT).show()
                 a.lifecycleScope.launch(Dispatchers.IO) {
                     val e = runCatching(job).exceptionOrNull()
                     withContext(Dispatchers.Main) {
-                        if (e == null) Toast.makeText(a, R.string.airanis_seal_done, Toast.LENGTH_SHORT).show() else told(a, e)
+                        if (e == null) Notice.makeText(a, R.string.airanis_seal_done, Toast.LENGTH_SHORT).show() else told(a, e)
                         if (e == null || e is Seal.Half) done()
                     }
                 }
@@ -154,7 +154,7 @@ class SealedActivity : AppCompatActivity() {
             page.addView(Ui.button(this, getString(if (exists) R.string.airanis_seal_open else R.string.airanis_seal_create)) { SealUi.ready(this) { load() } }, Ui.lp()); return
         }
         page.addView(Ui.group(this, Ui.listRow(this, getString(R.string.airanis_seal_add_memory)) { SealUi.memory(this) { load() } },
-            Ui.listRow(this, getString(R.string.airanis_seal_change)) { SealUi.change(this) { Toast.makeText(this, R.string.airanis_saved, Toast.LENGTH_SHORT).show() } },
+            Ui.listRow(this, getString(R.string.airanis_seal_change)) { SealUi.change(this) { Notice.makeText(this, R.string.airanis_saved, Toast.LENGTH_SHORT).show() } },
             Ui.listRow(this, getString(R.string.airanis_seal_close)) { Seal.close(this); load() }), Ui.lp())
         if (items.isEmpty()) hint(R.string.airanis_seal_none)
         for ((what, label) in listOf("conversation" to R.string.airanis_conversations, "note" to R.string.airanis_notes, "document" to R.string.airanis_documents_tab,
@@ -193,11 +193,11 @@ class SealedActivity : AppCompatActivity() {
             if (x.what == "memory") rows += Ui.switchRow(c, getString(R.string.airanis_seal_share), getString(R.string.airanis_seal_share_hint), x.share) { on -> SealUi.run(c, { Seal.setShare(c, x, on) }, { load() }) { load() } }
             if (x.what == "note" || x.what == "document") rows += Ui.listRow(c, getString(R.string.airanis_select_attach)) { sheet.dismiss(); attach(x) }
             if (x.thing != null) rows += Ui.listRow(c, getString(R.string.airanis_seal_undo)) {
-                AlertDialog.Builder(c).setTitle(R.string.airanis_seal_undo).setMessage(R.string.airanis_seal_undo_confirm).setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.airanis_seal_undo) { _, _ -> sheet.dismiss(); SealUi.run(c, { Seal.unseal(c, x) }, { load() }) { Toast.makeText(c, R.string.airanis_seal_undone, Toast.LENGTH_SHORT).show(); load() } }.show()
+                Popup(c).setTitle(R.string.airanis_seal_undo).setMessage(R.string.airanis_seal_undo_confirm).setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.airanis_seal_undo) { _, _ -> sheet.dismiss(); SealUi.run(c, { Seal.unseal(c, x) }, { load() }) { Notice.makeText(c, R.string.airanis_seal_undone, Toast.LENGTH_SHORT).show(); load() } }.show()
             }
             rows += Ui.listRow(c, getString(R.string.airanis_delete), color = Ui.danger(c)) {
-                AlertDialog.Builder(c).setMessage(R.string.airanis_delete_confirm).setNegativeButton(android.R.string.cancel, null)
+                Popup(c, danger = true).setMessage(R.string.airanis_delete_confirm).setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.airanis_delete) { _, _ -> sheet.dismiss(); SealUi.run(c, { Seal.erase(x) }, { load() }) { load() } }.show()
             }
             add(Ui.group(c, *rows.toTypedArray()))

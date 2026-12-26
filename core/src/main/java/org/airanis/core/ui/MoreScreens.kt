@@ -9,7 +9,6 @@ import android.text.format.DateUtils
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -219,7 +218,7 @@ class AgentTaskActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val got = runCatching(work).getOrNull()
             withContext(Dispatchers.Main) {
-                if (got == null) Toast.makeText(this@AgentTaskActivity, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
+                if (got == null) Notice.makeText(this@AgentTaskActivity, R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
                 else { task = got; render(false); poll?.cancel(); onResume() }
             }
         }
@@ -248,7 +247,7 @@ class AgentTaskActivity : AppCompatActivity() {
             page.addView(Ui.group(c, *t.steps.mapIndexed { i, s ->
                 val mark = when (s.state) { "done" -> "✓"; "failed" -> "✗"; "skipped" -> "–"; "running" -> "…"; else -> "${i + 1}." }
                 Ui.listRow(c, "$mark  ${s.title}", s.result.lines().firstOrNull().orEmpty().take(200)) {
-                    if (s.result.isNotBlank()) AlertDialog.Builder(c).setTitle(s.title).setMessage(s.result).setPositiveButton(android.R.string.ok, null).show()
+                    if (s.result.isNotBlank()) Popup(c).setTitle(s.title).setMessage(s.result).setPositiveButton(android.R.string.ok, null).show()
                 }
             }.toTypedArray()), Ui.lp())
         }
@@ -263,7 +262,7 @@ class AgentTaskActivity : AppCompatActivity() {
             }, Ui.lp().apply { topMargin = Ui.dp(c, 8) })
         }
         if (!t.ended) page.addView(Ui.button(c, getString(R.string.airanis_action_cancel), primaryStyle = false) {
-            AlertDialog.Builder(c).setMessage(R.string.airanis_action_cancel_confirm)
+            Popup(c).setMessage(R.string.airanis_action_cancel_confirm)
                 .setPositiveButton(R.string.airanis_action_cancel) { _, _ -> act { AgentApi.cancel(t.id) } }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }, Ui.lp().apply { topMargin = Ui.dp(c, 16) })

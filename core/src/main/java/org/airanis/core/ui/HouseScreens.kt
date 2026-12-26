@@ -17,7 +17,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +37,7 @@ import org.airanis.core.Vault
 import org.airanis.core.VaultFingerprint
 import org.json.JSONObject
 
-private fun Activity.toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+private fun Activity.toast(text: String) = Notice.makeText(this, text, Toast.LENGTH_LONG).show()
 
 private fun Activity.note(text: String) = Ui.text(this, text, Ui.T.SMALL, Ui.muted(this)).apply {
     setPadding(Ui.dp(this@note, 6), Ui.dp(this@note, 4), Ui.dp(this@note, 6), Ui.dp(this@note, 8))
@@ -117,7 +116,7 @@ class MessagesActivity : AppCompatActivity() {
                     got.people.isEmpty() && got.groups.isEmpty() -> toast(getString(R.string.airanis_messages_nobody))
                     else -> {
                         val all = got.people + got.groups
-                        AlertDialog.Builder(this@MessagesActivity).setTitle(R.string.airanis_message_to)
+                        Popup(this@MessagesActivity).setTitle(R.string.airanis_message_to)
                             .setItems(all.map { it.name }.toTypedArray()) { _, i -> ThreadActivity.open(this@MessagesActivity, all[i].id, all[i].name) }
                             .show()
                     }
@@ -325,7 +324,7 @@ class MessagesAdminActivity : AppCompatActivity() {
         })
 
         fun chooseReceive(c: Context, current: String, set: (String) -> Unit) {
-            AlertDialog.Builder(c).setTitle(R.string.airanis_messages_receive)
+            Popup(c).setTitle(R.string.airanis_messages_receive)
                 .setSingleChoiceItems(RECEIVE.map { receiveLabel(c, it) }.toTypedArray(), RECEIVE.indexOf(current)) { d, i -> d.dismiss(); set(RECEIVE[i]) }
                 .show()
         }
@@ -406,12 +405,12 @@ class CreationsActivity : AppCompatActivity() {
         val r = k.recipe ?: return
         val items = mutableListOf<Sheet.Item>()
         if (!r.optBoolean("files")) items += Sheet.item(getString(R.string.airanis_redo_same), R.drawable.airanis_ic_refresh) {
-            Toast.makeText(this, R.string.airanis_redo_started, Toast.LENGTH_SHORT).show()
+            Notice.makeText(this, R.string.airanis_redo_started, Toast.LENGTH_SHORT).show()
             lifecycleScope.launch(Dispatchers.IO) {
                 val ok = runCatching { HarnessApi.toolCall(r.optString("group"), r.optString("tool"), r.optJSONObject("args") ?: JSONObject()) }.isSuccess
                 runCatching { store.sync() }
                 withContext(Dispatchers.Main) {
-                    if (!ok) Toast.makeText(this@CreationsActivity, R.string.airanis_redo_failed, Toast.LENGTH_LONG).show()
+                    if (!ok) Notice.makeText(this@CreationsActivity, R.string.airanis_redo_failed, Toast.LENGTH_LONG).show()
                     render()
                 }
             }
@@ -636,7 +635,7 @@ class VaultActivity : AppCompatActivity() {
                     askCodeForFingerprint()
                 }, Ui.lp().apply { topMargin = Ui.dp(c, 8) })
                 page.addView(Ui.listRow(c, getString(R.string.airanis_vault_destroy), color = Ui.danger(c)) {
-                    AlertDialog.Builder(c).setTitle(R.string.airanis_vault_destroy).setMessage(R.string.airanis_vault_destroy_confirm)
+                    Popup(c, danger = true).setTitle(R.string.airanis_vault_destroy).setMessage(R.string.airanis_vault_destroy_confirm)
                         .setPositiveButton(R.string.airanis_delete) { _, _ ->
                             lifecycleScope.launch(Dispatchers.IO) {
                                 val ok = runCatching { Vault.destroy() }.isSuccess
@@ -654,7 +653,7 @@ class VaultActivity : AppCompatActivity() {
         fun field(hint: Int) = Ui.field(c, getString(hint)).apply { isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         val a = field(R.string.airanis_vault_code)
         val b = field(R.string.airanis_vault_code_again)
-        AlertDialog.Builder(c).setTitle(title).setMessage(R.string.airanis_vault_code_hint).setView(Ui.column(c).apply {
+        Popup(c).setTitle(title).setMessage(R.string.airanis_vault_code_hint).setView(Ui.column(c).apply {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(a, Ui.lp()); addView(b, Ui.lp().apply { topMargin = Ui.dp(c, 8) })
         }).setPositiveButton(android.R.string.ok) { _, _ ->
             val code = a.text.toString()
@@ -671,7 +670,7 @@ class VaultActivity : AppCompatActivity() {
             val r = runCatching { Vault.create(code) }
             withContext(Dispatchers.Main) {
                 r.onFailure { toast(getString(R.string.airanis_unavailable)) }.onSuccess { recovery ->
-                    AlertDialog.Builder(this@VaultActivity).setTitle(R.string.airanis_vault_recovery)
+                    Popup(this@VaultActivity).setTitle(R.string.airanis_vault_recovery)
                         .setMessage(getString(R.string.airanis_vault_recovery_message, recovery)).setCancelable(false)
                         .setNeutralButton(R.string.airanis_copy) { _, _ ->
                             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("recovery", recovery)); refresh()
@@ -709,7 +708,7 @@ class VaultActivity : AppCompatActivity() {
     private fun offerFingerprint(code: String) {
         val c = this
         if (!VaultFingerprint.available(c) || VaultFingerprint.enabled(c) || VaultFingerprint.declined(c)) return
-        AlertDialog.Builder(c).setTitle(R.string.airanis_vault_fingerprint_on).setMessage(R.string.airanis_vault_fingerprint_offer)
+        Popup(c).setTitle(R.string.airanis_vault_fingerprint_on).setMessage(R.string.airanis_vault_fingerprint_offer)
             .setPositiveButton(R.string.airanis_vault_fingerprint_yes) { _, _ -> enableFingerprint(code) }
             .setNegativeButton(R.string.airanis_vault_fingerprint_no) { _, _ -> VaultFingerprint.decline(c) }.show()
     }
@@ -725,7 +724,7 @@ class VaultActivity : AppCompatActivity() {
         val field = Ui.field(c, getString(R.string.airanis_vault_code)).apply {
             isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        AlertDialog.Builder(c).setTitle(R.string.airanis_vault_fingerprint_on).setView(FrameLayout(c).apply {
+        Popup(c).setTitle(R.string.airanis_vault_fingerprint_on).setView(FrameLayout(c).apply {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ ->
             val code = field.text.toString()
@@ -744,7 +743,7 @@ class VaultActivity : AppCompatActivity() {
     private fun recover() {
         val c = this
         val field = Ui.field(c, "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX").apply { isSingleLine = true }
-        AlertDialog.Builder(c).setTitle(R.string.airanis_vault_recovery_use).setView(FrameLayout(c).apply {
+        Popup(c).setTitle(R.string.airanis_vault_recovery_use).setView(FrameLayout(c).apply {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ -> unlock("", field.text.toString().trim()) }
             .setNegativeButton(android.R.string.cancel, null).show()

@@ -7,7 +7,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.RadioButton
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import org.airanis.core.Airanis
 import org.airanis.core.CloudApi
 import org.airanis.core.LocalLlm
@@ -42,8 +41,8 @@ object WhoAnswers {
     /** False, with the reason shown, when [s] is not ready. */
     fun use(a: Activity, s: Source): Boolean {
         if (!ready(a, s)) {
-            if (s == Source.SERVER) AlertDialog.Builder(a).setTitle(R.string.airanis_who_server).setMessage(R.string.airanis_who_no_server).setPositiveButton(android.R.string.ok, null).show()
-            else Toast.makeText(a, if (s == Source.PHONE) R.string.airanis_who_no_phone else R.string.airanis_who_no_api, Toast.LENGTH_LONG).show()
+            if (s == Source.SERVER) Popup(a).setTitle(R.string.airanis_who_server).setMessage(R.string.airanis_who_no_server).setPositiveButton(android.R.string.ok, null).show()
+            else Notice.makeText(a, if (s == Source.PHONE) R.string.airanis_who_no_phone else R.string.airanis_who_no_api, Toast.LENGTH_LONG).show()
             return false
         }
         if (s == Source.PHONE) LocalModel.mode = LocalModel.ALWAYS
@@ -84,7 +83,7 @@ object WhoAnswers {
     /** From the chat. What is not ready opens its settings. */
     fun choose(a: Activity) {
         val all = sources(a).filter { it != Source.SERVER || !Airanis.config.local }
-        AlertDialog.Builder(a).setTitle(R.string.airanis_who)
+        Popup(a).setTitle(R.string.airanis_who)
             .setSingleChoiceItems(all.map { name(a, it) + "\n" + detail(a, it) }.toTypedArray(), all.indexOf(current(a))) { d, i ->
                 d.dismiss()
                 if (!use(a, all[i])) settings(a)

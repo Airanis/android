@@ -60,13 +60,13 @@ class DevicesPanel(private val a: AppCompatActivity, private val redraw: () -> U
         var off = was; var hidden = wasHidden
         fun act(job: () -> Unit, done: () -> Unit = {}) { a.lifecycleScope.launch(Dispatchers.IO) {
             val e = runCatching(job).exceptionOrNull()
-            withContext(Dispatchers.Main) { if (e == null) done() else Toast.makeText(a, e.message ?: s(R.string.airanis_unavailable), Toast.LENGTH_LONG).show(); redraw(); load() }
+            withContext(Dispatchers.Main) { if (e == null) done() else Notice.makeText(a, e.message ?: s(R.string.airanis_unavailable), Toast.LENGTH_LONG).show(); redraw(); load() }
         } }
         Sheet.open(a, title) { sheet ->
             val rows = kinds.map { t -> Ui.switchRow(a, s(name(t)), "", t !in off) { on -> off = if (on) off - t else off + t; val now = off; act({ save(now, hidden) }) } }.toMutableList()
             rows += Ui.switchRow(a, s(R.string.airanis_push_hidden), "", hidden) { hidden = it; val now = off; act({ save(now, it) }) }
             if (id.isNotEmpty()) rows += Ui.listRow(a, s(R.string.airanis_push_test)) {
-                act({ if (!StoreApi.testPushDevice(id)) error(s(R.string.airanis_push_test_failed)) }) { Toast.makeText(a, R.string.airanis_push_test_sent, Toast.LENGTH_SHORT).show() }
+                act({ if (!StoreApi.testPushDevice(id)) error(s(R.string.airanis_push_test_failed)) }) { Notice.makeText(a, R.string.airanis_push_test_sent, Toast.LENGTH_SHORT).show() }
             }
             if (remove != null) rows += Ui.listRow(a, s(R.string.airanis_device_remove), color = Ui.danger(a)) { sheet.dismiss(); act(remove) }
             addView(Ui.group(a, *rows.toTypedArray()), Ui.lp().apply { topMargin = Ui.dp(a, 12) })

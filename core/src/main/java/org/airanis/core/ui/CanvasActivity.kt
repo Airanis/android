@@ -29,7 +29,7 @@ class CanvasActivity : AppCompatActivity() {
         val page = Ui.scrollScreen(this, Ui.topBar(this, lang.ifBlank { getString(R.string.airanis_canvas) }, actions = listOf(
             Ui.Action(R.drawable.airanis_ic_copy, getString(R.string.airanis_copy)) {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(lang, field.text))
-                Toast.makeText(c, R.string.airanis_copied, Toast.LENGTH_SHORT).show()
+                Notice.makeText(c, R.string.airanis_copied, Toast.LENGTH_SHORT).show()
             },
             // Kept as an artifact: a page shown as such, with its versions, found again in Library › Creations.
             Ui.Action(R.drawable.airanis_ic_archive, getString(R.string.airanis_artifact_keep)) {

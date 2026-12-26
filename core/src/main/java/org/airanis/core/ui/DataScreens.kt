@@ -12,7 +12,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +29,7 @@ import org.airanis.core.R
 import org.json.JSONObject
 import java.io.File
 
-private fun Activity.toast(text: CharSequence) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+private fun Activity.toast(text: CharSequence) = Notice.makeText(this, text, Toast.LENGTH_LONG).show()
 
 private fun note(a: Activity, text: CharSequence): View = Ui.text(a, text, Ui.T.SMALL, Ui.muted(a)).apply {
     setPadding(Ui.dp(a, 6), Ui.dp(a, 10), Ui.dp(a, 6), Ui.dp(a, 6))
@@ -224,7 +223,7 @@ class MemoryActivity : AppCompatActivity() {
 
     private fun textDialog(title: Int, value: String, onOk: (String) -> Unit) {
         val field = Ui.field(this, getString(R.string.airanis_memory_text), value).apply { minLines = 3; gravity = Gravity.TOP }
-        AlertDialog.Builder(this).setTitle(title).setView(FrameLayout(this).apply {
+        Popup(this).setTitle(title).setView(FrameLayout(this).apply {
             setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ -> field.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onOk) }
             .setNegativeButton(android.R.string.cancel, null).show()
@@ -313,7 +312,7 @@ class EmailActivity : AppCompatActivity() {
 
     private fun addSender(settings: EmailApi.Settings) {
         val field = Ui.field(this, "name@example.org").apply { inputType = android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or android.text.InputType.TYPE_CLASS_TEXT }
-        AlertDialog.Builder(this).setTitle(R.string.airanis_email_add_sender).setView(FrameLayout(this).apply {
+        Popup(this).setTitle(R.string.airanis_email_add_sender).setView(FrameLayout(this).apply {
             setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ ->
             val e = field.text.toString().trim()

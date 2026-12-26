@@ -8,7 +8,6 @@ import android.text.format.DateUtils
 import android.view.Gravity
 import android.widget.EditText
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import io.noties.markwon.Markwon
@@ -125,19 +124,19 @@ class WorkDocActivity : AppCompatActivity() {
             }.isSuccess
             withContext(Dispatchers.Main) {
                 if (ok) { content = text; updatedAt = System.currentTimeMillis(); render(); load() }
-                else android.widget.Toast.makeText(this@WorkDocActivity, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                else Notice.makeText(this@WorkDocActivity, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     private fun history() {
-        if (versions.isEmpty()) { android.widget.Toast.makeText(this, R.string.airanis_workdoc_no_history, android.widget.Toast.LENGTH_SHORT).show(); return }
+        if (versions.isEmpty()) { Notice.makeText(this, R.string.airanis_workdoc_no_history, android.widget.Toast.LENGTH_SHORT).show(); return }
         val labels = versions.map { v ->
             val by = if (v.optString("by") == "assistant") getString(R.string.airanis_workdoc_by_assistant) else getString(R.string.airanis_workdoc_by_person)
             listOf(DateUtils.getRelativeTimeSpanString(v.optLong("at"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
                 by, v.optString("note")).filter { it.isNotBlank() }.joinToString(" · ")
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle(R.string.airanis_workdoc_history).setItems(labels) { _, i -> preview(versions[i]) }.show()
+        Popup(this).setTitle(R.string.airanis_workdoc_history).setItems(labels) { _, i -> preview(versions[i]) }.show()
     }
 
     private fun preview(v: JSONObject) {
@@ -146,7 +145,7 @@ class WorkDocActivity : AppCompatActivity() {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0)
             addView(Ui.text(c, "").apply { Markwon.create(c).setMarkdown(this, v.optString("content")) })
         }
-        AlertDialog.Builder(c).setTitle(R.string.airanis_workdoc_version).setView(view)
+        Popup(c).setTitle(R.string.airanis_workdoc_version).setView(view)
             .setPositiveButton(R.string.airanis_workdoc_restore) { _, _ -> write(v.optString("content"), getString(R.string.airanis_workdoc_restored)) }
             .setNegativeButton(android.R.string.cancel, null).show()
     }

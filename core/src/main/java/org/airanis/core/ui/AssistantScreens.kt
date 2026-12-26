@@ -81,13 +81,13 @@ class AssistantPanel(private val host: AppCompatActivity, private val changed: (
         page.addView(Ui.group(c,
             Ui.listRow(c, s(R.string.airanis_assistant_stt), engineLabel(a.stt)) {
                 val ids = listOf(AssistantSettings.ANDROID, AssistantSettings.SERVER)
-                AlertDialog.Builder(c).setTitle(R.string.airanis_assistant_stt)
+                Popup(c).setTitle(R.string.airanis_assistant_stt)
                     .setSingleChoiceItems(ids.map(::engineLabel).toTypedArray(), ids.indexOf(a.stt)) { d, i -> a.stt = ids[i]; d.dismiss(); changed() }.show()
             },
             Ui.listRow(c, s(R.string.airanis_assistant_voice), engineLabel(a.tts) + " · " + a.voice.ifBlank { s(R.string.airanis_voice_default) }) { chooseVoice() },
             Ui.listRow(c, s(R.string.airanis_assistant_rate), "×" + "%.2f".format(a.rate).trimEnd('0').trimEnd('.', ',')) {
                 val rates = listOf(0.8f, 0.9f, 1f, 1.1f, 1.25f, 1.5f)
-                AlertDialog.Builder(c).setTitle(R.string.airanis_assistant_rate)
+                Popup(c).setTitle(R.string.airanis_assistant_rate)
                     .setSingleChoiceItems(rates.map { "×$it" }.toTypedArray(), rates.indexOf(a.rate)) { d, i -> a.rate = rates[i]; d.dismiss(); changed() }.show()
             }),
             Ui.lp())
@@ -112,7 +112,7 @@ class AssistantPanel(private val host: AppCompatActivity, private val changed: (
                 minLines = 5; gravity = android.view.Gravity.TOP or android.view.Gravity.START
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             }
-            AlertDialog.Builder(c).setTitle(R.string.airanis_instructions).setView(Ui.column(c).apply {
+            Popup(c).setTitle(R.string.airanis_instructions).setView(Ui.column(c).apply {
                 setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0)
                 addView(Ui.text(c, s(R.string.airanis_preset_pick), Ui.T.SMALL, Ui.muted(c)).apply { setPadding(0, 0, 0, Ui.dp(c, 6)) })
                 addView(presetChips(host, field), Ui.lp())
@@ -148,7 +148,7 @@ class AssistantPanel(private val host: AppCompatActivity, private val changed: (
     private fun editName() {
         val c = host
         val field = Ui.field(c, a.name, a.ownName)
-        AlertDialog.Builder(c).setTitle(R.string.airanis_assistant_name).setMessage(R.string.airanis_assistant_name_hint).setView(FrameLayout(c).apply {
+        Popup(c).setTitle(R.string.airanis_assistant_name).setMessage(R.string.airanis_assistant_name_hint).setView(FrameLayout(c).apply {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field)
         }).setPositiveButton(android.R.string.ok) { _, _ ->
             val v = field.text.toString().trim()
@@ -192,7 +192,7 @@ class AssistantPanel(private val host: AppCompatActivity, private val changed: (
             if (wanted == AssistantSettings.ANDROID) AndroidSpeaker.voices(c) { show(it) }
             else host.lifecycleScope.launch { show(serverVoices()) }
         }
-        dialog = AlertDialog.Builder(c).setTitle(R.string.airanis_assistant_voice)
+        dialog = Popup(c).setTitle(R.string.airanis_assistant_voice)
             .setView(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(chips)
@@ -245,7 +245,7 @@ class PersonaActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val got = withContext(Dispatchers.IO) { runCatching { AssistantApi.config() }.getOrNull() }
             voices = serverVoices()
-            if (got == null) { Toast.makeText(this@PersonaActivity, R.string.airanis_unavailable, Toast.LENGTH_LONG).show(); finish(); return@launch }
+            if (got == null) { Notice.makeText(this@PersonaActivity, R.string.airanis_unavailable, Toast.LENGTH_LONG).show(); finish(); return@launch }
             cfg = got
             rule = when {
                 isDefault -> PersonaRule(persona = got.default)
@@ -298,7 +298,7 @@ class PersonaActivity : AppCompatActivity() {
             setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), 0) })
         page.addView(Ui.button(c, getString(R.string.airanis_save)) { save(delete = false) }, Ui.lp().apply { topMargin = Ui.dp(c, 20) })
         if (!isDefault && index in cfg.rules.indices) page.addView(Ui.button(c, getString(R.string.airanis_delete), primaryStyle = false) {
-            AlertDialog.Builder(c).setMessage(R.string.airanis_personality_delete_confirm)
+            Popup(c, danger = true).setMessage(R.string.airanis_personality_delete_confirm)
                 .setPositiveButton(R.string.airanis_delete) { _, _ -> save(delete = true) }.setNegativeButton(android.R.string.cancel, null).show()
         }, Ui.lp().apply { topMargin = Ui.dp(c, 10) })
     }
@@ -308,9 +308,9 @@ class PersonaActivity : AppCompatActivity() {
     private fun addPeople() {
         val cfg = cfg ?: return
         val people = cfg.users.filter { it.first !in rule.users }
-        if (people.isEmpty()) { Toast.makeText(this, R.string.airanis_personality_no_people, Toast.LENGTH_LONG).show(); return }
+        if (people.isEmpty()) { Notice.makeText(this, R.string.airanis_personality_no_people, Toast.LENGTH_LONG).show(); return }
         val picked = BooleanArray(people.size)
-        AlertDialog.Builder(this).setTitle(R.string.airanis_personality_person)
+        Popup(this).setTitle(R.string.airanis_personality_person)
             .setMultiChoiceItems(people.map { "${it.second}  (${it.first.substringAfter(':')})" }.toTypedArray(), picked) { _, i, on -> picked[i] = on }
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 rule = current().copy(users = rule.users + people.filterIndexed { i, _ -> picked[i] }.map { it.first }); render()
@@ -322,14 +322,14 @@ class PersonaActivity : AppCompatActivity() {
         val c = this
         val known = cfg.groups.filter { it !in rule.groups }
         val field = Ui.field(c, getString(R.string.airanis_personality_group_name)).apply { isSingleLine = true }
-        val b = AlertDialog.Builder(c).setTitle(R.string.airanis_personality_group)
+        val b = Popup(c).setTitle(R.string.airanis_personality_group)
         if (known.isNotEmpty()) b.setItems(known.toTypedArray()) { _, i -> rule = current().copy(groups = rule.groups + known[i]); render() }
         else b.setView(FrameLayout(c).apply { setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 field.text.toString().trim().takeIf(String::isNotEmpty)?.let { rule = current().copy(groups = rule.groups + it); render() }
             }
         if (known.isNotEmpty()) b.setNeutralButton(R.string.airanis_personality_group_other) { _, _ ->
-            AlertDialog.Builder(c).setTitle(R.string.airanis_personality_group).setView(FrameLayout(c).apply {
+            Popup(c).setTitle(R.string.airanis_personality_group).setView(FrameLayout(c).apply {
                 setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field) })
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     field.text.toString().trim().takeIf(String::isNotEmpty)?.let { rule = current().copy(groups = rule.groups + it); render() }
@@ -342,16 +342,16 @@ class PersonaActivity : AppCompatActivity() {
         val cfg = cfg ?: return
         val left = cfg.profiles.filter { it !in rule.profiles }
         if (left.isEmpty()) return
-        AlertDialog.Builder(this).setTitle(R.string.airanis_personality_profile)
+        Popup(this).setTitle(R.string.airanis_personality_profile)
             .setItems(left.map { SettingsActivity.profileLabel(this, it) }.toTypedArray()) { _, i -> rule = current().copy(profiles = rule.profiles + left[i]); render() }
             .show()
     }
 
     private fun chooseVoice() {
         val list = voices
-        if (list == null) { AlertDialog.Builder(this).setMessage(R.string.airanis_voice_server_unavailable).show(); return }
+        if (list == null) { Popup(this).setMessage(R.string.airanis_voice_server_unavailable).show(); return }
         val all = listOf("" to getString(if (isDefault) R.string.airanis_voice_default else R.string.airanis_personality_inherit)) + list
-        AlertDialog.Builder(this).setTitle(R.string.airanis_assistant_voice)
+        Popup(this).setTitle(R.string.airanis_assistant_voice)
             .setSingleChoiceItems(all.map { it.second }.toTypedArray(), all.indexOfFirst { it.first == rule.persona.voice }) { d, i ->
                 rule = current().let { r -> r.copy(persona = r.persona.copy(voice = all[i].first)) }; d.dismiss(); render()
             }.show()
@@ -361,7 +361,7 @@ class PersonaActivity : AppCompatActivity() {
         val cfg = cfg ?: return
         val r = current()
         if (!delete && !isDefault && r.users.isEmpty() && r.groups.isEmpty() && r.profiles.isEmpty()) {
-            Toast.makeText(this, R.string.airanis_personality_nobody_error, Toast.LENGTH_LONG).show(); return
+            Notice.makeText(this, R.string.airanis_personality_nobody_error, Toast.LENGTH_LONG).show(); return
         }
         val rules = when {
             isDefault -> cfg.rules
@@ -372,7 +372,7 @@ class PersonaActivity : AppCompatActivity() {
         val default = if (isDefault) r.persona else cfg.default
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching { AssistantApi.save(default, rules) }.isSuccess }
-            if (ok) finish() else Toast.makeText(this@PersonaActivity, R.string.airanis_unavailable, Toast.LENGTH_LONG).show()
+            if (ok) finish() else Notice.makeText(this@PersonaActivity, R.string.airanis_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -398,7 +398,7 @@ fun presetChips(a: AppCompatActivity, field: android.widget.EditText): View {
                 flow.addView(Ui.chip(a, p.label, false) {
                     val put = { field.setText(p.prompt); field.setSelection(field.text.length) }
                     if (field.text.isBlank() || field.text.toString() == p.prompt) put()
-                    else AlertDialog.Builder(a).setMessage(a.getString(R.string.airanis_preset_replace, p.label))
+                    else Popup(a).setMessage(a.getString(R.string.airanis_preset_replace, p.label))
                         .setPositiveButton(R.string.airanis_preset_use) { _, _ -> put() }.setNegativeButton(android.R.string.cancel, null).show()
                 })
             }

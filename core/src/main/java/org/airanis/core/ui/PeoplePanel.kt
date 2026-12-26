@@ -4,7 +4,6 @@ import android.text.format.DateUtils
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +41,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
             withContext(Dispatchers.Main) {
                 if (a.isFinishing) return@withContext
                 got.onSuccess { show(it.first, it.second); access = cut; invited = asked }.onFailure { failed = it.message.orEmpty() }
-                if (refused != null) Toast.makeText(a, a.getString(R.string.airanis_people_failed, refused.message.orEmpty()), Toast.LENGTH_LONG).show()
+                if (refused != null) Notice.makeText(a, a.getString(R.string.airanis_people_failed, refused.message.orEmpty()), Toast.LENGTH_LONG).show()
                 redraw()
             }
         }
@@ -59,7 +58,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
     private fun canCut(p: PersonInfo) = access?.editable == true && me.isNotEmpty() && p.id != me
 
     private fun cut(p: PersonInfo, on: Boolean) = run {
-        if (!StoreApi.setAccess(p.id, on).background) a.runOnUiThread { Toast.makeText(a, R.string.airanis_people_cut_partly, Toast.LENGTH_LONG).show() }
+        if (!StoreApi.setAccess(p.id, on).background) a.runOnUiThread { Notice.makeText(a, R.string.airanis_people_cut_partly, Toast.LENGTH_LONG).show() }
     }
 
     private fun name(id: String) = people.firstOrNull { it.id == id }?.name ?: id.substringAfter(':')
@@ -98,7 +97,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
         val called = Ui.field(a, a.getString(R.string.airanis_people_invite_name), name)
         var young = child
-        AlertDialog.Builder(a).setTitle(R.string.airanis_people_invite).setView(Ui.column(a).apply {
+        Popup(a).setTitle(R.string.airanis_people_invite).setView(Ui.column(a).apply {
             setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0)
             addView(mail, Ui.lp()); addView(called, Ui.lp().apply { topMargin = Ui.dp(a, 8) })
             addView(Ui.switchRow(a, a.getString(R.string.airanis_people_invite_child), a.getString(R.string.airanis_people_invite_hint), child) { young = it })
@@ -115,7 +114,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
                 if (a.isFinishing) return@withContext
                 made.onFailure { invite(email, name, child, it.message.orEmpty().ifEmpty { a.getString(R.string.airanis_unavailable) }) }.onSuccess { i ->
                     val start = invited?.activation.orEmpty().ifEmpty { a.getString(R.string.airanis_people_invite_activation) }
-                    AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_people_invited, i.name.ifEmpty { i.email }))
+                    Popup(a).setTitle(a.getString(R.string.airanis_people_invited, i.name.ifEmpty { i.email }))
                         .setMessage(start + "\n\n" + a.getString(R.string.airanis_people_invite_next)).setPositiveButton(android.R.string.ok, null).show()
                     load()
                 }
@@ -124,7 +123,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
     }
 
     private fun takeBack(i: StoreApi.Invitation) {
-        AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_people_invite_back_title, i.name.ifEmpty { i.email }))
+        Popup(a, danger = true).setTitle(a.getString(R.string.airanis_people_invite_back_title, i.name.ifEmpty { i.email }))
             .setMessage(R.string.airanis_people_invite_back_confirm)
             .setPositiveButton(R.string.airanis_people_invite_back) { _, _ -> run { StoreApi.takeBack(i.id) } }
             .setNegativeButton(android.R.string.cancel, null).show()
@@ -153,7 +152,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
             if (canCut(p)) addView(Ui.group(a, if (isCut(p)) Ui.listRow(a, a.getString(R.string.airanis_people_cut_back)) { sheet.dismiss(); cut(p, false) }
                 else Ui.listRow(a, a.getString(R.string.airanis_people_cut_do), color = Ui.danger(a)) {
                     sheet.dismiss()
-                    AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_people_cut_title, p.name)).setMessage(R.string.airanis_people_cut_confirm)
+                    Popup(a, danger = true).setTitle(a.getString(R.string.airanis_people_cut_title, p.name)).setMessage(R.string.airanis_people_cut_confirm)
                         .setPositiveButton(R.string.airanis_people_cut_do) { _, _ -> cut(p, true) }.setNegativeButton(android.R.string.cancel, null).show()
                 }), Ui.lp().apply { topMargin = Ui.dp(a, 14) })
         }
@@ -169,7 +168,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
             val rows = mutableListOf(Ui.listRow(a, a.getString(R.string.airanis_rename)) { it.dismiss(); ask(g.label) { label -> run { StoreApi.renameGroup(g.name, label) } } })
             if (!g.fromFile) rows += Ui.listRow(a, a.getString(R.string.airanis_people_group_delete), color = Ui.danger(a)) {
                 it.dismiss()
-                AlertDialog.Builder(a).setTitle(g.label).setMessage(R.string.airanis_people_group_delete_confirm)
+                Popup(a, danger = true).setTitle(g.label).setMessage(R.string.airanis_people_group_delete_confirm)
                     .setPositiveButton(R.string.airanis_delete) { _, _ -> run { StoreApi.deleteGroup(g.name) } }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }
@@ -181,7 +180,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
 
     private fun ask(value: String, done: (String) -> Unit) {
         val field = Ui.field(a, a.getString(R.string.airanis_people_group_name), value)
-        AlertDialog.Builder(a).setTitle(if (value.isEmpty()) R.string.airanis_people_group_new else R.string.airanis_rename)
+        Popup(a).setTitle(if (value.isEmpty()) R.string.airanis_people_group_new else R.string.airanis_rename)
             .setView(Ui.column(a).apply { setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0); addView(field, Ui.lp()) })
             .setPositiveButton(R.string.airanis_save) { _, _ -> field.text.toString().trim().takeIf { it.isNotEmpty() && it != value }?.let(done) }
             .setNegativeButton(android.R.string.cancel, null).show()

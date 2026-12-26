@@ -1,10 +1,10 @@
 package org.airanis.core
 
+import org.airanis.core.ui.Popup
 import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.util.Log
-import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
@@ -97,7 +97,7 @@ object Push {
         val list = distributors(a)
         if (list.isEmpty()) { setState(a, State.NO_DISTRIBUTOR); then(); return }
         val names = list.map { pkg -> runCatching { a.packageManager.getApplicationLabel(a.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) }
-        AlertDialog.Builder(a).setTitle(R.string.airanis_push_distributor)
+        Popup(a).setTitle(R.string.airanis_push_distributor)
             .setItems(names.toTypedArray()) { _, i ->
                 UnifiedPush.saveDistributor(a, list[i]); register(a); then()
             }.show()

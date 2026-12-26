@@ -1,5 +1,6 @@
 package org.airanis.core
 
+import org.airanis.core.ui.Notice
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -46,7 +47,7 @@ object DeviceActions {
                         ?: runCatching { org.airanis.core.ui.MiniApps.available(c).firstOrNull { it.id == id } }.getOrNull()
                     activity.runOnUiThread {
                         if (app != null) app.open(activity)
-                        else android.widget.Toast.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                        else Notice.makeText(c, R.string.airanis_unavailable, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }.start()
                 c.getString(R.string.airanis_device_mini_app, a.optString("label").ifBlank { id })
@@ -190,6 +191,6 @@ class DeviceRunner(private val activity: androidx.activity.ComponentActivity) {
         toast(DeviceActions.run(activity, a))
     }
 
-    private fun toast(text: String) = android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) = Notice.makeText(activity, text, android.widget.Toast.LENGTH_SHORT).show()
 }
 

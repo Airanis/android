@@ -20,6 +20,10 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
   child, and can take it back (server to come).
 - With a server: Settings, Invite a device shows a QR code that leads another phone to it. It holds the address only.
 
+### Look
+- Questions, forms and short messages have the look of the rest of the app, dark and light; a question that erases something
+  says so.
+
 ### Your data
 - With a server whose tools keep collections of pictures (a trainer's datasets, albums…): one more tab in the library. Any
   picture can be added to one, from the viewer or a selection; each has a caption, by hand or by the model; the server's

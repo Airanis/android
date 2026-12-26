@@ -3,7 +3,6 @@ package org.airanis.core.ui
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -32,14 +31,14 @@ object MiniAppImport {
             withContext(Dispatchers.Main) {
                 if (a.isFinishing) return@withContext
                 val (found, text) = got.getOrElse { e ->
-                    AlertDialog.Builder(a).setMessage(if ((e as? LocalMiniApps.Unreadable)?.server == true) R.string.airanis_mini_app_needs_server else R.string.airanis_mini_app_unreadable)
+                    Popup(a).setMessage(if ((e as? LocalMiniApps.Unreadable)?.server == true) R.string.airanis_mini_app_needs_server else R.string.airanis_mini_app_unreadable)
                         .setPositiveButton(android.R.string.ok, null).show()
                     return@withContext
                 }
-                AlertDialog.Builder(a).setTitle(found.joinToString(", ") { it.label }.take(120)).setMessage(text)
+                Popup(a).setTitle(found.joinToString(", ") { it.label }.take(120)).setMessage(text)
                     .setPositiveButton(R.string.airanis_import_do) { _, _ ->
                         val kept = runCatching { found.forEach { LocalMiniApps.keep(a, it) } }
-                        Toast.makeText(a, if (kept.isSuccess) R.string.airanis_mini_app_import_done else R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
+                        Notice.makeText(a, if (kept.isSuccess) R.string.airanis_mini_app_import_done else R.string.airanis_unavailable, Toast.LENGTH_SHORT).show()
                         done()
                     }.setNegativeButton(android.R.string.cancel, null).show()
             }
@@ -68,7 +67,7 @@ object MiniAppImport {
                 runCatching { Files.share(a, Files.cached(a, name, content.toByteArray()), type) }
             },
             Sheet.item(a.getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) {
-                AlertDialog.Builder(a).setTitle(label).setMessage(R.string.airanis_mini_app_delete_confirm)
+                Popup(a, danger = true).setTitle(label).setMessage(R.string.airanis_mini_app_delete_confirm)
                     .setPositiveButton(R.string.airanis_delete) { _, _ -> LocalMiniApps.remove(a, id); changed() }.setNegativeButton(android.R.string.cancel, null).show()
             }))
     }
