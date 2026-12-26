@@ -57,7 +57,9 @@ import java.util.UUID
 
 /** A file of the library, the creations or the vault, as the gallery shows it. [load] blocks (network, decryption). */
 class GalleryFile(val key: String, val name: String, val type: String, val size: Long, val at: Long, val detail: String = "",
-                  val load: () -> ByteArray) {
+                  private val title: String = "", val small: (() -> ByteArray)? = null, val load: () -> ByteArray) {
+    /** What is written under it: a caption, else its name. */
+    val shown get() = title.ifBlank { name }
     private val ext = name.substringAfterLast('.', "").lowercase()
     val isImage get() = type.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
     val isVideo get() = type.startsWith("video/") || ext in setOf("mp4", "webm", "mov", "mkv")
@@ -119,7 +121,7 @@ internal object Thumbs {
     }
 
     fun make(c: Context, f: GalleryFile): Thumb? {
-        val bytes = f.load()
+        val bytes = (f.small ?: f.load)()
         return when {
             f.isImage -> image(bytes)?.let { Thumb(it) }
             f.isPdf -> pdf(c, bytes)?.let { Thumb(it) }
@@ -197,8 +199,8 @@ internal object FileGallery {
         prefs(c).edit().putBoolean("files_as_list", !asList(c)).apply(); redraw()
     }
 
-    private fun detail(c: Context, f: GalleryFile) = listOf(f.detail, Formatter.formatShortFileSize(c, f.size),
-        DateUtils.getRelativeTimeSpanString(f.at).toString()).filter { it.isNotBlank() }.joinToString(" · ")
+    private fun detail(c: Context, f: GalleryFile) = listOf(f.detail, if (f.size > 0) Formatter.formatShortFileSize(c, f.size) else "",
+        if (f.at > 0) DateUtils.getRelativeTimeSpanString(f.at).toString() else "").filter { it.isNotBlank() }.joinToString(" · ")
 
     /** Opens [f] here; swiping goes along those of [files] of its kind. A sound goes to the phone's app for it. */
     fun open(a: AppCompatActivity, files: List<GalleryFile>, f: GalleryFile, folder: String = "airanis-library") {
@@ -210,10 +212,10 @@ internal object FileGallery {
         }
     }
 
-    /** With [selection]: a long press starts choosing, a touch then chooses; else it opens the file ([open]). */
-    fun view(a: AppCompatActivity, files: List<GalleryFile>, selection: Selection, folder: String = "airanis-library"): View {
+    /** With [selection]: a long press starts choosing (or asks [onLong] instead), a touch then chooses; else it opens the file ([open]). */
+    fun view(a: AppCompatActivity, files: List<GalleryFile>, selection: Selection, folder: String = "airanis-library", onLong: ((GalleryFile) -> Unit)? = null): View {
         selection.add(files)
-        return view(a, files, selection.chosen.keys, onLong = { selection.begin(it) }, listToo = true, marks = selection.marks) { f ->
+        return view(a, files, selection.chosen.keys, onLong = onLong ?: { selection.begin(it) }, listToo = true, marks = selection.marks) { f ->
             if (selection.on) selection.toggle(f) else open(a, files, f, folder)
         }
     }
@@ -227,7 +229,7 @@ internal object FileGallery {
             root.removeAllViews()
             val some = files.take(shown)
             if ((chosen == null || listToo) && asList(c)) root.addView(Ui.group(c, *some.map { f ->
-                Ui.listRow(c, f.name, detail(c, f)) { onTouch(f) }.apply {
+                Ui.listRow(c, f.shown, detail(c, f)) { onTouch(f) }.apply {
                     val plain = background
                     val mark = { val on = chosen != null && f.key in chosen; if (on != isSelected) { isSelected = on; background = if (on) Ui.round(Ui.surface2(c), 0f, c, Ui.accent(c)) else plain } }
                     if (onLong != null) setOnLongClickListener { onLong(f); true }
@@ -254,7 +256,7 @@ internal object FileGallery {
 
     private fun cell(c: Context, f: GalleryFile, chosen: Set<String>?, onLong: ((GalleryFile) -> Unit)?, marks: MutableList<() -> Unit>, onTouch: (GalleryFile) -> Unit): View = Ui.column(c).apply {
         val picture = Tile(c, f)
-        val name = Ui.text(c, f.name, Ui.T.CAPTION, Ui.muted(c), 1).apply { setPadding(Ui.dp(c, 2), Ui.dp(c, 5), Ui.dp(c, 2), 0) }
+        val name = Ui.text(c, f.shown, Ui.T.CAPTION, Ui.muted(c), 1).apply { setPadding(Ui.dp(c, 2), Ui.dp(c, 5), Ui.dp(c, 2), 0) }
         fun mark() {
             val on = chosen != null && f.key in chosen
             picture.foreground = if (on) Ui.round(0, 14f, c).apply { setStroke(Ui.dp(c, 3), Ui.accent(c)) } else null
@@ -262,7 +264,7 @@ internal object FileGallery {
             isSelected = on
         }
         addView(picture, Ui.lp()); addView(name, Ui.lp())
-        contentDescription = f.name + ", " + detail(c, f)
+        contentDescription = listOf(f.shown, detail(c, f)).filter { it.isNotBlank() }.joinToString(", ")
         setOnClickListener { onTouch(f); mark() }
         if (onLong != null) setOnLongClickListener { onLong(f); true }
         marks += ::mark
@@ -315,10 +317,11 @@ internal object FileGallery {
 /**
  * Several files chosen on a screen of files: a long press on one (or the button of the top bar) starts it, touches go on,
  * Back ends it. A bar at the bottom of the screen says how many and what can be done with them. [vault]: they are the
- * vault's (no "put in the vault", copies in its own folder). [remove] deletes one (blocking), [menu] is one file's own menu.
+ * vault's (no "put in the vault", copies in its own folder). [remove] deletes one (blocking), [menu] is one file's own menu,
+ * [collect] offers the collections of pictures of the server, when it keeps some.
  */
 internal class Selection(private val a: AppCompatActivity, page: LinearLayout, private val vault: Boolean, private val remove: (GalleryFile) -> Unit,
-                         private val toVault: ((GalleryFile) -> Unit)?, private val menu: ((GalleryFile) -> Unit)?, private val changed: () -> Unit) {
+                         private val toVault: ((GalleryFile) -> Unit)?, private val menu: ((GalleryFile) -> Unit)?, private val collect: Boolean = true, private val changed: () -> Unit) {
     val chosen = LinkedHashMap<String, GalleryFile>()
     val marks = mutableListOf<() -> Unit>()
     var on = false; private set
@@ -363,18 +366,24 @@ internal class Selection(private val a: AppCompatActivity, page: LinearLayout, p
         if (busy || chosen.isEmpty()) return
         bar.addView(Ui.row(a).apply {
             setPadding(0, Ui.dp(a, 6), 0, 0)
-            fun act(icon: Int, label: Int, danger: Boolean = false, run: () -> Unit) = addView(Ui.column(a).apply {
+            fun act(icon: Int, label: String, danger: Boolean = false, run: () -> Unit) = addView(Ui.column(a).apply {
                 val color = if (danger) Ui.danger(a) else Ui.fg(a)
                 gravity = Gravity.CENTER; background = Ui.ripple(); setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 6))
                 addView(ImageView(a).apply { setImageResource(icon); setColorFilter(color) }, LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)))
-                addView(Ui.text(a, a.getString(label), Ui.T.CAPTION, color, 1).apply { gravity = Gravity.CENTER }, Ui.lp())
-                contentDescription = a.getString(label)
+                addView(Ui.text(a, label, Ui.T.CAPTION, color, 1).apply { gravity = Gravity.CENTER }, Ui.lp())
+                contentDescription = label
                 setOnClickListener { run() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            fun act(icon: Int, label: Int, danger: Boolean = false, run: () -> Unit) = act(icon, a.getString(label), danger, run)
             act(R.drawable.airanis_ic_message, R.string.airanis_select_attach) { attach() }
             act(R.drawable.airanis_ic_send, R.string.airanis_select_send) { send() }
             act(R.drawable.airanis_ic_download, R.string.airanis_select_save) { save() }
             if (toVault != null) act(R.drawable.airanis_ic_lock, R.string.airanis_vault) { each(toVault) { done, failed -> if (failed == 0) toast(a.getString(R.string.airanis_vault_added)); if (done.isNotEmpty()) end() } }
+            if (collect && chosen.values.any { it.isImage }) org.airanis.core.PictureCollections.groups(a).takeIf { it.isNotEmpty() }?.let { groups ->
+                act(R.drawable.airanis_ic_library, groups.singleOrNull()?.label ?: a.getString(R.string.airanis_col_tab)) {
+                    AddToCollection.ask(a, chosen.values.filter { it.isImage }.map { f -> { Files.Picked(f.fileName, f.type, f.load()) } }) { if (!a.isDestroyed) end() }
+                }
+            }
             act(R.drawable.airanis_ic_delete, R.string.airanis_delete, danger = true) { delete() }
             if (menu != null && chosen.size == 1) act(R.drawable.airanis_ic_more, R.string.airanis_select_more) { val f = chosen.values.first(); end(); menu.invoke(f) }
         }, Ui.lp())

@@ -33,6 +33,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.airanis.core.Files
+import org.airanis.core.PictureCollections
 import org.airanis.core.R
 import org.airanis.core.TextExtract
 import java.io.File
@@ -87,10 +88,17 @@ object MediaViewer {
 
         val count = Ui.text(a, "", Ui.T.SMALL, Color.WHITE, 1).apply { setShadowLayer(4f, 0f, 0f, Color.BLACK) }
         val pager = ViewPager2(a)
+        // "Add to…" a collection of pictures: every picture of the app opens here, so it is offered for all of them.
+        var keeps = PictureCollections.groups(a).isNotEmpty()
+        val add = button(a, R.drawable.airanis_ic_library, PictureCollections.addLabel(a)) {
+            val p = pages[pager.currentItem]
+            AddToCollection.ask(a, listOf { Files.Picked(p.name.ifBlank { "picture" }, p.type, p.load?.invoke() ?: RemoteImages.bytes(p.url) ?: error(a.getString(R.string.airanis_unavailable))) })
+        }
         val adapter = Pages(a, pages, start, scope, folder, secure, { dialog.dismiss() })
         pager.adapter = adapter
         pager.offscreenPageLimit = 1                   // the next picture is ready before the swipe
         fun arrived(position: Int) {
+            add.visibility = if (keeps && pages[position].isImage) View.VISIBLE else View.GONE
             count.text = if (pages.size > 1) "${position + 1} / ${pages.size}" else ""
             adapter.arrive(position)
         }
@@ -107,8 +115,9 @@ object MediaViewer {
         val bar = Ui.row(a).apply {
             setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 12), 0)
             addView(count, LinearLayout.LayoutParams(0, -2, 1f))
-            if (pages.any { it.load != null }) addView(button(a, R.drawable.airanis_ic_fullscreen, R.string.airanis_open_with) { if (pages[pager.currentItem].load != null) outside() })
-            addView(button(a, R.drawable.airanis_ic_close, R.string.airanis_close) { dialog.dismiss() }, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginStart = Ui.dp(a, 8) })
+            addView(add, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
+            if (pages.any { it.load != null }) addView(button(a, R.drawable.airanis_ic_fullscreen, a.getString(R.string.airanis_open_with)) { if (pages[pager.currentItem].load != null) outside() })
+            addView(button(a, R.drawable.airanis_ic_close, a.getString(R.string.airanis_close)) { dialog.dismiss() }, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginStart = Ui.dp(a, 8) })
         }
         dialog.setContentView(FrameLayout(a).apply {
             setBackgroundColor(Color.BLACK)
@@ -122,9 +131,15 @@ object MediaViewer {
         }
         dialog.setOnDismissListener { adapter.close(); scope.cancel(); folder.deleteRecursively() }
         dialog.show()
+        scope.launch {
+            withContext(Dispatchers.IO) { PictureCollections.refresh(a) }
+            keeps = PictureCollections.groups(a).isNotEmpty()
+            add.contentDescription = PictureCollections.addLabel(a)
+            add.visibility = if (keeps && pages[pager.currentItem].isImage) View.VISIBLE else View.GONE
+        }
     }
 
-    private fun button(c: Context, icon: Int, label: Int, run: () -> Unit): View = Ui.iconButton(c, icon, c.getString(label), onClick = run).apply {
+    private fun button(c: Context, icon: Int, label: String, run: () -> Unit): View = Ui.iconButton(c, icon, label, onClick = run).apply {
         background = Ui.pressable(c, Ui.oval(0x99000000.toInt()))
         ((this as ViewGroup).getChildAt(0) as ImageView).setColorFilter(Color.WHITE)
     }

@@ -1472,4 +1472,25 @@
     <string name="airanis_mini_app_no_tool">%1$s n’est pas disponible sur ce téléphone.</string>
     <string name="airanis_mini_app_only_touched">%1$s peut changer quelque chose : seulement depuis un bouton.</string>
     <string name="airanis_mini_app_delete_confirm">La mini-app et ce qui y a été fait sont effacés de ce téléphone.</string>
+    <string name="airanis_col_add_to">Ajouter dans %1$s</string>
+    <string name="airanis_col_tab">Collection</string>
+    <string name="airanis_col_new">Nouvelle collection</string>
+    <string name="airanis_col_name">Son nom</string>
+    <string name="airanis_col_again">Réessayer</string>
+    <string name="airanis_col_none">Rien ici pour l\'instant.</string>
+    <string name="airanis_col_hint">Toute image de l\'app peut être ajoutée ici : ouvre-la, puis le bouton en haut.</string>
+    <string name="airanis_col_add_pictures">Ajouter des images</string>
+    <string name="airanis_col_no_caption">Sans légende</string>
+    <string name="airanis_col_empty">Aucune image.</string>
+    <string name="airanis_col_caption">Légende</string>
+    <string name="airanis_col_caption_add">Ajouter une légende</string>
+    <string name="airanis_col_caption_edit">Modifier la légende</string>
+    <string name="airanis_col_caption_make">Générer la légende</string>
+    <string name="airanis_col_remove">Retirer de la collection</string>
+    <string name="airanis_col_started">Lancé.</string>
+    <string name="airanis_col_done">Fini</string>
+    <string name="airanis_col_failed">Échec</string>
+    <string name="airanis_col_stopped">Arrêté</string>
+    <plurals name="airanis_col_count"><item quantity="one">%d image</item><item quantity="other">%d images</item></plurals>
+    <plurals name="airanis_col_added"><item quantity="one">%1$d image ajoutée à %2$s.</item><item quantity="other">%1$d images ajoutées à %2$s.</item></plurals>
 </resources>

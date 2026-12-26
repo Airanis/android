@@ -1,0 +1,292 @@
+package org.airanis.core.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.airanis.core.Files
+import org.airanis.core.PictureCollections
+import org.airanis.core.R
+import org.json.JSONObject
+
+/** "Add to…" a collection of pictures (PictureCollections), from the viewer or a selection. */
+internal object AddToCollection {
+    // Goes on when the screen is left: pictures are being sent.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Asks which one, or the name of a new one; [pictures] are read (blocking) once it is chosen. */
+    fun ask(a: Activity, pictures: List<() -> Files.Picked>, done: () -> Unit = {}) {
+        val groups = PictureCollections.groups(a)
+        Sheet.open(a, PictureCollections.addLabel(a)) { sheet ->
+            val body = Ui.column(a).apply { addView(note(a, a.getString(R.string.airanis_loading))) }
+            addView(body, Ui.lp())
+            scope.launch {
+                val lists = withContext(Dispatchers.IO) { groups.map { g -> g to runCatching { PictureCollections.names(g.id) }.getOrElse { PictureCollections.Names(false, it.message.orEmpty(), emptyList()) } } }
+                if (!sheet.isShowing) return@launch
+                body.removeAllViews()
+                for ((g, l) in lists) {
+                    if (groups.size > 1) body.addView(Ui.section(a, g.label), Ui.lp())
+                    if (!l.ready) { body.addView(note(a, l.message.ifBlank { a.getString(R.string.airanis_unavailable) })); continue }
+                    fun to(name: String, create: Boolean) { sheet.dismiss(); put(a, g.id, name, create, pictures, done) }
+                    if (l.items.isNotEmpty()) body.addView(Ui.group(a, *l.items.map { (name, n) ->
+                        Ui.listRow(a, name, a.resources.getQuantityString(R.plurals.airanis_col_count, n, n)) { to(name, false) } }.toTypedArray()), Ui.lp().apply { topMargin = Ui.dp(a, 10) })
+                    body.addView(Ui.button(a, a.getString(R.string.airanis_col_new), primaryStyle = false) { name(a) { to(it, true) } }, Ui.lp().apply { topMargin = Ui.dp(a, 12) })
+                }
+            }
+        }
+    }
+
+    /** The name of a new collection. */
+    fun name(a: Activity, then: (String) -> Unit) {
+        val field = Ui.field(a, a.getString(R.string.airanis_col_name)).apply { isSingleLine = true }
+        AlertDialog.Builder(a).setTitle(R.string.airanis_col_new).setView(padded(a, field)).setPositiveButton(android.R.string.ok) { _, _ ->
+            field.text.toString().trim().takeIf { it.isNotEmpty() }?.let(then) }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    fun put(a: Activity, group: String, name: String, create: Boolean, pictures: List<() -> Files.Picked>, done: () -> Unit = {}) {
+        val app = a.applicationContext
+        scope.launch {
+            var kept = name; var added = 0; var why = ""
+            withContext(Dispatchers.IO) {
+                for (p in pictures) runCatching { kept = PictureCollections.add(group, kept, create && added == 0, p()); added++ }.onFailure { why = it.message.orEmpty() }
+            }
+            Toast.makeText(app, listOf(if (added > 0) app.resources.getQuantityString(R.plurals.airanis_col_added, added, added, kept) else "",
+                if (added < pictures.size) why.ifBlank { app.getString(R.string.airanis_unavailable) } else "").filter { it.isNotBlank() }.joinToString(" "), Toast.LENGTH_LONG).show()
+            if (added > 0) done()
+        }
+    }
+
+    fun note(a: Activity, text: String) = Ui.text(a, text, Ui.T.SMALL, Ui.muted(a)).apply { setPadding(Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 12)) }
+    fun padded(a: Activity, v: View) = Ui.column(a).apply { setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0); addView(v, Ui.lp()) }
+}
+
+/** The collections of one tool server: a tab of the library. One of them opens in [CollectionActivity]. */
+class CollectionsActivity : AppCompatActivity() {
+    private lateinit var page: LinearLayout
+    private val group by lazy { intent.getStringExtra(EXTRA_GROUP).orEmpty() }
+    private var naming = ""
+    private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty() && naming.isNotEmpty()) AddToCollection.put(this, group, naming, true, uris.map { u -> { Files.read(applicationContext, u) } }) { load() }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        naming = savedInstanceState?.getString("naming").orEmpty()
+        page = Ui.scrollScreen(this, Ui.column(this).apply {
+            addView(Ui.topBar(this@CollectionsActivity, getString(R.string.airanis_library), actions = listOf(
+                Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_col_new)) { AddToCollection.name(this@CollectionsActivity) { naming = it; pick.launch(arrayOf("image/*")) } })), Ui.lp())
+            addView(libraryTabs(this@CollectionsActivity, "in.$group"), Ui.lp())
+        })
+        page.addView(AddToCollection.note(this, getString(R.string.airanis_loading)))
+    }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putString("naming", naming) }
+    override fun onResume() { super.onResume(); load() }
+
+    private fun load() {
+        val c = this
+        lifecycleScope.launch {
+            val l = withContext(Dispatchers.IO) { runCatching { PictureCollections.names(group) } }.getOrElse { PictureCollections.Names(false, it.message.orEmpty(), emptyList()) }
+            page.removeAllViews()
+            if (!l.ready) {
+                page.addView(AddToCollection.note(c, l.message.ifBlank { getString(R.string.airanis_unavailable) }))
+                page.addView(Ui.button(c, getString(R.string.airanis_col_again), primaryStyle = false) { load() }, Ui.lp())
+                return@launch
+            }
+            page.addView(AddToCollection.note(c, getString(if (l.items.isEmpty()) R.string.airanis_col_none else R.string.airanis_col_hint)))
+            if (l.items.isNotEmpty()) page.addView(Ui.group(c, *l.items.map { (name, n) ->
+                Ui.listRow(c, name, resources.getQuantityString(R.plurals.airanis_col_count, n, n)) {
+                    startActivity(Intent(c, CollectionActivity::class.java).putExtra(EXTRA_GROUP, group).putExtra(CollectionActivity.EXTRA_NAME, name))
+                } }.toTypedArray()), Ui.lp())
+        }
+    }
+
+    companion object { const val EXTRA_GROUP = "group" }
+}
+
+/** One collection: its pictures and their captions, the server's own buttons, its work in progress. */
+class CollectionActivity : AppCompatActivity() {
+    private lateinit var page: LinearLayout
+    private lateinit var jobs: LinearLayout
+    private lateinit var selection: Selection
+    private val group by lazy { intent.getStringExtra(CollectionsActivity.EXTRA_GROUP).orEmpty() }
+    private val name by lazy { intent.getStringExtra(EXTRA_NAME).orEmpty() }
+    private var content: PictureCollections.Content? = null
+    private var look: Job? = null
+    private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) AddToCollection.put(this, group, name, false, uris.map { u -> { Files.read(applicationContext, u) } }) { refresh() }
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun id(f: GalleryFile) = f.key.removePrefix("col:$group:$name:")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        page = Ui.scrollScreen(this, Ui.column(this).apply {
+            addView(Ui.topBar(this@CollectionActivity, name, actions = listOf(
+                Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() },
+                FileGallery.switcher(this@CollectionActivity) { render() },
+                Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_col_add_pictures)) { pick.launch(arrayOf("image/*")) })), Ui.lp())
+        })
+        jobs = Ui.column(this)
+        selection = Selection(this, page, vault = false, remove = { PictureCollections.remove(group, name, id(it)) }, toVault = null, menu = null, collect = false) { refresh() }
+        render()
+    }
+
+    override fun onResume() { super.onResume(); refresh() }
+    override fun onPause() { super.onPause(); look?.cancel() }
+
+    /** Reads it again, then only its work in progress while there is some; the pictures once more when it is over. */
+    private fun refresh() {
+        look?.cancel()
+        look = lifecycleScope.launch {
+            var drawn = false
+            while (true) {
+                val r = withContext(Dispatchers.IO) { runCatching { PictureCollections.show(group, name) } }
+                val c = r.getOrNull()
+                if (c == null) { if (!drawn) { if (content == null) { page.removeAllViews(); page.addView(AddToCollection.note(this@CollectionActivity, r.exceptionOrNull()?.message ?: getString(R.string.airanis_unavailable))) }; return@launch } }
+                else {
+                    val running = c.jobs.any { it.state == "running" }
+                    content = c
+                    if (!drawn || !running && !selection.on) render() else works()
+                    drawn = true
+                    if (!running) return@launch
+                }
+                delay(EVERY)
+            }
+        }
+    }
+
+    private fun render() {
+        val c = this
+        page.removeAllViews()
+        selection.fresh()
+        val now = content ?: run { page.addView(AddToCollection.note(c, getString(R.string.airanis_loading))); return }
+        if (now.actions.isNotEmpty()) page.addView(FlowLayout(c).apply {
+            setPadding(0, 0, 0, Ui.dp(c, 10))
+            now.actions.forEach { a -> addView(Ui.chip(c, a.label, false) { run(a) }) }
+        }, Ui.lp())
+        page.addView(jobs, Ui.lp())
+        works()
+        if (now.items.isEmpty()) page.addView(AddToCollection.note(c, getString(R.string.airanis_col_empty)))
+        else page.addView(FileGallery.view(c, now.items.map { i ->
+            GalleryFile("col:$group:$name:${i.id}", i.id, "image/jpeg", 0, 0, title = i.caption.ifBlank { getString(R.string.airanis_col_no_caption) },
+                small = { PictureCollections.file(group, name, i.id, small = true) }) { PictureCollections.file(group, name, i.id) }
+        }, selection, onLong = { menu(it) }), Ui.lp())
+        selection.settle()
+    }
+
+    private fun works() {
+        val c = this
+        jobs.removeAllViews()
+        content?.jobs.orEmpty().forEach { j ->
+            val state = when (j.state) { "done" -> R.string.airanis_col_done; "failed" -> R.string.airanis_col_failed; "stopped" -> R.string.airanis_col_stopped; else -> 0 }
+            jobs.addView(Ui.group(c, Ui.row(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 10), Ui.dp(c, 12))
+                addView(Ui.column(c).apply {
+                    addView(Ui.text(c, j.label, Ui.T.BODY, lines = 2))
+                    addView(Ui.text(c, listOf(if (state != 0) getString(state) else "", j.detail).filter { it.isNotBlank() }.joinToString(" · "), Ui.T.SMALL, if (j.state == "failed") Ui.danger(c) else Ui.muted(c), 4))
+                    if (j.state == "running") addView(ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = j.progress == null; progress = j.progress ?: 0 },
+                        Ui.lp().apply { topMargin = Ui.dp(c, 6) })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                if (j.stop) addView(Ui.iconButton(c, R.drawable.airanis_ic_stop, getString(R.string.airanis_stop), 38) { does({ PictureCollections.stop(group, name, j.id) }) { toast(it) } },
+                    LinearLayout.LayoutParams(Ui.dp(c, 38), Ui.dp(c, 38)))
+            }), Ui.lp().apply { bottomMargin = Ui.dp(c, 10) })
+        }
+    }
+
+    /** [job] off the main thread, then [after] with what it said and the screen read again; a refusal is told. */
+    private fun does(job: () -> String, after: (String) -> Unit = {}) {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching(job) }.onSuccess { if (it.isNotBlank()) after(it); refresh() }.onFailure { toast(it.message ?: getString(R.string.airanis_unavailable)) }
+        }
+    }
+
+    /** What a long press on a picture offers. */
+    private fun menu(f: GalleryFile) {
+        if (selection.on) { selection.toggle(f); selection.marks.forEach { it() }; return }
+        val caption = content?.items?.firstOrNull { it.id == id(f) }?.caption.orEmpty()
+        Sheet.show(this, getString(R.string.airanis_image), listOf(
+            Sheet.item(getString(if (caption.isBlank()) R.string.airanis_col_caption_add else R.string.airanis_col_caption_edit), R.drawable.airanis_ic_edit) { captionOf(id(f), caption, false) },
+            Sheet.item(getString(R.string.airanis_col_caption_make), R.drawable.airanis_ic_think) { captionOf(id(f), caption, true) },
+            Sheet.item(getString(R.string.airanis_select), R.drawable.airanis_ic_check) { selection.begin(f) },
+            Sheet.item(getString(R.string.airanis_col_remove), R.drawable.airanis_ic_delete, danger = true) { does({ PictureCollections.remove(group, name, id(f)); "" }) }), subtitle = caption)
+    }
+
+    /** The caption of one picture, by hand or proposed by the model; nothing is kept before "Save". */
+    private fun captionOf(id: String, now: String, generate: Boolean) {
+        val c = this
+        val text = Ui.field(c, getString(R.string.airanis_col_caption), now).apply { minLines = 3; maxLines = 9; gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+        val wait = ProgressBar(c, null, android.R.attr.progressBarStyleSmall).apply { visibility = View.GONE }
+        fun propose() {
+            if (wait.visibility == View.VISIBLE) return
+            wait.visibility = View.VISIBLE
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { runCatching { PictureCollections.describe(group, name, id) } }.onSuccess { text.setText(it) }.onFailure { toast(it.message ?: getString(R.string.airanis_unavailable)) }
+                wait.visibility = View.GONE
+            }
+        }
+        AlertDialog.Builder(c).setTitle(R.string.airanis_col_caption).setView(AddToCollection.padded(c, Ui.column(c).apply {
+            addView(text, Ui.lp())
+            addView(Ui.row(c).apply { setPadding(0, Ui.dp(c, 10), 0, 0); addView(Ui.chip(c, getString(R.string.airanis_col_caption_make), false) { propose() }, Ui.lp(-2)); addView(wait, Ui.lp(-2).apply { marginStart = Ui.dp(c, 12) }) }, Ui.lp())
+        })).setPositiveButton(R.string.airanis_save) { _, _ -> val said = text.text.toString(); does({ PictureCollections.caption(group, name, id, said); "" }) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+        if (generate) propose()
+    }
+
+    /** One of the server's own buttons: its fields, then it runs. The sheet stays open when it is refused. */
+    private fun run(action: PictureCollections.Action) {
+        val c = this
+        Sheet.open(c, action.label, action.hint) { sheet ->
+            val values = JSONObject()
+            action.fields.forEach { f ->
+                when (f.type) {
+                    "bool" -> { values.put(f.id, f.value == "true"); addView(Ui.switchRow(c, f.label, f.hint, f.value == "true") { values.put(f.id, it) }, Ui.lp()) }
+                    "choice" -> {
+                        values.put(f.id, f.value)
+                        addView(Ui.section(c, f.label), Ui.lp())
+                        val row = FlowLayout(c)
+                        fun draw() { row.removeAllViews(); f.options.forEach { (k, label) -> row.addView(Ui.chip(c, label, values.optString(f.id) == k) { values.put(f.id, k); draw() }) } }
+                        draw(); addView(row, Ui.lp())
+                    }
+                    else -> {
+                        addView(Ui.section(c, f.label), Ui.lp())
+                        val number = f.type == "number"
+                        fun keep(s: String) { values.put(f.id, if (number) s.toDoubleOrNull() ?: 0 else s) }
+                        keep(f.value)
+                        addView(Ui.field(c, f.hint, f.value).apply {
+                            isSingleLine = true; contentDescription = f.label
+                            if (number) inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            addTextChangedListener(object : android.text.TextWatcher {
+                                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
+                                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
+                                override fun afterTextChanged(s: android.text.Editable?) = keep(s.toString())
+                            })
+                        }, Ui.lp())
+                    }
+                }
+            }
+            addView(Ui.button(c, action.button) { does({ PictureCollections.act(group, name, action.id, values).ifBlank { getString(R.string.airanis_col_started) } }) { toast(it); sheet.dismiss() } },
+                Ui.lp().apply { topMargin = Ui.dp(c, 18) })
+        }
+    }
+
+    companion object { const val EXTRA_NAME = "name"; private const val EVERY = 4000L }
+}

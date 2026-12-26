@@ -1470,4 +1470,25 @@
     <string name="airanis_mini_app_no_tool">%1$s is not available on this phone.</string>
     <string name="airanis_mini_app_only_touched">%1$s may change something: it only runs from a button.</string>
     <string name="airanis_mini_app_delete_confirm">The mini-app and what was done in it are erased from this phone.</string>
+    <string name="airanis_col_add_to">Add to %1$s</string>
+    <string name="airanis_col_tab">Collection</string>
+    <string name="airanis_col_new">New collection</string>
+    <string name="airanis_col_name">Its name</string>
+    <string name="airanis_col_again">Try again</string>
+    <string name="airanis_col_none">Nothing here yet.</string>
+    <string name="airanis_col_hint">Any picture of the app can be added here: open it, then the button at the top.</string>
+    <string name="airanis_col_add_pictures">Add pictures</string>
+    <string name="airanis_col_no_caption">No caption</string>
+    <string name="airanis_col_empty">No picture.</string>
+    <string name="airanis_col_caption">Caption</string>
+    <string name="airanis_col_caption_add">Add a caption</string>
+    <string name="airanis_col_caption_edit">Change the caption</string>
+    <string name="airanis_col_caption_make">Generate the caption</string>
+    <string name="airanis_col_remove">Take out of the collection</string>
+    <string name="airanis_col_started">Started.</string>
+    <string name="airanis_col_done">Done</string>
+    <string name="airanis_col_failed">Failed</string>
+    <string name="airanis_col_stopped">Stopped</string>
+    <plurals name="airanis_col_count"><item quantity="one">%d picture</item><item quantity="other">%d pictures</item></plurals>
+    <plurals name="airanis_col_added"><item quantity="one">%1$d picture added to %2$s.</item><item quantity="other">%1$d pictures added to %2$s.</item></plurals>
 </resources>

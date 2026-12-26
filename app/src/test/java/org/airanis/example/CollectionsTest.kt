@@ -1,0 +1,176 @@
+package org.airanis.example
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.airanis.core.Airanis
+import org.airanis.core.Gateway
+import org.airanis.core.PictureCollections
+import org.airanis.core.R
+import org.airanis.core.ui.CollectionActivity
+import org.airanis.core.ui.CollectionsActivity
+import org.airanis.core.ui.LibraryActivity
+import org.airanis.core.ui.MediaPage
+import org.airanis.core.ui.MediaViewer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Duration
+
+/** Collections of pictures of a tool server: the tab, the viewer's button, captions, the server's own button and its work.
+ *  The server is played here, behind the app's own HTTP client. With SHOTS_DIR, screenshots too. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class CollectionsTest {
+    private val c get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val before = Airanis.config
+    private val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+    private val captions = linkedMapOf("p1.png" to "")
+    private var gone = false                   // a server without collections
+    private var looks = -1                     // at the work in progress; -1: none started
+    private val picture by lazy { ByteArrayOutputStream().also { o -> Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(50, 160, 120)) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray() }
+
+    private fun answer(path: String, body: String): Any? = when {
+        "/collections" !in path || gone -> null
+        path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
+        path.endsWith("/collections/frame") -> """{"ready":true,"items":[{"name":"Sea","count":${captions.size}}]}"""
+        path.endsWith("/show") -> {
+            if (looks >= 0) looks++
+            if (looks > 1) captions.keys.toList().forEach { k -> if (captions[k] == "") captions[k] = "Written by the server" }
+            JSONObject().put("items", JSONArray(captions.map { JSONObject().put("id", it.key).put("caption", it.value) }))
+                .put("actions", JSONArray("""[{"id":"all","label":"Caption everything","button":"Go","fields":[{"id":"words","label":"Words","type":"text","value":""},{"id":"n","label":"How many","type":"number","value":3},
+                    {"id":"place","label":"Where","type":"choice","value":"end","options":[{"id":"start","label":"Before"},{"id":"end","label":"After"}]},{"id":"sure","label":"Again","type":"bool","value":true}]}]"""))
+                .put("jobs", if (looks < 0) JSONArray() else JSONArray("""[{"id":"j","label":"Captions","state":"${if (looks > 1) "done" else "running"}","detail":"1 of 2","progress":${if (looks > 1) "null" else "40"},"stop":${looks <= 1}}]""")).toString()
+        }
+        path.endsWith("/file") -> picture
+        path.endsWith("/describe") -> """{"text":"A plain square"}"""
+        path.endsWith("/caption") -> { JSONObject(body).let { captions[it.getString("id")] = it.getString("text") }; "{}" }
+        path.endsWith("/add") -> { captions["p${captions.size + 1}.png"] = ""; """{"name":"Sea","count":${captions.size}}""" }
+        path.endsWith("/action") -> { looks = 0; """{"message":"On its way"}""" }
+        else -> "{}"
+    }
+
+    @Before fun server() {
+        FakeKeyStore.install(); forgetFileProvider()
+        Airanis.reconfigure(before.copy(gatewayUrl = "https://stand.invalid", local = false))
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val r = chain.request()
+            val body = r.body?.let { b -> Buffer().also { b.writeTo(it) }.readString(Charsets.ISO_8859_1) }.orEmpty()
+            asked += r.url.encodedPath.substringAfter("/collections") + (r.url.queryParameter("small")?.let { "+small" } ?: "") to body
+            val said = answer(r.url.encodedPath, body)
+            Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(if (said == null) 404 else 200).message("x")
+                .body(if (said is ByteArray) said.toResponseBody("image/png".toMediaType()) else (said ?: "{}").toString().toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        real = http.get(lazy); http.set(lazy, client)
+    }
+    @After fun back() { ShadowDialog.getLatestDialog()?.dismiss(); http.set(lazy, real); Airanis.reconfigure(before) }
+
+    // The app's HTTP client, put back afterwards: the other tests share it.
+    private val lazy = Gateway::class.java.getDeclaredField("http\$delegate").apply { isAccessible = true }.get(Gateway)
+    private val http = lazy.javaClass.getDeclaredField("_value").apply { isAccessible = true }
+    private var real: Any? = null
+
+    private fun until(what: String, ok: () -> Boolean) {
+        repeat(150) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); if (runCatching(ok).getOrDefault(false)) return; Thread.sleep(30) }
+        throw AssertionError("never: $what")
+    }
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().map { it.text.toString() }
+    private fun texts(a: Activity) = texts(a.window.decorView)
+    private fun find(root: View, text: String): View { var v: View? = all(root).firstOrNull { (it as? TextView)?.text?.toString() == text || it.contentDescription?.toString() == text && it.hasOnClickListeners() }
+        while (v != null && !v.hasOnClickListeners()) v = v.parent as? View; return v!! }
+    private val dialog get() = ShadowDialog.getLatestDialog().window!!.decorView
+    private fun shot(v: View, name: String) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1080, 2340)
+        v.viewTreeObserver.dispatchOnPreDraw()
+        val dir = System.getenv("SHOTS_DIR").orEmpty().ifBlank { return }
+        val b = Bitmap.createBitmap(1080, 2340, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        File(dir).mkdirs(); File(dir, "collections-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun aServerWithoutThemShowsNothing() {
+        gone = true
+        assertFalse(PictureCollections.refresh(c)); assertTrue(PictureCollections.groups(c).isEmpty())
+        val a = Robolectric.buildActivity(LibraryActivity::class.java).setup().get()
+        MediaViewer.show(a, listOf(MediaPage("k", "one.png", "image/png") { picture }), 0)
+        until("asked") { asked.size >= 2 }; shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Albums" in texts(a))
+        assertTrue(all(dialog).none { it.contentDescription?.startsWith("Add to") == true && it.isShown })
+    }
+
+    @Test fun aPictureOfTheViewerGoesInOne() {
+        val a = Robolectric.buildActivity(LibraryActivity::class.java).setup().get()
+        until("the tab") { "Albums" in texts(a) }
+        MediaViewer.show(a, listOf(MediaPage("k", "one.png", "image/png") { picture }), 0)
+        val viewer = dialog
+        until("the button") { find(viewer, "Add to Albums").visibility == View.VISIBLE }; shot(viewer, "1-viewer")
+        find(viewer, "Add to Albums").performClick()
+        until("the albums") { "Sea" in texts(dialog) }; assertTrue("1 picture" in texts(dialog)); shot(dialog, "2-add")
+        find(dialog, "Sea").performClick()
+        until("told") { ShadowToast.getTextOfLatestToast() == "1 picture added to Sea." }
+        val sent = asked.first { it.first == "/frame/add" }.second
+        assertTrue("the picture itself", picture.toString(Charsets.ISO_8859_1) in sent && "filename=\"one.png\"" in sent && "image/png" in sent)
+    }
+
+    @Test fun oneOfThem() {
+        val list = Robolectric.buildActivity(CollectionsActivity::class.java, Intent(c, CollectionsActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, "frame")).setup().get()
+        until("its name") { "Sea" in texts(list) }; shot(list.window.decorView, "3-names")
+        find(list.window.decorView, "Sea").performClick()
+        val open = shadowOf(list).nextStartedActivity
+        val a = Robolectric.buildActivity(CollectionActivity::class.java, open).setup().get()
+        until("the picture") { shot(a.window.decorView, "4-pictures"); "No caption" in texts(a) && asked.any { it.first == "/frame/file+small" } }
+        assertTrue("small copies only", asked.none { it.first == "/frame/file" })
+
+        // A long press: its caption, proposed by the model, kept once accepted.
+        find(a.window.decorView, "No caption").performLongClick(); shadowOf(Looper.getMainLooper()).idle(); shot(dialog, "5-menu")
+        find(dialog, "Generate the caption").performClick()
+        val field = { all(dialog).filterIsInstance<EditText>().first() }
+        until("proposed") { field().text.toString() == "A plain square" }; shot(dialog, "6-caption")
+        assertEquals("", captions["p1.png"])
+        (ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        until("kept") { "A plain square" in texts(a) }
+        captions["p2.png"] = ""
+
+        // The server's own button, its fields, its work to the end.
+        find(a.window.decorView, "Caption everything").performClick(); shadowOf(Looper.getMainLooper()).idle()
+        field().setText("blue"); find(dialog, "Before").performClick(); shot(dialog, "7-action")
+        find(dialog, "Go").performClick()
+        until("sent") { asked.any { it.first == "/frame/action" } }
+        val values = JSONObject(asked.first { it.first == "/frame/action" }.second).getJSONObject("values")
+        assertEquals("blue", values.getString("words")); assertEquals(3, values.getInt("n")); assertEquals("start", values.getString("place")); assertTrue(values.getBoolean("sure"))
+        until("in progress") { "1 of 2" in texts(a) }; shot(a.window.decorView, "8-work")
+        until("over, and read again") { "Written by the server" in texts(a) && texts(a).any { it.startsWith("Done") } }
+        shot(a.window.decorView, "9-done")
+    }
+}

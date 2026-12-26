@@ -106,18 +106,22 @@ object RemoteImages {
             val bytes = android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT)
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
-        val ours = url.startsWith("/") || url.startsWith(Airanis.config.gatewayUrl + "/")
-        val full = if (url.startsWith("/")) Gateway.url(url) else url
-        if (!ours && !full.startsWith("https://")) return null
-        val client = if (ours) Gateway.http else plain
-        val bytes = client.newCall(Request.Builder().url(full).header("User-Agent", "Airanis").build()).execute().use { r ->
-            if (!r.isSuccessful) return null
-            r.body?.bytes() ?: return null
-        }
+        val bytes = bytes(url) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= maxPx && bounds.outHeight / (sample * 2) >= maxPx) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    /** The picture as it is (blocking); null when it cannot be had. */
+    internal fun bytes(url: String): ByteArray? {
+        if (url.startsWith("file://")) return java.io.File(url.removePrefix("file://")).readBytes()
+        if (url.startsWith("data:image/")) return android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT)
+        val ours = url.startsWith("/") || url.startsWith(Airanis.config.gatewayUrl + "/")
+        val full = if (url.startsWith("/")) Gateway.url(url) else url
+        if (!ours && !full.startsWith("https://")) return null
+        val client = if (ours) Gateway.http else plain
+        return client.newCall(Request.Builder().url(full).header("User-Agent", "Airanis").build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
     }
 }

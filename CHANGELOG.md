@@ -11,6 +11,9 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - With a server: Settings, Invite a device shows a QR code that leads another phone to it. It holds the address only.
 
 ### Your data
+- With a server whose tools keep collections of pictures (a trainer's datasets, albums…): one more tab in the library. Any
+  picture can be added to one, from the viewer or a selection; each has a caption, by hand or by the model; the server's
+  own buttons and work in progress show there.
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
   memories, vault) and restores what is missing from it. It needs the next version of the server.
 

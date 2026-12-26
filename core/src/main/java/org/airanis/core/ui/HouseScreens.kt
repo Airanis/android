@@ -504,6 +504,20 @@ fun libraryTabs(a: Activity, current: String): View = sideways(a, Ui.row(a).appl
             if (current != "documents") a.finish()
         }, Ui.lp(-2).apply { marginEnd = Ui.dp(a, 8) })
     }
+    // One more per tool server that keeps collections of pictures; the server is asked again each time.
+    val fixed = childCount
+    fun more() {
+        removeViews(fixed, childCount - fixed)
+        org.airanis.core.PictureCollections.groups(a).forEach { g ->
+            addView(Ui.chip(a, g.label, current == "in.${g.id}") {
+                if (current == "in.${g.id}") return@chip
+                a.startActivity(Intent(a, CollectionsActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, g.id).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                if (current != "documents") a.finish()
+            }, Ui.lp(-2).apply { marginEnd = Ui.dp(a, 8) })
+        }
+    }
+    more()
+    (a as? AppCompatActivity)?.lifecycleScope?.launch { if (withContext(Dispatchers.IO) { org.airanis.core.PictureCollections.refresh(a) }) more() }
 })
 
 /** A row of tabs wider than a narrow screen (or a longer language) slides, the current one in view. */
