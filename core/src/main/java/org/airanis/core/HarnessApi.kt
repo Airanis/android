@@ -111,6 +111,7 @@ object HarnessApi {
         body.put("turn", turn)
         onTurn(turn)
         messages.lastOrNull { it.role == "user" }?.images?.takeIf { it.isNotEmpty() }?.let { body.put("images", JSONArray(it)) }
+        if (options.live.isNotBlank()) body.put("live", options.live)
         // A tool called with "/": it runs without the model, on its own files.
         command?.let { body.put("command", it.id).put("creations", JSONArray(it.creations)).put("images", JSONArray(it.images)).put("files", it.files) }
         val call = Gateway.http.newCall(Gateway.request("$base/chat").post(Gateway.body(body)).build())

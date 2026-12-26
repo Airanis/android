@@ -13,6 +13,7 @@ data class ChatOptions(
     val instructions: String = "",     // personal instructions, sent with every conversation
     val memoryMode: String = "",       // "explicit": memory only when asked (a mini-app's chat, never saved here)
     val routing: Boolean = true,       // false: the tools given and no others (a mini-app's chat with "only"; never saved here)
+    val live: String = "",             // the pictures of the last message are what the camera or the screen shows (Live; never saved here)
 ) {
     fun temperature(): Double? = when (style) { "precise" -> 0.2; "creative" -> 1.0; else -> null }
 

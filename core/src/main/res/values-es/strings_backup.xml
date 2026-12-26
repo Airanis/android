@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_account_backup_make">Hacer copia de mi cuenta</string>
+    <string name="airanis_account_backup_what">Todo lo que el servidor guarda de ti, en un archivo cifrado</string>
+    <string name="airanis_account_backup_hint">Los chats, proyectos, tareas, notas, archivos, recuerdos y tu caja fuerte (que conserva su propio código) van a un archivo cifrado. Guárdalo en otro sitio que no sea el servidor. Sin esta contraseña nadie puede abrirlo, tampoco el administrador.</string>
+    <string name="airanis_account_backup_restore_hint">Recupera lo que falta; lo que has cambiado desde entonces se queda</string>
+    <string name="airanis_account_backup_restore_confirm">Vuelve lo que se eliminó o se perdió desde entonces. No se sustituye nada más reciente.</string>
+    <string name="airanis_account_backup_restored">Todo está de vuelta. Chats y documentos: %1$d, archivos: %2$d, recuerdos: %3$d.</string>
+    <string name="airanis_account_backup_vault">La caja fuerte se ha dejado como está: desde entonces creaste una nueva, y la de la copia se abre con otra clave.</string>
+    <string name="airanis_account_backup_failed">No se ha podido restaurar la copia. Inténtalo de nuevo: no se duplica nada.</string>
+</resources>

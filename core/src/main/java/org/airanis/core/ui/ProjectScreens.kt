@@ -337,8 +337,9 @@ class ProjectEditActivity : AppCompatActivity() {
 
         page.addView(Ui.section(c, getString(R.string.airanis_color)))
         page.addView(Ui.row(c).apply {
-            COLORS.forEach { col ->
+            COLORS.forEachIndexed { i, col ->
                 addView(FrameLayout(c).apply {
+                    contentDescription = c.getString(R.string.airanis_color_n, i + 1); isSelected = col == project.color; Ui.role(this, Ui.BUTTON); Ui.reach(this)
                     background = Ui.oval(Color.parseColor(col))
                     if (col == project.color) foreground = android.graphics.drawable.GradientDrawable().apply {
                         shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(Ui.dp(c, 3), Ui.fg(c)) }

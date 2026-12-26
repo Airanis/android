@@ -117,7 +117,11 @@ android {
                 "lib/x86_64/libllm_inference_engine_jni.so",
                 // The anonymizer's name finder (onnxruntime, ~36 MB a platform): arm64 too.
                 "lib/armeabi-v7a/libonnxruntime.so", "lib/x86/libonnxruntime.so", "lib/x86_64/libonnxruntime.so",
-                "lib/armeabi-v7a/libonnxruntime4j_jni.so", "lib/x86/libonnxruntime4j_jni.so", "lib/x86_64/libonnxruntime4j_jni.so")
+                "lib/armeabi-v7a/libonnxruntime4j_jni.so", "lib/x86/libonnxruntime4j_jni.so", "lib/x86_64/libonnxruntime4j_jni.so",
+                // Gemma 4 (LiteRT-LM): arm64 too. A device takes one platform's folder for everything: a half-filled one breaks the rest.
+                "lib/armeabi-v7a/libLiteRt*.so", "lib/armeabi-v7a/liblitert*.so", "lib/x86/libLiteRt*.so", "lib/x86/liblitert*.so",
+                "lib/x86_64/libLiteRt*.so", "lib/x86_64/liblitert*.so",
+                "lib/x86/libimage_processing_util_jni.so", "lib/x86_64/libimage_processing_util_jni.so")
         }
     }
 
@@ -180,7 +184,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     buildFeatures { buildConfig = true }
 
     testOptions {

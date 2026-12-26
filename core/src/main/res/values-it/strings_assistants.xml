@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_assistants">Assistenti</string>
+    <string name="airanis_assistants_hint">Istruzioni e strumenti pronti per un tipo di aiuto, con cui iniziare una chat, e da condividere.</string>
+    <string name="airanis_assistant_new">Nuovo assistente</string>
+    <string name="airanis_my_assistant_name">Nome</string>
+    <string name="airanis_my_assistant_name_hint">Chef, insegnante d\'inglese…</string>
+    <string name="airanis_assistant_description">In poche parole</string>
+    <string name="airanis_assistant_description_hint">Cosa cucinare stasera</string>
+    <string name="airanis_assistant_instructions_hint">Chi è, cosa fa, come risponde</string>
+    <string name="airanis_assistant_starters">Idee per iniziare</string>
+    <string name="airanis_assistant_starters_hint">Una per riga, al massimo 4</string>
+    <string name="airanis_assistant_needs">Servono un nome e delle istruzioni.</string>
+    <string name="airanis_assistant_open_file">Apri un file</string>
+    <string name="airanis_assistant_to_file">Salva come file</string>
+    <string name="airanis_assistant_saved">File salvato.</string>
+    <string name="airanis_assistant_copy">Fanne una mia copia</string>
+    <string name="airanis_assistant_not_one">Questo file non è un assistente di Airanis.</string>
+    <string name="airanis_assistant_delete">Eliminare %1$s? Le chat iniziate con lui continuano.</string>
+    <string name="airanis_assistant_tools">Strumenti: %1$s</string>
+    <string name="airanis_share_assistant_explain">Vedono le sue istruzioni e possono iniziare chat con lui. Le loro chat restano loro.</string>
+    <string name="airanis_assistant_instructions">Istruzioni</string>
+    <string name="airanis_assistant_apart">Memoria e documenti propri</string>
+    <string name="airanis_assistant_apart_hint">Ricorda ciò che gli dici qui, e niente delle altre tue chat; nemmeno loro lo vedono.</string>
+    <string name="airanis_assistant_delete_apart">Eliminare %1$s, con ciò che ricorda e i suoi documenti? Le chat iniziate con lui restano.</string>
+    <string name="airanis_library_assistant_hint">Letto solo nelle chat iniziate con %1$s. Solo tuo, anche quando l\'assistente è condiviso.</string>
+</resources>

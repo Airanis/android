@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_start_title">Empecemos</string>
+    <string name="airanis_start_intro">¿Quién te responde? Elige uno: puedes cambiarlo más tarde en los Ajustes.</string>
+    <string name="airanis_start_phone">En este teléfono</string>
+    <string name="airanis_start_phone_hint">Gratis, privado y funciona sin red. Una descarga de %1$s; respuestas más sencillas que las de los grandes modelos.</string>
+    <string name="airanis_start_phone_small">Este teléfono no tiene bastante memoria para responder por sí mismo.</string>
+    <string name="airanis_start_key">Con mi clave de API</string>
+    <string name="airanis_start_key_hint">OpenAI, Claude, Mistral o un ordenador en casa. Mejores respuestas; el proveedor cobra lo que uses.</string>
+    <string name="airanis_start_server">Con mi servidor</string>
+    <string name="airanis_start_server_hint">Alguien te ha dado la dirección o el código QR de un servidor Airanis.</string>
+    <string name="airanis_start_unsure">También puedes echar un vistazo antes y elegir más tarde.</string>
+    <string name="airanis_start_phone_intro">El modelo se descarga una vez y luego responde en este teléfono: tus conversaciones no salen de él.</string>
+    <string name="airanis_start_phone_model">El adecuado para este teléfono · %1$s · licencia %2$s · %3$d GB de memoria aquí</string>
+    <string name="airanis_start_phone_ready">Descargado y comprobado.</string>
+    <string name="airanis_start_phone_wait">Sigue en segundo plano: puedes cerrar la app y Airanis responderá cuando termine.</string>
+    <string name="airanis_start_phone_no">%1$d GB de memoria: no es suficiente</string>
+    <string name="airanis_start_phone_no_hint">Un modelo ralentizaría todo el teléfono. Con una clave de API o un servidor, Airanis funciona bien aquí.</string>
+    <string name="airanis_start_open">Abrir Airanis</string>
+    <string name="airanis_start_key_intro">Elige de dónde vienen las respuestas y pega la clave que te ha dado.</string>
+    <string name="airanis_start_openai">OpenAI</string>
+    <string name="airanis_start_claude">Claude</string>
+    <string name="airanis_start_mistral">Mistral</string>
+    <string name="airanis_start_home">En casa</string>
+    <string name="airanis_start_other">Otras</string>
+    <string name="airanis_start_home_hint">La dirección de Ollama, u otro programa que hable como OpenAI, en un ordenador de tu red.</string>
+    <string name="airanis_start_other_hint">La dirección de una API que hable como la de OpenAI.</string>
+    <string name="airanis_start_key_optional">Clave (a menudo ninguna)</string>
+    <string name="airanis_start_key_get">Obtener una clave</string>
+    <string name="airanis_start_check">Comprobar y continuar</string>
+    <string name="airanis_start_checking">Comprobando…</string>
+    <string name="airanis_start_bad_url">La dirección debe empezar por https://. http:// solo se acepta en tu red doméstica.</string>
+    <string name="airanis_start_key_missing">Falta la clave.</string>
+    <string name="airanis_start_key_refused">El proveedor rechaza esta clave. Comprueba que esté copiada entera.</string>
+    <string name="airanis_start_unreachable">Esta dirección no responde.</string>
+    <string name="airanis_start_no_list">Esta dirección no da la lista de sus modelos (%1$s).</string>
+    <string name="airanis_start_no_model">Esta dirección aún no ofrece ningún modelo.</string>
+    <string name="airanis_start_which">¿Qué modelo responde?</string>
+    <string name="airanis_start_key_private">La clave se guarda cifrada en este teléfono. Antes de que salga un mensaje, se ocultan al proveedor las direcciones de correo, los números de teléfono y similares; también los nombres, cuando descargues el buscador de nombres (Ajustes › Modelo).</string>
+    <string name="airanis_start_home_private">Tus mensajes van solo a este ordenador.</string>
+    <string name="airanis_server_invite">Invitar un dispositivo</string>
+    <string name="airanis_server_invite_hint">Un código QR que lleva la app Airanis a este servidor</string>
+    <string name="airanis_server_invite_text">En el otro dispositivo, instala Airanis, elige «Con mi servidor» y escanea este código. Solo contiene la dirección de este servidor: cada persona inicia sesión con su propia cuenta.</string>
+    <string name="airanis_server_invite_failed">No se ha podido crear el código QR.</string>
+</resources>

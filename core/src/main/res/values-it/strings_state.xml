@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_state">Stato del server</string>
+    <string name="airanis_state_warn">Da controllare</string>
+    <string name="airanis_state_bad">Problema</string>
+    <string name="airanis_state_all">Tutto bene (%1$d controlli)</string>
+    <string name="airanis_state_rest">Il resto va bene (%1$d)</string>
+</resources>

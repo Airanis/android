@@ -130,6 +130,7 @@ object LocalHarness {
             if (known.isNotEmpty()) parts += c.getString(R.string.airanis_local_harness_known) + "\n" + known.joinToString("\n") { "- " + it.second.text.take(if (short) 350 else 800) }
         }
         if (capture) parts += c.getString(R.string.airanis_local_harness_capture)
+        if (options.live.isNotBlank()) parts += c.getString(if (options.live == Live.SCREEN) R.string.airanis_local_harness_screen else R.string.airanis_local_harness_camera)
         if (assistant.isNotBlank()) parts += c.getString(R.string.airanis_local_harness_voice, assistant)
         parts += listOf(options.instructions, instructions).filter { it.isNotBlank() }
         return parts.joinToString("\n\n")
@@ -168,6 +169,7 @@ object LocalHarness {
         val readable = if (options.temporary) emptyList() else memories
         val writable = readable.isNotEmpty() && options.memoryMode != "explicit"
         val query = messages.lastOrNull { it.role == "user" }?.content.orEmpty()
+        if (options.live.isNotBlank()) Live.refusal(c)?.let { onEvent(HarnessApi.Event.Failed(c.getString(it))); return }
         busy.withLock {
             call.check()
             val autoMemories = if (options.memoryMode == "explicit") emptyList() else readable

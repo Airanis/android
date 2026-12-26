@@ -116,9 +116,13 @@ class LocalWorkTest {
         // The most there can be: every tool (a language without hints), or the seven that the words point to, with examples.
         val before = java.util.Locale.getDefault()
         try {
-            java.util.Locale.setDefault(java.util.Locale.GERMAN)
+            java.util.Locale.setDefault(java.util.Locale("pt"))
             assertEquals(specs.size, org.airanis.core.PhoneTools.pick(specs, "x").size)
             ToolText.instructions(specs).let { assertTrue("${it.length}", it.length < 4000) }
+            for ((l, words) in mapOf("de" to "Erinnerung Aufgabe Timer Wetter Rechner Notiz Termin Widget", "es" to "recordatorio tarea temporizador tiempo calculadora nota cita widget", "it" to "promemoria attività timer meteo calcolatrice nota appuntamento widget")) {
+                java.util.Locale.setDefault(java.util.Locale(l))
+                ToolText.instructions(org.airanis.core.PhoneTools.pick(specs, words)).let { assertTrue("$l ${it.length}", it.length < 4000) }
+            }
             java.util.Locale.setDefault(java.util.Locale.FRENCH)
             val seven = org.airanis.core.PhoneTools.pick(specs, "widget rappel chaque agenda tâche minuteur calcul météo cocher note")
             assertEquals(7, seven.size)
@@ -134,7 +138,7 @@ class LocalWorkTest {
             "Chaque lundi, résume mes notes" to "schedule_add", "Fais une liste à cocher pour ma valise" to "checklist"))
             assertTrue("$q: ${names(q)}", t in names(q) && names(q).size <= 7)
         assertTrue(names("Raconte une blague courte").toString(), names("Raconte une blague courte").isEmpty())
-        assertEquals(all.size, org.airanis.core.PhoneTools.pick(all, "x", "de").size)
+        assertEquals(all.size, org.airanis.core.PhoneTools.pick(all, "x", "pt").size)
         val pt = org.airanis.core.PhoneTools
         fun add(title: String) = LocalLlm.ToolUse("", "task_add", org.json.JSONObject().put("title", title))
         assertTrue(pt.copied(add("Repeindre la clôture"), "Ajoute du pain à mes tâches")); assertFalse(pt.copied(add("Pain"), "Ajoute du pain à mes tâches"))

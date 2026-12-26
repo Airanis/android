@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_account_backup_make">Mein Konto sichern</string>
+    <string name="airanis_account_backup_what">Alles, was der Server von dir speichert, in einer verschlüsselten Datei</string>
+    <string name="airanis_account_backup_hint">Chats, Projekte, Aufgaben, Notizen, Dateien, Erinnerungen und dein Tresor (weiterhin unter seinem eigenen Code) kommen in eine verschlüsselte Datei. Bewahre sie woanders als auf dem Server auf. Ohne dieses Passwort kann sie niemand öffnen, auch der Administrator nicht.</string>
+    <string name="airanis_account_backup_restore_hint">Bringt zurück, was fehlt; was du seither geändert hast, bleibt</string>
+    <string name="airanis_account_backup_restore_confirm">Was seither gelöscht wurde oder verloren ging, kommt zurück. Nichts Neueres wird ersetzt.</string>
+    <string name="airanis_account_backup_restored">Alles ist wieder da. Chats und Dokumente: %1$d, Dateien: %2$d, Erinnerungen: %3$d.</string>
+    <string name="airanis_account_backup_vault">Der Tresor blieb, wie er ist: Du hast seither einen neuen erstellt, und der aus der Sicherung öffnet sich mit einem anderen Schlüssel.</string>
+    <string name="airanis_account_backup_failed">Die Sicherung konnte nicht wiederhergestellt werden. Versuch es noch einmal: Nichts wird doppelt angelegt.</string>
+</resources>

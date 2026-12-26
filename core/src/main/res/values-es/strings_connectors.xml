@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_connector_other">Otro servicio, por su dirección</string>
+    <string name="airanis_connectors_hint">Sus propios servidores, gestionados por cada empresa. Solo hemos comprobado que responden.</string>
+    <string name="airanis_connector_account">Allí iniciarás sesión con tu cuenta.</string>
+    <string name="airanis_connector_key_hint">Pide una clave, que se crea en su sitio. Da a la clave solo los permisos que quieras que tenga el asistente.</string>
+    <string name="airanis_connector_key_get">Crear una clave</string>
+</resources>

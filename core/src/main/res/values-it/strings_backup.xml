@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_account_backup_make">Backup del mio account</string>
+    <string name="airanis_account_backup_what">Tutto ciò che il server conserva di te, in un file cifrato</string>
+    <string name="airanis_account_backup_hint">Chat, progetti, attività, note, file, ricordi e la tua cassaforte (sempre sotto il suo codice) finiscono in un file cifrato. Conservalo altrove, non sul server. Senza questa password nessuno può aprirlo, nemmeno l\'amministratore.</string>
+    <string name="airanis_account_backup_restore_hint">Riporta ciò che manca; ciò che hai modificato da allora resta</string>
+    <string name="airanis_account_backup_restore_confirm">Ciò che è stato eliminato o perso da allora ritorna. Niente di più recente viene sostituito.</string>
+    <string name="airanis_account_backup_restored">È tornato tutto. Chat e documenti: %1$d, file: %2$d, ricordi: %3$d.</string>
+    <string name="airanis_account_backup_vault">La cassaforte è rimasta com\'è: da allora ne hai creata una nuova, e quella del backup si apre con un\'altra chiave.</string>
+    <string name="airanis_account_backup_failed">Non è stato possibile ripristinare il backup. Riprova: niente viene duplicato.</string>
+</resources>

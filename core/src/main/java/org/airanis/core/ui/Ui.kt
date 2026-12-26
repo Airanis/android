@@ -139,6 +139,48 @@ object Ui {
         return content
     }
 
+    // ---- Accessibility: what TalkBack says a view is, and room for the finger ----
+
+    /** Said as a button (or a switch…), not as a text one can touch. */
+    fun role(v: View, name: String, more: (androidx.core.view.accessibility.AccessibilityNodeInfoCompat) -> Unit = {}) =
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(v, object : androidx.core.view.AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = name
+                more(info)
+            }
+        })
+    const val BUTTON = "android.widget.Button"
+
+    /** A title: TalkBack goes from one to the next. */
+    fun <V : View> heading(v: V): V = v.apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) }
+
+    const val FINGER = 48
+    /** A small button answers to touches around it, up to [FINGER] dp, half-way to its neighbour at most. */
+    fun reach(v: View) = v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            val p = v.parent as? ViewGroup ?: return
+            (p.touchDelegate as? Reach ?: Reach(p).also { p.touchDelegate = it }).views += v
+        }
+        override fun onViewDetachedFromWindow(v: View) { ((v.parent as? ViewGroup)?.touchDelegate as? Reach)?.views?.remove(v) }
+    })
+
+    /** Several small buttons in one holder (Android's own delegate knows one). */
+    private class Reach(private val holder: ViewGroup) : android.view.TouchDelegate(android.graphics.Rect(), holder) {
+        val views = LinkedHashSet<View>()
+        private var held: View? = null
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) held = views.filter { it.isShown && it.isEnabled && it.parent === holder }.map { v ->
+                val dx = maxOf(v.left - e.x, e.x - v.right, 0f); val dy = maxOf(v.top - e.y, e.y - v.bottom, 0f)
+                Triple(v, dx <= (dp(v.context, FINGER) - v.width).coerceAtLeast(0) / 2f && dy <= (dp(v.context, FINGER) - v.height).coerceAtLeast(0) / 2f, dx + dy)
+            }.filter { it.second }.minByOrNull { it.third }?.first
+            val v = held ?: return false
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) held = null
+            val inside = MotionEvent.obtain(e).apply { setLocation(v.width / 2f, v.height / 2f) }
+            return v.dispatchTouchEvent(inside).also { inside.recycle() }
+        }
+    }
+
     /** Round grey button with an icon. */
     fun iconButton(c: Context, iconRes: Int, description: CharSequence, sizeDp: Int = 42, onClick: () -> Unit): View =
         FrameLayout(c).apply {
@@ -147,6 +189,7 @@ object Ui {
             addView(ImageView(c).apply { setImageResource(iconRes); setColorFilter(fg(c)) },
                 FrameLayout.LayoutParams(dp(c, 22), dp(c, 22), Gravity.CENTER))
             setOnClickListener { onClick() }
+            role(this, BUTTON); reach(this)
             bounce(this, 0.92f)
             layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp))
         }
@@ -171,6 +214,7 @@ object Ui {
         val titleView = text(a, title, T.TITLE, lines = 1).apply {
             gravity = Gravity.CENTER; tag = "title"
             contentDescription = null
+            heading(this)
             setOnClickListener { ChatActivity.home(a) }
         }
         val start = dp(a, if (many) 58 else 62)
@@ -189,7 +233,7 @@ object Ui {
         }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
-    fun section(c: Context, title: CharSequence) = text(c, title, T.SECTION, muted(c)).apply {
+    fun section(c: Context, title: CharSequence) = heading(text(c, title, T.SECTION, muted(c))).apply {
         setPadding(dp(c, 6), dp(c, 20), 0, dp(c, 8))
     }
 
@@ -209,7 +253,7 @@ object Ui {
             setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14))
             addView(text(c, title, T.BODY, color, 2))
             if (subtitle.isNotEmpty()) addView(text(c, subtitle, T.SMALL, muted(c), 3).apply { setPadding(0, dp(c, 2), 0, 0) })
-            if (onClick != null) { background = ripple(); setOnClickListener { onClick() } }
+            if (onClick != null) { background = ripple(); setOnClickListener { onClick() }; role(this, BUTTON) }
         }
 
     /** A row with a switch; a touch on the row toggles it, or calls [onRowClick] when given (the switch still toggles). */
@@ -228,6 +272,11 @@ object Ui {
                 setOnCheckedChangeListener { _, v -> onChange(v) }
             }
             addView(sw)
+            // One thing for TalkBack, "title, on": the row itself; when it opens something else, the switch has its own name.
+            if (onRowClick == null) {
+                sw.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; sw.isFocusable = false
+                role(this, "android.widget.Switch") { it.isCheckable = true; it.isChecked = sw.isChecked }
+            } else { sw.contentDescription = title; role(this, BUTTON) }
             if (onRowClick != null) background = ripple()
             setOnClickListener { if (onRowClick != null) onRowClick() else sw.toggle() }
         }
@@ -238,6 +287,7 @@ object Ui {
             setPadding(dp(c, 20), dp(c, 13), dp(c, 20), dp(c, 13))
             background = pressable(c, round(if (primaryStyle) primary(c) else surface2(c), 50f, c))
             setOnClickListener { onClick() }
+            role(this, BUTTON); reach(this)
             bounce(this)
         }
 
@@ -247,6 +297,7 @@ object Ui {
             isSelected = selected
             background = pressable(c, round(if (selected) surface2(c) else surface(c), 50f, c, if (selected) accent(c) else line(c)))
             setOnClickListener { onClick() }
+            role(this, BUTTON); reach(this)
         }
 
     fun field(c: Context, hint: CharSequence, value: String = ""): EditText = EditText(c).apply {

@@ -310,7 +310,7 @@ open class SettingsActivity : AppCompatActivity() {
                 val best = m.best(c)
                 if (!child) m.CHOICES.filter { k -> here.none { m.choiceOf(it) == k } }.forEach { k ->
                     rows += Ui.listRow(c, getString(R.string.airanis_local_get, k.label), listOfNotNull(android.text.format.Formatter.formatShortFileSize(c, k.size), k.licence,
-                        if (k == best) getString(R.string.airanis_local_recommended) else getString(R.string.airanis_local_needs, k.ram)).joinToString(" · ")) { getModel(k) }
+                        if (k == best) getString(R.string.airanis_local_recommended) else getString(R.string.airanis_local_needs, k.ram), if (k.sees) getString(R.string.airanis_local_sees) else null).joinToString(" · ")) { getModel(k) }
                 }
                 if (!child) rows += Ui.listRow(c, "Gemma 3n", getString(R.string.airanis_local_gemma_hint)) { open("https://huggingface.co/google/gemma-3n-E2B-it-litert-preview") }
                 if (!child) rows += Ui.listRow(c, getString(R.string.airanis_local_import), getString(R.string.airanis_local_import_hint)) {
@@ -609,6 +609,7 @@ open class SettingsActivity : AppCompatActivity() {
         when (id) {
             "appearance" -> group(getString(R.string.airanis_appearance),
                 Ui.listRow(c, getString(R.string.airanis_theme), themeLabel(Look.theme(c))) { chooseTheme() },
+                Ui.listRow(c, getString(R.string.airanis_app_language), resources.configuration.locales[0].let { l -> l.getDisplayLanguage(l).replaceFirstChar { it.uppercase(l) } }) { chooseLanguage() },
                 Ui.switchRow(c, getString(R.string.airanis_coloured_icons), getString(R.string.airanis_coloured_icons_hint), Ui.colouredIcons(c)) {
                     Ui.setColouredIcons(c, it)
                 })
@@ -885,6 +886,13 @@ open class SettingsActivity : AppCompatActivity() {
         "creative" -> R.string.airanis_style_creative
         else -> R.string.airanis_style_balanced
     })
+
+    /** Android keeps the language of each app since 13; before, that of the phone. */
+    private fun chooseLanguage() {
+        val app = android.net.Uri.fromParts("package", packageName, null)
+        val page = if (android.os.Build.VERSION.SDK_INT >= 33) Intent(android.provider.Settings.ACTION_APP_LOCALE_SETTINGS, app) else Intent(android.provider.Settings.ACTION_LOCALE_SETTINGS)
+        runCatching { startActivity(page) }.onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_LOCALE_SETTINGS)) } }
+    }
 
     private fun themeLabel(id: String) = getString(when (id) { Look.LIGHT -> R.string.airanis_theme_light; Look.PHONE -> R.string.airanis_theme_phone; else -> R.string.airanis_theme_dark })
 

@@ -288,7 +288,7 @@ object LocalLlm {
 
         override fun round(system: String, turns: List<Turn>, tools: List<ToolSpec>, temperature: Double?, call: LocalCall, onText: (String) -> Unit): Reply {
             val history = turns.mapNotNull { t -> when (t) {
-                is Turn.User -> Message("user", t.text)
+                is Turn.User -> Message("user", t.text, images = t.images)
                 is Turn.Assistant -> Message("assistant", (t.text + t.calls.joinToString("") { "\n" + ToolText.call(it) }).trim())
                 is Turn.Result -> Message("user", ToolText.result(t, RESULT_MAX))
             } }

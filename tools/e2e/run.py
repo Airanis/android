@@ -6,7 +6,8 @@
 It creates a throwaway emulator (x86_64 system image with ARM translation: Android 11 or later), starts a fake
 OpenAI-compatible API on this machine that keeps every request it receives, then checks: the notice on first launch,
 "Without a server", the API settings, a message whose e-mail address and phone number must not reach the API, the
-answer with them put back, the "Sent to the API" sheet, and what is left after a restart. With --old, the previous
+answer with them put back, the "Sent to the API" sheet, and what is left after a restart,
+the app in four other languages, and the camera shown to the assistant (its bar, its stop). With --old, the previous
 version is installed and used first, then updated: chats and settings must still be there. No real key, no account.
 Needs: Python 3, the SDK's emulator and platform-tools, access to /dev/kvm. A screenshot is taken at each step.
 """
@@ -124,16 +125,47 @@ def first_launch(p, api, old=False):
     p.open()
     if not old or any(p.match(n, "Before you start", None) for n in p.nodes()):     # 0.2.2 could lose the notice
         p.find("Before you start"); p.shot("notice"); p.tap("^I understand$")
-    p.tap("^Without a server$", cls="TextView", scroll=True); p.shot("without-server"); p.tap("^Continue$")
+    doors = any(p.match(n, "^With my API key$", None) for n in p.nodes())          # since 0.5.0
+    if doors:
+        p.shot("doors"); p.tap("^With my API key$"); p.tap("^Other$")
+        p.tap("api\\.example\\.org", cls="EditText"); p.type(f"http://10.0.2.2:{api}/v1")
+        p.tap("^API key$", cls="EditText"); p.type(KEY); p.shot("api-key")
+        p.tap("^Check and continue$", scroll=True); p.find("^Message$", cls="EditText", wait=30)
+    else: p.tap("^Without a server$", cls="TextView", scroll=True); p.shot("without-server"); p.tap("^Continue$")
     time.sleep(2); p.shot("chat")
     if any(n["package"].endswith("permissioncontroller") for n in p.nodes()):
         assert old, "a permission is asked at the first launch"
         p.tap("^Don.t allow$")
+    if doors: return
     settings(p); model_tab(p)
     p.tap("^API address$", scroll=True); p.tap(cls="EditText"); p.type(f"http://10.0.2.2:{api}/v1"); p.tap("^OK$")
     p.tap("^API key$", scroll=True); p.tap(cls="EditText"); p.type(KEY); p.tap("^OK$")
     p.find("fake-model|Automatic|10\\.0\\.2\\.2", scroll=True); p.shot("settings")
     back_to_chat(p)
+
+
+def languages(p):
+    """Android 13 and later: the app in another language than the phone, and back."""
+    try:
+        for tag, word in (("de", "Nachricht"), ("es", "Mensaje"), ("it", "Messaggio"), ("fr", "Message")):
+            p.sh(f"cmd locale set-app-locales {PKG} --user 0 --locales {tag}; am force-stop {PKG}"); p.open()
+            p.find(f"^{word}$", cls="EditText"); p.shot(f"language-{tag}")
+    finally: p.sh(f"cmd locale set-app-locales {PKG} --user 0 --locales en; am force-stop {PKG}"); p.open()
+    p.find("^Message$", cls="EditText")
+
+
+def camera(p):
+    """The camera shown to the assistant: on after a choice, said on the screen, off at once with Stop."""
+    used = lambda: PKG in p.sh("dumpsys media.camera").split("Active Camera Clients:")[-1].split("Allowed user")[0]
+    p.sh(f"pm grant {PKG} android.permission.CAMERA; pm grant {PKG} android.permission.RECORD_AUDIO")
+    p.sh(f"am start -n {PKG}/org.airanis.core.ui.AssistantActivity"); p.tap("^Show the camera or the screen$"); p.shot("camera-choice")
+    assert not used(), "the camera is on before anything is chosen"
+    p.tap("^Camera$", cls="Button"); p.find("The assistant sees your camera"); time.sleep(4); p.shot("camera-on")
+    assert used(), "the camera is not on"
+    p.tap("^Stop$"); time.sleep(2); p.shot("camera-off")
+    assert not used(), "the camera is still on after Stop"
+    assert not any(p.match(n, "The assistant sees your camera", None) for n in p.nodes()), "the bar is still there"
+    p.sh(f"am force-stop {PKG}"); p.open(); p.find("^Message$", cls="EditText")
 
 
 def settings(p):
@@ -278,6 +310,8 @@ def main():
         if o.names: step("names hidden from the API", names, p, o.names)
         step("restart: everything kept", lambda: (restart(p), check_kept(p, "Bonjour ecris")))
         step("light theme", light_theme, p)
+        step("German, Spanish, Italian, French", languages, p)
+        step("camera shown to the assistant", camera, p)
         if not o.attach: step("no known telemetry on the network", check_network, p)
         step("no crash", lambda: [(_ for _ in ()).throw(AssertionError(c)) for c in p.crashes()[:1]])
     except Exception: pass

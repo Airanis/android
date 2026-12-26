@@ -3,6 +3,14 @@ package org.airanis.core
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.mediapipe.tasks.genai.llminference.GraphOptions
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
@@ -13,9 +21,11 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.google.ai.edge.litertlm.Message as Turn
 
 /**
- * The phone's own language model: answers without a network (or always, if the person wants), text only. In
+ * The phone's own language model: answers without a network (or always, if the person wants). Text only, but for the
+ * Gemma 4 files (".litertlm"), which see the pictures of the last message. In
  * local mode it calls the phone's tools too (ToolText).
  * The gateway offers it as the model "phone-llm" ([updates] models: a MediaPipe .task file such as Gemma 3n); the
  * phone downloads it once with Android's download manager (it goes on with the screen off and resumes after a
@@ -31,20 +41,27 @@ object LocalModel {
 
     private val lock = Mutex()
     private var engine: LlmInference? = null
-    @Volatile private var loaded: String? = null        // the file [engine] was made of
+    private var lite: Engine? = null                    // the same, for a ".litertlm" file: one or the other
+    @Volatile private var talk: Conversation? = null
+    @Volatile private var loaded: String? = null        // the file [engine] or [lite] was made of
     @Volatile private var session: LlmInferenceSession? = null
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("airanis_local_model", Context.MODE_PRIVATE)
     private fun dir(c: Context) = File(c.getExternalFilesDir(null) ?: c.filesDir, "models").apply { mkdirs() }
     /** The models on this phone. */
-    fun models(c: Context): List<File> = dir(c).listFiles().orEmpty().filter { it.name.endsWith(".task") && it.length() > 0 }.sortedBy { it.name }
+    fun models(c: Context): List<File> = dir(c).listFiles().orEmpty().filter { KINDS.any(it.name::endsWith) && it.length() > 0 }.sortedBy { it.name }
     /** The one that answers: the person's choice, else the first there is. */
     fun file(c: Context): File = models(c).let { all -> val name = prefs(c).getString("current", null)
         all.firstOrNull { it.name == name } ?: all.firstOrNull() ?: File(dir(c), "$NAME.task") }
     /** Another of [models] answers, from the next message on. */
     fun choose(c: Context, f: File) { prefs(c).edit().putString("current", f.name).apply(); if (loaded != f.absolutePath) releaseIfIdle() }
     fun choiceOf(f: File): Choice? = CHOICES.firstOrNull { it.size == f.length() }
-    fun label(c: Context, f: File): String = choiceOf(f)?.label ?: prefs(c).getString("label_${f.name}", null) ?: f.name.removeSuffix(".task")
+    fun label(c: Context, f: File): String = choiceOf(f)?.label ?: prefs(c).getString("label_${f.name}", null) ?: bare(f.name)
+    /** ".task": MediaPipe, text only. ".litertlm": LiteRT-LM, which sees pictures too. */
+    private const val LITE = ".litertlm"
+    private val KINDS = listOf(".task", LITE)
+    private fun bare(name: String) = KINDS.fold(name) { n, k -> n.removeSuffix(k) }
+    fun sees(f: File) = f.name.endsWith(LITE)
     private fun partial(c: Context) = File(dir(c), "$NAME.task.dl")
     fun ready(c: Context) = file(c).length() > 0
 
@@ -65,20 +82,26 @@ object LocalModel {
     data class Offer(val size: Long)
 
     /** A model anyone may download without an account (local mode): the file is always the one checked ([sha256]). */
-    data class Choice(val label: String, val size: Long, val ram: Int, val licence: String, val url: String, val sha256: String, val file: String)
+    data class Choice(val label: String, val size: Long, val ram: Int, val licence: String, val url: String, val sha256: String, val file: String,
+                      val sees: Boolean = false)
     private const val HUB = "https://huggingface.co/litert-community"
     val CHOICES = listOf(
         Choice("Qwen 2.5 1.5B", 1_598_556_720, 6, "Apache 2.0", "$HUB/Qwen2.5-1.5B-Instruct/resolve/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/" +
             "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.task", "82968d0a6c3872cf016fdbcfc591571605f4c7fd2b0f64d2533df502cc6596b3", "qwen2.5-1.5b.task"),
         // 16: on a phone with 12 GB it never got to its first word, and slowed the whole phone down.
         Choice("Phi-4 mini 3.8B", 3_910_050_199, 16, "MIT", "$HUB/Phi-4-mini-instruct/resolve/56afc01737f19f1b3fc9713be1f9cc859e4684b6/" +
-            "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.task", "88665a75f6a0b5083ce65255139212ff6da705d5f682edbbd109eae784b2173c", "phi-4-mini.task"))
+            "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.task", "88665a75f6a0b5083ce65255139212ff6da705d5f682edbbd109eae784b2173c", "phi-4-mini.task"),
+        // They see pictures too (Live). Not proposed first until they have run on enough real phones.
+        Choice("Gemma 4 E2B", 2_481_831_936, 8, "Apache 2.0", "$HUB/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/" +
+            "gemma-4-E2B-it.litertlm", "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", "gemma-4-e2b.litertlm", sees = true),
+        Choice("Gemma 4 E4B", 3_486_040_064, 12, "Apache 2.0", "$HUB/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/" +
+            "gemma-4-E4B-it.litertlm", "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d", "gemma-4-e4b.litertlm", sees = true))
 
     /** The phone's memory in GB, as phones are sold (Android counts a little less). */
     fun ram(c: Context): Int = android.app.ActivityManager.MemoryInfo().also { c.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }
         .let { Math.ceil(it.totalMem / 1073741824.0).toInt() }
     /** The largest model this phone holds well, or null. */
-    fun best(c: Context): Choice? = ram(c).let { r -> CHOICES.lastOrNull { it.ram <= r } }
+    fun best(c: Context): Choice? = ram(c).let { r -> CHOICES.lastOrNull { !it.sees && it.ram <= r } }
     fun fits(c: Context, m: Choice) = dir(c).usableSpace > m.size + 300_000_000L
 
     /** Starts the download of [m], checked once whole: on Wi-Fi only (it waits for one), unless [mobile], agreed to by the person. */
@@ -132,8 +155,9 @@ object LocalModel {
     }
     /** A file name of [wanted] that no other model has. */
     private fun free(c: Context, wanted: String): String {
-        val base = wanted.substringAfterLast('/').removeSuffix(".task").replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('.', '-').take(80).ifBlank { "model" }
-        return generateSequence(1) { it + 1 }.map { if (it == 1) "$base.task" else "$base-$it.task" }.first { !File(dir(c), it).exists() }
+        val kind = KINDS.firstOrNull { wanted.endsWith(it) } ?: ".task"
+        val base = bare(wanted.substringAfterLast('/')).replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('.', '-').take(80).ifBlank { "model" }
+        return generateSequence(1) { it + 1 }.map { if (it == 1) "$base$kind" else "$base-$it$kind" }.first { !File(dir(c), it).exists() }
     }
 
     @Volatile private var checking: Thread? = null
@@ -168,7 +192,7 @@ object LocalModel {
     /** Local mode, no server to offer one: a .task file at an address the person gives, with the download manager. */
     fun downloadFrom(c: Context, url: String) {
         val name = free(c, Uri.parse(url.trim()).lastPathSegment.orEmpty())
-        enqueue(c, url.trim(), name.removeSuffix(".task"), null, metered = true, name = name)
+        enqueue(c, url.trim(), bare(name), null, metered = true, name = name)
     }
 
     private fun enqueue(c: Context, url: String, title: String, sha: String?, metered: Boolean, name: String) {
@@ -203,7 +227,7 @@ object LocalModel {
             }
             check(out.length() > 0) { "empty file" }
             check(out.renameTo(File(dir(c), name))) { "cannot keep the file" }
-            installed(c, name, shown?.removeSuffix(".task"))
+            installed(c, name, shown?.let(::bare))
         } finally { out.delete() }
     }
 
@@ -216,14 +240,15 @@ object LocalModel {
 
     /** Takes [f] off the phone; the others stay, one of them answers. */
     fun delete(c: Context, f: File = file(c)) {
-        if (loaded == f.absolutePath) { runCatching { session?.cancelGenerateResponseAsync() }; loaded = null; releaseIfIdle() }
+        if (loaded == f.absolutePath) { runCatching { session?.cancelGenerateResponseAsync() }; runCatching { talk?.cancelProcess() }; loaded = null; releaseIfIdle() }
         f.delete()
         prefs(c).edit().remove("label_${f.name}").remove("gpu_bad_${f.name}").apply()
     }
 
     private fun release() {
         runCatching { engine?.close() }.onFailure { android.util.Log.w("AiranisLocal", "model not closed", it) }
-        engine = null; loaded = null; stopped = false
+        runCatching { lite?.close() }.onFailure { android.util.Log.w("AiranisLocal", "model not closed", it) }
+        engine = null; lite = null; loaded = null; stopped = false
     }
 
     // The model takes gigabytes: given back a while after the last answer, or as soon as the phone runs short.
@@ -238,7 +263,7 @@ object LocalModel {
 
     /** Off the screen's thread; never while an answer is written or the model loads. */
     private fun releaseIfIdle() {
-        if (engine == null || using.get() > 0 || stopped) return
+        if ((engine == null && lite == null) || using.get() > 0 || stopped) return
         Thread {
             if (lock.tryLock()) try {
                 if (using.get() == 0) { release(); android.util.Log.i("AiranisLocal", "model given back") }
@@ -282,7 +307,7 @@ object LocalModel {
     private suspend fun engine(c: Context): LlmInference = lock.withLock {
         val f = file(c)
         // Another model was chosen meanwhile: only one is in memory (unless an answer still uses it).
-        if (engine != null && loaded != f.absolutePath && using.get() <= 1) release()
+        if ((engine != null || lite != null) && loaded != f.absolutePath && using.get() <= 1) release()
         engine ?: run {
             fun build(backend: LlmInference.Backend) = LlmInference.createFromOptions(c.applicationContext,
                 LlmInference.LlmInferenceOptions.builder().setModelPath(f.absolutePath)
@@ -296,6 +321,46 @@ object LocalModel {
                 }
             }
         }.also { if (engine == null) { engine = it; loaded = f.absolutePath } }
+    }
+
+    private suspend fun lite(c: Context): Engine = lock.withLock {
+        val f = file(c)
+        if ((engine != null || lite != null) && loaded != f.absolutePath && using.get() <= 1) release()
+        lite ?: run {
+            fun build(b: () -> Backend) = Engine(EngineConfig(f.absolutePath, b(), visionBackend = b(), maxNumTokens = MAX_TOKENS, maxNumImages = Moments.SENT,
+                cacheDir = c.cacheDir.absolutePath)).also { e -> try { e.initialize() } catch (x: Throwable) { runCatching { e.close() }; throw x } }
+            if (!mayUseGpu(c, f.name)) build { Backend.CPU() }
+            else {
+                prefs(c).edit().putString("gpu_on", f.name).commit()
+                runCatching { build { Backend.GPU() } }.getOrElse {
+                    prefs(c).edit().remove("gpu_on").putBoolean("gpu_bad_${f.name}", true).commit()
+                    build { Backend.CPU() }
+                }
+            }
+        }.also { if (lite == null) { lite = it; loaded = f.absolutePath } }
+    }
+
+    /** The answer of a ".litertlm" model, which writes the marks of the turns itself; the last message with its pictures. */
+    private suspend fun see(c: Context, system: String, messages: List<Message>, temperature: Float, onText: (String) -> Unit) {
+        val kept = recent(system, messages).ifEmpty { return }
+        val s = lite(c).createConversation(ConversationConfig(
+            systemInstruction = system.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
+            initialMessages = kept.dropLast(1).map { m -> if (m.role == "user") Turn.user(m.content) else Turn.model(m.content) },
+            samplerConfig = SamplerConfig(if (temperature < 0.2f) 1 else 40, 0.95, temperature.toDouble(), kotlin.random.Random.nextInt(1, Int.MAX_VALUE))))
+        talk = s
+        try {
+            val m = kept.last()
+            val pictures = m.images.takeLast(Moments.SENT).map { Content.ImageBytes(android.util.Base64.decode(it, android.util.Base64.DEFAULT)) }
+            s.sendMessageAsync(Contents.of(pictures + Content.Text(m.content.ifBlank { "?" }))).collect { piece ->
+                val text = piece.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                if (text.isNotEmpty()) { gpuWorks(c); onText(text) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            runCatching { s.cancelProcess() }; throw e
+        } finally {
+            talk = null
+            runCatching { s.close() }.onFailure { android.util.Log.w("AiranisLocal", "conversation not closed", it) }
+        }
     }
 
     /** How a family of models wants its turns written. */
@@ -313,16 +378,8 @@ object LocalModel {
     /** The conversation as the model wants it, the latest turns that fit; the system text in its own turn, or before
      *  the first words of the person (Gemma has no turn for it). */
     fun prompt(system: String, messages: List<Message>, format: Format = Format.GEMMA): String {
-        val turns = messages.filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }
-        val room = (PROMPT_CHARS - system.length).coerceAtLeast(PROMPT_CHARS / 4)      // for one message
-        val kept = ArrayDeque<Message>()
-        var size = system.length
-        for (m in turns.asReversed()) {
-            if (kept.isNotEmpty() && size + m.content.length > PROMPT_CHARS) break
-            kept.addFirst(m); size += minOf(m.content.length, room)
-        }
-        // The system text goes with the person's words: never without them.
-        while (kept.size > 1 && kept.first().role != "user") kept.removeFirst()
+        val kept = recent(system, messages)
+        val room = room(system)
         return buildString {
             if (system.isNotBlank() && format.system.isNotEmpty()) append(format.system).append(system.trim()).append(format.end)
             kept.forEachIndexed { i, m ->
@@ -332,6 +389,23 @@ object LocalModel {
             }
             append(format.model)
         }
+    }
+
+    private fun room(system: String) = (PROMPT_CHARS - system.length).coerceAtLeast(PROMPT_CHARS / 4)      // for one message
+
+    /** The latest turns that fit, beginning with the person's. */
+    private fun recent(system: String, messages: List<Message>): List<Message> {
+        val turns = messages.filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }
+        val room = room(system)
+        val kept = ArrayDeque<Message>()
+        var size = system.length
+        for (m in turns.asReversed()) {
+            if (kept.isNotEmpty() && size + m.content.length > PROMPT_CHARS) break
+            kept.addFirst(m); size += minOf(m.content.length, room)
+        }
+        // The system text goes with the person's words: never without them.
+        while (kept.size > 1 && kept.first().role != "user") kept.removeFirst()
+        return kept.map { it.copy(content = it.content.takeLast(room)) }
     }
 
     private fun gpuWorks(c: Context) { if (prefs(c).contains("gpu_on")) prefs(c).edit().remove("gpu_on").apply() }
@@ -345,7 +419,8 @@ object LocalModel {
     }
 
     private suspend fun write(c: Context, system: String, messages: List<Message>, onLoading: () -> Unit, temperature: Float, onText: (String) -> Unit) {
-        if (engine == null || loaded != file(c).absolutePath) onLoading()
+        if ((engine == null && lite == null) || loaded != file(c).absolutePath) onLoading()
+        if (sees(file(c))) { see(c, system, messages, temperature, onText); return }
         val llm = engine(c)
         val s = LlmInferenceSession.createFromOptions(llm, LlmInferenceSession.LlmInferenceSessionOptions.builder()
             .setRandomSeed(kotlin.random.Random.nextInt(1, Int.MAX_VALUE))      // else "Answer again" says the same

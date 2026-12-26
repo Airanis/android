@@ -19,7 +19,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
@@ -57,8 +57,14 @@ dependencies {
     implementation("com.google.crypto.tink:tink-android:1.17.0")
     // Barcode scanner without Google services (the shopping tools ask for one; the "+" menu offers it).
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // The camera shown to the assistant while talking (ui/AssistantActivity; Apache License 2.0).
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
     // The phone's own language model (LocalModel): runs on the device, nothing sent anywhere.
     implementation("com.google.mediapipe:tasks-genai:0.10.27")
+    // Gemma 4 on the phone, which also sees pictures (LiteRtModel): LiteRT-LM, Apache License 2.0.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     // The anonymizer's recognizer (GLiNER, NerModel): onnxruntime, MIT license; runs on the device.
     // Not above 1.28.0: from 1.29 the published library sends telemetry to Microsoft, started with the app (a provider in
     // its manifest), with an identifier of the device. tools/build-generic.sh refuses an APK that contains it.

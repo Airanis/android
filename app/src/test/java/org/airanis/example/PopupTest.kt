@@ -54,7 +54,7 @@ class PopupTest {
         var erased = false
         val erase = show("erase", Popup(a, danger = true).setTitle("Supprimer 3 fichiers ?").setMessage("plage.png\nfacture-mars.pdf\nnotes.txt")
             .setPositiveButton(org.airanis.core.R.string.airanis_delete) { _, _ -> erased = true }.setNegativeButton(android.R.string.cancel, null))
-        assertEquals(Ui.danger(a), button(erase, AlertDialog.BUTTON_POSITIVE).currentTextColor)
+        assertEquals(org.airanis.core.ui.Popup.ink(a), button(erase, AlertDialog.BUTTON_POSITIVE).currentTextColor)
         assertEquals(button(erase, AlertDialog.BUTTON_NEGATIVE).width.toFloat(), button(erase, AlertDialog.BUTTON_POSITIVE).width.toFloat(), 2f)
         assertNotNull(erase.findViewById<android.widget.ImageView>(android.R.id.icon)!!.drawable)
         button(erase, AlertDialog.BUTTON_POSITIVE).performClick(); idle()

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_start_title">Los geht\'s</string>
+    <string name="airanis_start_intro">Wer antwortet dir? Wähle eines: Du kannst es später in den Einstellungen ändern.</string>
+    <string name="airanis_start_phone">Auf diesem Telefon</string>
+    <string name="airanis_start_phone_hint">Kostenlos, privat und ohne Netz nutzbar. Ein Download von %1$s; einfachere Antworten als die großen Modelle.</string>
+    <string name="airanis_start_phone_small">Dieses Telefon hat nicht genug Arbeitsspeicher, um selbst zu antworten.</string>
+    <string name="airanis_start_key">Mit meinem API-Schlüssel</string>
+    <string name="airanis_start_key_hint">OpenAI, Claude, Mistral oder ein Computer zu Hause. Bessere Antworten; der Anbieter berechnet, was du nutzt.</string>
+    <string name="airanis_start_server">Mit meinem Server</string>
+    <string name="airanis_start_server_hint">Jemand hat dir die Adresse oder den QR-Code eines Airanis-Servers gegeben.</string>
+    <string name="airanis_start_unsure">Du kannst dich auch erst umsehen und später wählen.</string>
+    <string name="airanis_start_phone_intro">Das Modell wird einmal heruntergeladen und antwortet dann auf diesem Telefon: Deine Unterhaltungen verlassen es nicht.</string>
+    <string name="airanis_start_phone_model">Das richtige für dieses Telefon · %1$s · Lizenz %2$s · %3$d GB Arbeitsspeicher hier</string>
+    <string name="airanis_start_phone_ready">Heruntergeladen und geprüft.</string>
+    <string name="airanis_start_phone_wait">Es läuft im Hintergrund weiter: Du kannst die App schließen, und Airanis antwortet, sobald es fertig ist.</string>
+    <string name="airanis_start_phone_no">%1$d GB Arbeitsspeicher: nicht genug</string>
+    <string name="airanis_start_phone_no_hint">Ein Modell würde das ganze Telefon bremsen. Mit einem API-Schlüssel oder einem Server funktioniert Airanis hier gut.</string>
+    <string name="airanis_start_open">Airanis öffnen</string>
+    <string name="airanis_start_key_intro">Wähle, woher die Antworten kommen, und füge dann den Schlüssel ein, den du dort bekommen hast.</string>
+    <string name="airanis_start_openai">OpenAI</string>
+    <string name="airanis_start_claude">Claude</string>
+    <string name="airanis_start_mistral">Mistral</string>
+    <string name="airanis_start_home">Zu Hause</string>
+    <string name="airanis_start_other">Andere</string>
+    <string name="airanis_start_home_hint">Die Adresse von Ollama oder einem anderen Programm, das wie OpenAI spricht, auf einem Computer deines Netzes.</string>
+    <string name="airanis_start_other_hint">Die Adresse einer API, die wie die von OpenAI spricht.</string>
+    <string name="airanis_start_key_optional">Schlüssel (oft keiner)</string>
+    <string name="airanis_start_key_get">Schlüssel holen</string>
+    <string name="airanis_start_check">Prüfen und weiter</string>
+    <string name="airanis_start_checking">Wird geprüft…</string>
+    <string name="airanis_start_bad_url">Die Adresse muss mit https:// beginnen. http:// wird nur in deinem Heimnetz akzeptiert.</string>
+    <string name="airanis_start_key_missing">Der Schlüssel fehlt.</string>
+    <string name="airanis_start_key_refused">Der Anbieter lehnt diesen Schlüssel ab. Prüfe, ob er vollständig kopiert ist.</string>
+    <string name="airanis_start_unreachable">Keine Antwort von dieser Adresse.</string>
+    <string name="airanis_start_no_list">Diese Adresse nennt ihre Modelle nicht (%1$s).</string>
+    <string name="airanis_start_no_model">Diese Adresse bietet noch kein Modell an.</string>
+    <string name="airanis_start_which">Welches Modell antwortet?</string>
+    <string name="airanis_start_key_private">Der Schlüssel wird verschlüsselt auf diesem Telefon aufbewahrt. Bevor eine Nachricht hinausgeht, werden E-Mail-Adressen, Telefonnummern und Ähnliches vor dem Anbieter verborgen; Namen auch, sobald du die Namenserkennung herunterlädst (Einstellungen › Modell).</string>
+    <string name="airanis_start_home_private">Deine Nachrichten gehen nur an diesen Computer.</string>
+    <string name="airanis_server_invite">Gerät einladen</string>
+    <string name="airanis_server_invite_hint">Ein QR-Code, der die Airanis-App zu diesem Server führt</string>
+    <string name="airanis_server_invite_text">Installiere auf dem anderen Gerät Airanis, wähle „Mit meinem Server“ und scanne dann diesen Code. Er enthält nur die Adresse dieses Servers: Jede Person meldet sich mit ihrem eigenen Konto an.</string>
+    <string name="airanis_server_invite_failed">Der QR-Code konnte nicht erstellt werden.</string>
+</resources>

@@ -15,3 +15,7 @@ It includes:
 - ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License, runs the name finder on the phone. The name finder
   itself is not in the app, but downloaded once: GLiNER multi PII v1 (https://huggingface.co/urchade/gliner_multi_pii-v1),
   Apache License 2.0, on mDeBERTa v3 (Microsoft, MIT License), with its weights quantized; licenses in the archive.
+- LiteRT-LM (https://github.com/google-ai-edge/LiteRT-LM), Apache License 2.0, runs the Gemma 4 models on the phone. The models
+  are not in the app: downloaded when chosen, from https://huggingface.co/litert-community, Apache License 2.0.
+- CameraX (https://developer.android.com/jetpack/androidx/releases/camera), Apache License 2.0, for the camera shown to the
+  assistant.

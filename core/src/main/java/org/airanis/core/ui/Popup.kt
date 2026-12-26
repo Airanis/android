@@ -47,7 +47,7 @@ class Popup(c: Context, private val danger: Boolean = false) : AlertDialog.Build
         if (danger) {
             val red = Ui.danger(c)
             for (b in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL)) (d.getButton(b) as? MaterialButton)?.apply {
-                backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(red, SOFT)); setTextColor(red)
+                backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(red, SOFT)); setTextColor(ink(c))
             }
             d.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_GRAVITY }
             d.findViewById<TextView>(android.R.id.message)?.apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_GRAVITY }
@@ -74,7 +74,9 @@ class Popup(c: Context, private val danger: Boolean = false) : AlertDialog.Build
     }
 
     companion object {
-        private const val SOFT = 0x2E
+        const val SOFT = 0x2E
+        /** Red words on the soft red of a button: a little towards the text's colour, or they are hard to read. */
+        fun ink(c: Context) = ColorUtils.blendARGB(Ui.danger(c), Ui.fg(c), .2f)
 
         private fun mark(c: Context) = LayerDrawable(arrayOf(Ui.oval(ColorUtils.setAlphaComponent(Ui.danger(c), SOFT)),
             ContextCompat.getDrawable(c, R.drawable.airanis_ic_delete)!!.mutate().apply { setTint(Ui.danger(c)) })).apply {

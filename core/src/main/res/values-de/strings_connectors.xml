@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airanis_connector_other">Ein anderer Dienst, über seine Adresse</string>
+    <string name="airanis_connectors_hint">Ihre eigenen Server, von jeder Firma selbst betrieben. Wir haben nur geprüft, dass sie antworten.</string>
+    <string name="airanis_connector_account">Du meldest dich dort mit deinem Konto an.</string>
+    <string name="airanis_connector_key_hint">Er verlangt einen Schlüssel, der auf seiner Website erstellt wird. Gib dem Schlüssel nur die Rechte, die der Assistent haben soll.</string>
+    <string name="airanis_connector_key_get">Schlüssel erstellen</string>
+</resources>

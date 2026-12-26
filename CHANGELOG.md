@@ -5,6 +5,15 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
 ## Not released yet
 
+### Languages, accessibility, camera and screen
+- German, Spanish and Italian, beside English and French: the screens, what the app tells the model, the phone's own model and
+  its examples. Settings, Appearance: the language of the app (Android 13 and later; the phone's before).
+- During a voice conversation, show the assistant the camera or the screen. Only the last few pictures go, with your words, to a
+  model on this phone or on your server, never to a third party; a bar says so all along and stops it at once; nothing is kept.
+- Gemma 4 E2B on the phone sees pictures (large download, 8 GB of memory). First version, tell us how it runs.
+- Screen readers: each button says its name and what it is, titles are titles, switches are read with their label. Small buttons
+  answer to a finger over 48 dp, colours are contrasted enough, the captions of a voice conversation are whole.
+
 ### Conversations
 - Fixed: a new chat was kept only once its first answer had ended; the app closed by Android before that lost it. The
   question is now kept as soon as it is sent, and the answer, which the server finishes by itself, is read when the chat
