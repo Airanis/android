@@ -20,4 +20,5 @@
     <string name="airanis_assistant_delete">Supprimer %1$s ? Les conversations commencées avec continuent.</string>
     <string name="airanis_assistant_tools">Outils : %1$s</string>
     <string name="airanis_share_assistant_explain">Ils voient ses consignes et peuvent commencer des conversations avec. Leurs conversations restent à eux.</string>
+    <string name="airanis_assistant_instructions">Consignes</string>
 </resources>

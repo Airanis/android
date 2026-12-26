@@ -72,7 +72,7 @@ class AssistantsActivity : AppCompatActivity() {
     private fun open(x: Assistant, from: String?) {
         Sheet.show(this, x.name, listOfNotNull(
             Sheet.item(getString(R.string.airanis_new_chat), R.drawable.airanis_ic_new_chat) { ChatActivity.openWith(this, x) },
-            Sheet.item(getString(R.string.airanis_instructions), R.drawable.airanis_ic_notes) {
+            Sheet.item(getString(R.string.airanis_assistant_instructions), R.drawable.airanis_ic_notes) {
                 AlertDialog.Builder(this).setTitle(x.name).setMessage(x.instructions + if (x.tools.isEmpty()) "" else "\n\n" + getString(R.string.airanis_assistant_tools, x.tools.joinToString(", ")))
                     .setPositiveButton(android.R.string.ok, null).show() },
             if (from != null) Sheet.item(getString(R.string.airanis_assistant_copy), R.drawable.airanis_ic_add) {
@@ -118,7 +118,7 @@ class AssistantEditActivity : AppCompatActivity() {
         }
         val name = field(1001, R.string.airanis_my_assistant_name, R.string.airanis_my_assistant_name_hint, x.name)
         val description = field(1002, R.string.airanis_assistant_description, R.string.airanis_assistant_description_hint, x.description)
-        val instructions = field(1003, R.string.airanis_instructions, R.string.airanis_assistant_instructions_hint, x.instructions, 6)
+        val instructions = field(1003, R.string.airanis_assistant_instructions, R.string.airanis_assistant_instructions_hint, x.instructions, 6)
         val starters = field(1004, R.string.airanis_assistant_starters, R.string.airanis_assistant_starters_hint, x.starters.joinToString("\n"), 3)
         val box = Ui.column(c)
         page.addView(box, Ui.lp())

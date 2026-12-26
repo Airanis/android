@@ -20,4 +20,5 @@
     <string name="airanis_assistant_delete">Delete %1$s? The chats started with it go on.</string>
     <string name="airanis_assistant_tools">Tools: %1$s</string>
     <string name="airanis_share_assistant_explain">They see its instructions and can start chats with it. Their chats stay theirs.</string>
+    <string name="airanis_assistant_instructions">Instructions</string>
 </resources>
