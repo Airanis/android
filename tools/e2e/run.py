@@ -10,7 +10,7 @@ answer with them put back, the "Sent to the API" sheet, and what is left after a
 version is installed and used first, then updated: chats and settings must still be there. No real key, no account.
 Needs: Python 3, the SDK's emulator and platform-tools, access to /dev/kvm. A screenshot is taken at each step.
 """
-import argparse, http.server, json, os, pathlib, re, subprocess, sys, threading, time
+import argparse, http.server, json, os, pathlib, re, struct, subprocess, sys, threading, time
 import xml.etree.ElementTree as ET
 
 PKG = "org.airanis.app"
@@ -219,9 +219,22 @@ def check_kept(p, word):
     p.find(word, wait=10); p.shot("kept"); back_to_chat(p)
 
 
+def asked(pcap):
+    """What the emulator sends to ports 53 and 443. Not the answers: a Google certificate lists the names of its collectors."""
+    end, at, out = "<" if pcap[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">", 24, []
+    while at + 16 <= len(pcap):
+        size = struct.unpack(end + "I", pcap[at + 8:at + 12])[0]
+        ip = pcap[at + 30:at + 16 + size]; at += 16 + size                  # after the Ethernet header
+        if len(ip) < 40: continue
+        four = ip[0] >> 4 == 4
+        data = ip[(ip[0] & 15) * 4 if four else 40:]
+        if (ip[9] if four else ip[6]) in (6, 17) and data[2:4] in (b"\x00\x35", b"\x01\xbb"): out.append(data)
+    return b"\n".join(out)
+
+
 def check_network(p):
     """Names asked on the network (DNS and TLS, whole emulator): none of a known collector. network.pcap has it all."""
-    raw = re.sub(rb"[\x00-\x1f]", b".", (p.out / "network.pcap").read_bytes())
+    raw = re.sub(rb"[\x00-\x1f]", b".", asked((p.out / "network.pcap").read_bytes()))
     assert len(raw) > 1000, "nothing was recorded"
     bad = set(re.findall(rb"(?i)events\.data\.microsoft|app-measurement|crashlytics|google-analytics|sentry\.io|appcenter\.ms", raw))
     assert not bad, f"telemetry on the network: {bad}"
