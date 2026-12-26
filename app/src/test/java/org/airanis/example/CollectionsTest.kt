@@ -58,11 +58,15 @@ class CollectionsTest {
     private val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private val captions = linkedMapOf("p1.png" to "")
     private var gone = false                   // a server without collections
+    private var opens = "/api/house/open"
+    private var closed = false                 // opened by a passphrase
     private var looks = -1                     // at the work in progress; -1: none started
     private val picture by lazy { ByteArrayOutputStream().also { o -> Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(50, 160, 120)) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray() }
 
     private fun answer(path: String, body: String): Any? = when {
+        path == "/api/house/open" -> if ("right" in body) { closed = false; "{}" } else null
         "/collections" !in path || gone -> null
+        path.endsWith("/collections/frame") && closed -> """{"ready":false,"message":"It is closed","items":[],"unlock":{"path":"$opens","label":"The word"}}"""
         path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
         path.endsWith("/collections/frame") -> """{"ready":true,"items":[{"name":"Sea","count":${captions.size}}]}"""
         path.endsWith("/show") -> {
@@ -120,6 +124,35 @@ class CollectionsTest {
         val dir = System.getenv("SHOTS_DIR").orEmpty().ifBlank { return }
         val b = Bitmap.createBitmap(1080, 2340, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
         File(dir).mkdirs(); File(dir, "collections-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun aClosedOneOpensWithItsPassphrase() {
+        PictureCollections.refresh(c)
+        closed = true
+        val a = Robolectric.buildActivity(CollectionsActivity::class.java, Intent(c, CollectionsActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, "frame")).setup().get()
+        until("closed, and why") { "It is closed" in texts(a) }
+        val field = all(a.window.decorView).filterIsInstance<EditText>().single()
+        assertTrue(field.transformationMethod is android.text.method.PasswordTransformationMethod)
+        shot(a.window.decorView, "closed")
+        field.setText("wrong"); find(a.window.decorView, c.getString(R.string.airanis_vault_open)).performClick()
+        until("refused") { asked.any { "wrong" in it.second } && ShadowToast.shownToastCount() > 0 }
+        assertTrue(closed)
+        // Offered on a phone with a fingerprint; left out here, where no finger answers.
+        all(a.window.decorView).filterIsInstance<android.widget.CompoundButton>().single().let { assertTrue(it.isChecked); it.isChecked = false }
+        field.setText("right"); find(a.window.decorView, c.getString(R.string.airanis_vault_open)).performClick()
+        until("open") { "Sea" in texts(a) }
+        // The passphrase went to the gateway's own path, never to the collections' server.
+        assertFalse(asked.any { (path, body) -> "right" in body && path != "/api/house/open" })
+        a.finish()
+    }
+
+    @Test fun thePassphraseOnlyGoesToAPathOfTheGateway() {
+        closed = true
+        assertEquals("/api/house/open", PictureCollections.names("frame").unlock?.path)
+        for (bad in listOf("https://elsewhere.invalid/x", "//elsewhere.invalid/x", "/api/../auth", "/api/x?y=1", "/api", "")) {
+            opens = bad
+            assertEquals(bad, null, PictureCollections.names("frame").unlock)
+        }
     }
 
     @Test fun aServerWithoutThemShowsNothing() {

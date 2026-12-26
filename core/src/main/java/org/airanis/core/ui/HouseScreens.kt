@@ -603,7 +603,7 @@ class VaultActivity : AppCompatActivity() {
                     if (!fingerprintAsked && !busy) { fingerprintAsked = true; page.post { byFingerprint() } }
                 }
                 val code = Ui.field(c, getString(R.string.airanis_vault_code)).apply {
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; isSingleLine = true
+                    isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 }
                 page.addView(code, Ui.lp())
                 page.addView(Ui.button(c, getString(R.string.airanis_vault_open)) { unlock(code.text.toString()) }, Ui.lp().apply { topMargin = Ui.dp(c, 10) })
@@ -651,7 +651,7 @@ class VaultActivity : AppCompatActivity() {
 
     private fun codeDialog(title: Int, onCode: (String) -> Unit) {
         val c = this
-        fun field(hint: Int) = Ui.field(c, getString(hint)).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; isSingleLine = true }
+        fun field(hint: Int) = Ui.field(c, getString(hint)).apply { isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         val a = field(R.string.airanis_vault_code)
         val b = field(R.string.airanis_vault_code_again)
         AlertDialog.Builder(c).setTitle(title).setMessage(R.string.airanis_vault_code_hint).setView(Ui.column(c).apply {
@@ -723,7 +723,7 @@ class VaultActivity : AppCompatActivity() {
     private fun askCodeForFingerprint() {
         val c = this
         val field = Ui.field(c, getString(R.string.airanis_vault_code)).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; isSingleLine = true
+            isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         AlertDialog.Builder(c).setTitle(R.string.airanis_vault_fingerprint_on).setView(FrameLayout(c).apply {
             setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0); addView(field)

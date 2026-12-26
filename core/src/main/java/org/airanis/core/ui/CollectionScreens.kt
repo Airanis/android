@@ -22,8 +22,55 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.airanis.core.Files
 import org.airanis.core.PictureCollections
+import org.airanis.core.CollectionsFingerprint
 import org.airanis.core.R
 import org.json.JSONObject
+
+/** Opening closed collections: their passphrase typed, or the one the fingerprint keeps on this phone. */
+internal object OpenCollections {
+    /** Asks what opens [group]; [done] once it is open. [auto]: the fingerprint is asked for at once when there is one. */
+    fun views(a: AppCompatActivity, group: String, label: String, u: PictureCollections.Unlock, auto: Boolean, done: () -> Unit): LinearLayout {
+        val finger = CollectionsFingerprint(group, label)
+        val name = u.label.ifBlank { a.getString(R.string.airanis_col_passphrase) }
+        val field = Ui.field(a, name).apply {
+            isSingleLine = true; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false                             // never written with the state of the screen
+        }
+        val keep = androidx.appcompat.widget.SwitchCompat(a).apply { text = a.getString(R.string.airanis_col_fingerprint_keep); isChecked = true; setTextColor(Ui.fg(a)) }
+        var busy = false
+        fun say(m: String) = Toast.makeText(a, m, Toast.LENGTH_LONG).show()
+        fun open(secret: String, kept: Boolean) {
+            if (secret.isEmpty() || busy) return
+            busy = true
+            a.lifecycleScope.launch {
+                val e = withContext(Dispatchers.IO) { runCatching { PictureCollections.unlock(u, secret) }.exceptionOrNull() }
+                busy = false
+                if (e != null) {
+                    val wrong = e is org.airanis.core.ApiError && e.status == 403
+                    if (wrong && kept) { finger.disable(a); say(a.getString(R.string.airanis_col_fingerprint_stale)); done() }
+                    else say(e.message?.takeIf { it.isNotBlank() } ?: a.getString(R.string.airanis_unavailable))
+                    return@launch
+                }
+                field.setText("")
+                if (!kept && keep.isShown && keep.isChecked) finger.enable(a, secret) { ok, why ->
+                    if (ok) say(a.getString(R.string.airanis_col_fingerprint_on)) else if (why != null) say(why)
+                    done()
+                } else done()
+            }
+        }
+        fun byFinger() = finger.read(a, { open(it, true) }) { m -> if (m != null) say(m) }
+        return Ui.column(a).apply {
+            if (finger.enabled(a)) {
+                addView(Ui.button(a, a.getString(R.string.airanis_vault_fingerprint_open)) { byFinger() }, Ui.lp().apply { bottomMargin = Ui.dp(a, 16) })
+                if (auto) post { byFinger() }
+            }
+            addView(field, Ui.lp())
+            if (finger.available(a) && !finger.enabled(a)) addView(keep, Ui.lp().apply { topMargin = Ui.dp(a, 10) })
+            addView(Ui.button(a, a.getString(R.string.airanis_vault_open), primaryStyle = !finger.enabled(a)) { open(field.text.toString(), false) }, Ui.lp().apply { topMargin = Ui.dp(a, 10) })
+            if (finger.enabled(a)) addView(Ui.button(a, a.getString(R.string.airanis_vault_fingerprint_off), primaryStyle = false) { finger.disable(a); done() }, Ui.lp().apply { topMargin = Ui.dp(a, 10) })
+        }
+    }
+}
 
 /** "Add to…" a collection of pictures (PictureCollections), from the viewer or a selection. */
 internal object AddToCollection {
@@ -36,19 +83,22 @@ internal object AddToCollection {
         Sheet.open(a, PictureCollections.addLabel(a)) { sheet ->
             val body = Ui.column(a).apply { addView(note(a, a.getString(R.string.airanis_loading))) }
             addView(body, Ui.lp())
-            scope.launch {
+            fun load(auto: Boolean) { scope.launch {
                 val lists = withContext(Dispatchers.IO) { groups.map { g -> g to runCatching { PictureCollections.names(g.id) }.getOrElse { PictureCollections.Names(false, it.message.orEmpty(), emptyList()) } } }
-                if (!sheet.isShowing) return@launch
+                if (!sheet.isShowing || a.isDestroyed) return@launch
                 body.removeAllViews()
                 for ((g, l) in lists) {
                     if (groups.size > 1) body.addView(Ui.section(a, g.label), Ui.lp())
-                    if (!l.ready) { body.addView(note(a, l.message.ifBlank { a.getString(R.string.airanis_unavailable) })); continue }
+                    if (!l.ready) { body.addView(note(a, l.message.ifBlank { a.getString(R.string.airanis_unavailable) }))
+                        if (l.unlock != null && a is AppCompatActivity) body.addView(OpenCollections.views(a, g.id, g.label, l.unlock, auto && groups.size == 1) { load(false) }, Ui.lp())
+                        continue }
                     fun to(name: String, create: Boolean) { sheet.dismiss(); put(a, g.id, name, create, pictures, done) }
                     if (l.items.isNotEmpty()) body.addView(Ui.group(a, *l.items.map { (name, n) ->
                         Ui.listRow(a, name, a.resources.getQuantityString(R.plurals.airanis_col_count, n, n)) { to(name, false) } }.toTypedArray()), Ui.lp().apply { topMargin = Ui.dp(a, 10) })
                     body.addView(Ui.button(a, a.getString(R.string.airanis_col_new), primaryStyle = false) { name(a) { to(it, true) } }, Ui.lp().apply { topMargin = Ui.dp(a, 12) })
                 }
-            }
+            } }
+            load(true)
         }
     }
 
@@ -81,6 +131,7 @@ class CollectionsActivity : AppCompatActivity() {
     private lateinit var page: LinearLayout
     private val group by lazy { intent.getStringExtra(EXTRA_GROUP).orEmpty() }
     private var naming = ""
+    private var asked = false                  // the fingerprint, by itself: once
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty() && naming.isNotEmpty()) AddToCollection.put(this, group, naming, true, uris.map { u -> { Files.read(applicationContext, u) } }) { load() }
     }
@@ -105,6 +156,11 @@ class CollectionsActivity : AppCompatActivity() {
             page.removeAllViews()
             if (!l.ready) {
                 page.addView(AddToCollection.note(c, l.message.ifBlank { getString(R.string.airanis_unavailable) }))
+                l.unlock?.let { u ->
+                    val label = PictureCollections.groups(c).firstOrNull { it.id == group }?.label.orEmpty()
+                    page.addView(OpenCollections.views(c, group, label, u, !asked) { load() }, Ui.lp().apply { bottomMargin = Ui.dp(c, 10) })
+                    asked = true
+                }
                 page.addView(Ui.button(c, getString(R.string.airanis_col_again), primaryStyle = false) { load() }, Ui.lp())
                 return@launch
             }

@@ -1477,6 +1477,11 @@
     <string name="airanis_col_new">Nouvelle collection</string>
     <string name="airanis_col_name">Son nom</string>
     <string name="airanis_col_again">Réessayer</string>
+    <string name="airanis_col_passphrase">Phrase de passe</string>
+    <string name="airanis_col_fingerprint_keep">Ouvrir avec l\'empreinte la prochaine fois</string>
+    <string name="airanis_col_fingerprint_on">L\'empreinte l\'ouvre désormais. La phrase reste chiffrée sur ce téléphone.</string>
+    <string name="airanis_col_fingerprint_changed">Les empreintes du téléphone ont changé : entrez à nouveau la phrase.</string>
+    <string name="airanis_col_fingerprint_stale">La phrase gardée n\'ouvre plus : entrez la nouvelle.</string>
     <string name="airanis_col_none">Rien ici pour l\'instant.</string>
     <string name="airanis_col_hint">Toute image de l\'app peut être ajoutée ici : ouvre-la, puis le bouton en haut.</string>
     <string name="airanis_col_add_pictures">Ajouter des images</string>

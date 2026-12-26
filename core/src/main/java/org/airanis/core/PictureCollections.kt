@@ -15,7 +15,9 @@ import org.json.JSONObject
  */
 object PictureCollections {
     data class Group(val id: String, val label: String)
-    data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>)
+    /** What opens a closed one: a passphrase, sent to [path] of the gateway, never to the harness. */
+    data class Unlock(val path: String, val label: String)
+    data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>, val unlock: Unlock? = null)
     data class Item(val id: String, val caption: String)
     data class Field(val id: String, val label: String, val type: String, val value: String, val hint: String, val options: List<Pair<String, String>>)
     data class Action(val id: String, val label: String, val hint: String, val button: String, val danger: Boolean, val fields: List<Field>)
@@ -49,8 +51,15 @@ object PictureCollections {
     private fun post(group: String, what: String, body: JSONObject) = Gateway.json(at(group, "/$what").post(Gateway.body(body)))
 
     fun names(group: String): Names = Gateway.json(at(group)).let { j ->
-        Names(j.optBoolean("ready", true), j.optString("message"), j.optJSONArray("items").objects().map { it.optString("name") to it.optInt("count") })
+        Names(j.optBoolean("ready", true), j.optString("message"), j.optJSONArray("items").objects().map { it.optString("name") to it.optInt("count") },
+            j.optJSONObject("unlock")?.let { u -> Unlock(u.optString("path"), u.optString("label")) }?.takeIf { PATH.matches(it.path) })
     }
+
+    /** A plain path of this gateway: the passphrase goes nowhere else. */
+    private val PATH = Regex("/api(/[A-Za-z0-9_-]+)+")
+
+    /** Opens a closed one. [ApiError] 403: the passphrase is wrong. */
+    fun unlock(u: Unlock, secret: String) { Gateway.json(Gateway.request(u.path).post(Gateway.body(JSONObject().put("secret", secret)))) }
 
     fun show(group: String, name: String): Content = Gateway.json(at(group, "/show?name=${Uri.encode(name)}")).let { j ->
         Content(j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption")) },

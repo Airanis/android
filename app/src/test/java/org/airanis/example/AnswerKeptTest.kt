@@ -65,7 +65,13 @@ class AnswerKeptTest {
         }.build()
         real = http.get(lazy); http.set(lazy, client)
     }
-    @After fun back() { over = true; http.set(lazy, real); Airanis.reconfigure(before) }
+    @After fun back() {
+        over = true
+        // The answers still read end here: with the real client they would go on, and hold the service the other tests look at.
+        val held = org.airanis.core.KeepAliveService::class.java.getDeclaredField("count").apply { isAccessible = true }
+        repeat(800) { if (held.getInt(null) > 0) Thread.sleep(10) }
+        http.set(lazy, real); Airanis.reconfigure(before)
+    }
 
     // The app's HTTP client, put back afterwards: the other tests share it.
     private val lazy = Gateway::class.java.getDeclaredField("http\$delegate").apply { isAccessible = true }.get(Gateway)

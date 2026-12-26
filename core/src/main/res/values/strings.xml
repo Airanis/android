@@ -1475,6 +1475,11 @@
     <string name="airanis_col_new">New collection</string>
     <string name="airanis_col_name">Its name</string>
     <string name="airanis_col_again">Try again</string>
+    <string name="airanis_col_passphrase">Passphrase</string>
+    <string name="airanis_col_fingerprint_keep">Open with the fingerprint next time</string>
+    <string name="airanis_col_fingerprint_on">The fingerprint opens it from now on. The passphrase stays encrypted on this phone.</string>
+    <string name="airanis_col_fingerprint_changed">The phone\'s fingerprints changed: type the passphrase again.</string>
+    <string name="airanis_col_fingerprint_stale">The kept passphrase no longer opens it: type the new one.</string>
     <string name="airanis_col_none">Nothing here yet.</string>
     <string name="airanis_col_hint">Any picture of the app can be added here: open it, then the button at the top.</string>
     <string name="airanis_col_add_pictures">Add pictures</string>

@@ -23,13 +23,24 @@ import javax.crypto.spec.GCMParameterSpec
  * removed. The server never knows: it still receives the code. Kept for one account; another account signing in on
  * the phone does not find it.
  */
-object VaultFingerprint {
-    private const val ALIAS = "airanis_vault_code"
-    private const val PREFS = "airanis_vault_fingerprint"
-    private const val KEY_SEALED = "sealed"
-    private const val KEY_ACCOUNT = "account"
-    private const val KEY_DECLINED = "declined"
-    private const val IV_BYTES = 12
+object VaultFingerprint : SecretFingerprint("airanis_vault_code", "airanis_vault_fingerprint")
+
+/** The same for the passphrase of a tool server's collections (PictureCollections), kept apart from the vault's code. */
+class CollectionsFingerprint(group: String, title: String) : SecretFingerprint("airanis_collections_" + tidy(group), "airanis_collections_fp_" + tidy(group), title,
+    R.string.airanis_col_passphrase, R.string.airanis_col_fingerprint_changed) {
+    private companion object { fun tidy(s: String) = s.replace(Regex("[^A-Za-z0-9_-]"), "_") }
+}
+
+/** One secret behind the fingerprint: its Keystore key [ALIAS], its encrypted copy in [PREFS]; [title], [other] (the button
+ *  to type it instead) and [changed] are what the person reads. */
+open class SecretFingerprint(private val ALIAS: String, private val PREFS: String, private val title: String = "",
+                             private val other: Int = R.string.airanis_vault_code, private val changed: Int = R.string.airanis_vault_fingerprint_changed) {
+    private companion object {
+        const val KEY_SEALED = "sealed"
+        const val KEY_ACCOUNT = "account"
+        const val KEY_DECLINED = "declined"
+        const val IV_BYTES = 12
+    }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun account(c: Context) = Auth(c).profile?.username.orEmpty()
@@ -71,12 +82,12 @@ object VaultFingerprint {
     }
 
     /** onFail(null) when the person cancelled or chose the code. */
-    private fun prompt(a: FragmentActivity, title: Int, cipher: Cipher, onOk: (Cipher) -> Unit, onFail: (String?) -> Unit) {
+    private fun prompt(a: FragmentActivity, heading: Int, cipher: Cipher, onOk: (Cipher) -> Unit, onFail: (String?) -> Unit) {
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(a.getString(title))
-            .setSubtitle(a.getString(R.string.airanis_vault))
+            .setTitle(a.getString(heading))
+            .setSubtitle(title.ifBlank { a.getString(R.string.airanis_vault) })
             .setAllowedAuthenticators(BIOMETRIC_STRONG)
-            .setNegativeButtonText(a.getString(R.string.airanis_vault_code))
+            .setNegativeButtonText(a.getString(other))
             .build()
         BiometricPrompt(a, ContextCompat.getMainExecutor(a), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -116,7 +127,7 @@ object VaultFingerprint {
                 init(Cipher.DECRYPT_MODE, key(false) ?: throw KeyPermanentlyInvalidatedException(), GCMParameterSpec(128, raw, 0, IV_BYTES))
             }
         } catch (e: KeyPermanentlyInvalidatedException) {
-            disable(a); return onFail(a.getString(R.string.airanis_vault_fingerprint_changed))
+            disable(a); return onFail(a.getString(changed))
         } catch (e: Exception) {
             return onFail(e.message)
         }

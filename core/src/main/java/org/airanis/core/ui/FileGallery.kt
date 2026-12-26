@@ -536,7 +536,7 @@ class PickFilesActivity : AppCompatActivity() {
 
     private fun locked() {
         val code = Ui.field(this, getString(R.string.airanis_vault_code)).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_DONE
+            isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; imeOptions = EditorInfo.IME_ACTION_DONE
             setOnEditorActionListener { _, _, _ -> unlock(text.toString()); true }
         }
         page.addView(note(R.string.airanis_vault_closed))

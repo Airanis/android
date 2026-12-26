@@ -10,6 +10,7 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
   question is now kept as soon as it is sent, and the answer, which the server finishes by itself, is read when the chat
   opens again.
 - Fixed: opening another chat during an answer wrote that answer into the chat opened.
+- Fixed: the vault code and a server's token showed in clear while typed.
 - The app closed by Android in the background opens again on the chat that was there.
 
 ### Getting started
@@ -21,6 +22,7 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - With a server whose tools keep collections of pictures (a trainer's datasets, albums…): one more tab in the library. Any
   picture can be added to one, from the viewer or a selection; each has a caption, by hand or by the model; the server's
   own buttons and work in progress show there.
+- Closed collections open from their screen, with the passphrase their server asks for, then with the fingerprint.
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
   memories, vault) and restores what is missing from it. It needs the next version of the server.
 

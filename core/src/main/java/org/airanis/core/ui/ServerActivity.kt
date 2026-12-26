@@ -169,7 +169,7 @@ class ServerActivity : AppCompatActivity() {
         }
         typed?.let { page.addView(note(getString(if (api == Api.HOME) R.string.airanis_start_home_hint else R.string.airanis_start_other_hint), 12, 8), Ui.lp()); page.addView(it, Ui.lp()) }
         val secret = Ui.field(c, getString(if (api == Api.HOME) R.string.airanis_start_key_optional else R.string.airanis_cloud_key)).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; isSingleLine = true
+            isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
         }
         page.addView(secret, gap(12))
