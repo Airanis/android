@@ -382,18 +382,55 @@ open class SettingsActivity : AppCompatActivity() {
         backupBusy = true; render()
         lifecycleScope.launch(Dispatchers.IO) {
             val r = runCatching { org.airanis.core.KeepAliveService.around(c) {
-                contentResolver.openOutputStream(uri, "wt")!!.buffered().use { org.airanis.core.Backup.write(c, it, password) } }
+                contentResolver.openOutputStream(uri, "wt")!!.buffered().use { if (Airanis.config.local) org.airanis.core.Backup.write(c, it, password) else org.airanis.core.AccountBackup.write(it, password) } }
                 org.airanis.core.Backup.done(c) }
             if (r.isFailure) { android.util.Log.e("AiranisBackup", "failed", r.exceptionOrNull()); runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } }
-            withContext(Dispatchers.Main) { backupBusy = false; say(if (r.isSuccess) R.string.airanis_backup_done else R.string.airanis_backup_failed); render() }
+            withContext(Dispatchers.Main) { backupBusy = false; said(r.exceptionOrNull(), if (r.isSuccess) R.string.airanis_backup_done else R.string.airanis_backup_failed); render() }
         }
     }
 
     private val pickBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) passwordDialog(R.string.airanis_backup_restore, getString(R.string.airanis_backup_restore_confirm), twice = false) { restoreFrom(uri, it) }
+        if (uri != null) passwordDialog(R.string.airanis_backup_restore, getString(if (Airanis.config.local) R.string.airanis_backup_restore_confirm else R.string.airanis_account_backup_restore_confirm), twice = false) {
+            if (Airanis.config.local) restoreFrom(uri, it) else restoreAccount(uri, it) }
     }
 
     private fun say(text: Int) = AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
+
+    /** The server says why itself (wrong password, no room…), in its own words. */
+    private fun said(e: Throwable?, otherwise: Int) = if (e is org.airanis.core.ApiError && !Airanis.config.local)
+        AlertDialog.Builder(this).setMessage(e.message).setPositiveButton(android.R.string.ok, null).show() else say(otherwise)
+
+    private fun restoreAccount(uri: Uri, password: String) {
+        val c = this
+        backupBusy = true; render()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val r = runCatching { org.airanis.core.KeepAliveService.around(c) { org.airanis.core.AccountBackup.restore(c, uri, password) } }
+            runCatching { org.airanis.core.ConversationStore(c).sync() }
+            withContext(Dispatchers.Main) {
+                backupBusy = false; render()
+                val back = r.getOrNull()
+                if (back == null) said(r.exceptionOrNull(), R.string.airanis_account_backup_failed)
+                else AlertDialog.Builder(c).setMessage(getString(R.string.airanis_account_backup_restored, back.documents, back.files, back.memories) +
+                    if (back.otherVault) "\n\n" + getString(R.string.airanis_account_backup_vault) else "").setPositiveButton(android.R.string.ok, null).show()
+            }
+        }
+    }
+
+    /** Of the account on the server: the same file as the web app makes. */
+    private fun accountBackup() {
+        val c = this
+        if (backupBusy) { group(getString(R.string.airanis_backup), Ui.listRow(c, getString(R.string.airanis_backup_running))); return }
+        val last = org.airanis.core.Backup.last(c)
+        group(getString(R.string.airanis_backup),
+            Ui.listRow(c, getString(R.string.airanis_account_backup_make), if (last == 0L) getString(R.string.airanis_account_backup_what)
+                else getString(R.string.airanis_backup_last, android.text.format.DateUtils.getRelativeTimeSpanString(last))) {
+                passwordDialog(R.string.airanis_account_backup_make, getString(R.string.airanis_account_backup_hint), twice = true) {
+                    backupPassword = it
+                    pickBackupTarget.launch("airanis-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()) + ".airanis-backup")
+                }
+            },
+            Ui.listRow(c, getString(R.string.airanis_backup_restore), getString(R.string.airanis_account_backup_restore_hint)) { pickBackup.launch(arrayOf("*/*")) })
+    }
 
     private fun restoreFrom(uri: Uri, password: String) {
         val c = this
@@ -602,6 +639,9 @@ open class SettingsActivity : AppCompatActivity() {
 
             // Local mode: the phone holds the only copy.
             "local_backup" -> localBackup()
+
+            // Of the account on the server.
+            "account_backup" -> if (!Airanis.config.local && auth.isSignedIn) accountBackup()
 
             // Conversations brought from ChatGPT or Claude.
             "import" -> if (Airanis.config.local || auth.isSignedIn) group(getString(R.string.airanis_import),

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The backup of an account on the server (AccountBackup). -->
+<resources>
+    <string name="airanis_account_backup_make">Sauvegarder mon compte</string>
+    <string name="airanis_account_backup_what">Tout ce que le serveur garde de vous, dans un fichier chiffré</string>
+    <string name="airanis_account_backup_hint">Conversations, projets, tâches, notes, fichiers, souvenirs et votre coffre (toujours sous son propre code) vont dans un seul fichier chiffré. Gardez-le ailleurs que sur le serveur. Sans ce mot de passe, personne ne peut l\'ouvrir, l\'administrateur non plus.</string>
+    <string name="airanis_account_backup_restore_hint">Remet ce qui manque ; ce que vous avez changé depuis reste</string>
+    <string name="airanis_account_backup_restore_confirm">Ce qui a été supprimé ou perdu depuis revient. Rien de plus récent n\'est remplacé.</string>
+    <string name="airanis_account_backup_restored">Tout est revenu. Conversations et documents : %1$d, fichiers : %2$d, souvenirs : %3$d.</string>
+    <string name="airanis_account_backup_vault">Le coffre est resté tel quel : vous en avez créé un nouveau depuis, et celui de la sauvegarde s\'ouvre avec une autre clé.</string>
+    <string name="airanis_account_backup_failed">La sauvegarde n\'a pas pu être restaurée. Réessayez : rien ne sera doublé.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The backup of an account on the server (AccountBackup). -->
+<resources>
+    <string name="airanis_account_backup_make">Back up my account</string>
+    <string name="airanis_account_backup_what">Everything the server keeps of you, in one encrypted file</string>
+    <string name="airanis_account_backup_hint">Chats, projects, tasks, notes, files, memories and your vault (still under its own code) go into one encrypted file. Keep it elsewhere than on the server. Without this password nobody can open it, the administrator neither.</string>
+    <string name="airanis_account_backup_restore_hint">Brings back what is missing; what you changed since stays</string>
+    <string name="airanis_account_backup_restore_confirm">What was deleted or lost since comes back. Nothing newer is replaced.</string>
+    <string name="airanis_account_backup_restored">Everything is back. Chats and documents: %1$d, files: %2$d, memories: %3$d.</string>
+    <string name="airanis_account_backup_vault">The vault was left as it is: you made a new one since, and the backup\'s opens with another key.</string>
+    <string name="airanis_account_backup_failed">The backup could not be restored. Try again: nothing is doubled.</string>
+</resources>
