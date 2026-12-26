@@ -1,0 +1,24 @@
+{
+ "checked": "2026-12-26",
+ "items": [
+  {"id": "notion", "label": "Notion", "url": "https://mcp.notion.com/mcp", "sign_in": true, "browser": true, "text": {"en": "Pages, databases, comments", "fr": "Pages, bases de données, commentaires"}},
+  {"id": "todoist", "label": "Todoist", "url": "https://ai.todoist.net/mcp", "sign_in": true, "browser": false, "text": {"en": "Tasks and projects", "fr": "Tâches et projets"}},
+  {"id": "ticktick", "label": "TickTick", "url": "https://mcp.ticktick.com", "sign_in": true, "browser": false, "text": {"en": "Tasks and habits", "fr": "Tâches et habitudes"}},
+  {"id": "airtable", "label": "Airtable", "url": "https://mcp.airtable.com/mcp", "sign_in": true, "browser": false, "text": {"en": "Tables and records", "fr": "Tableaux et fiches"}},
+  {"id": "dropbox", "label": "Dropbox", "url": "https://mcp.dropbox.com/mcp", "sign_in": true, "browser": false, "text": {"en": "Your files", "fr": "Tes fichiers"}},
+  {"id": "miro", "label": "Miro", "url": "https://mcp.miro.com", "sign_in": true, "browser": true, "text": {"en": "Whiteboards", "fr": "Tableaux blancs"}},
+  {"id": "clickup", "label": "ClickUp", "url": "https://mcp.clickup.com/mcp", "sign_in": true, "browser": true, "text": {"en": "Tasks, documents, time spent", "fr": "Tâches, documents, temps passé"}},
+  {"id": "monday", "label": "monday.com", "url": "https://mcp.monday.com/mcp", "sign_in": true, "browser": false, "text": {"en": "Boards and items", "fr": "Tableaux et éléments"}},
+  {"id": "linear", "label": "Linear", "url": "https://mcp.linear.app/mcp", "sign_in": true, "browser": true, "text": {"en": "Issues and projects", "fr": "Tickets et projets"}},
+  {"id": "atlassian", "label": "Jira and Confluence", "url": "https://mcp.atlassian.com/v1/mcp", "sign_in": true, "browser": true, "text": {"en": "Issues and pages", "fr": "Tickets et pages"}},
+  {"id": "gitlab", "label": "GitLab", "url": "https://gitlab.com/api/v4/mcp", "sign_in": true, "browser": true, "text": {"en": "Code, issues, merge requests", "fr": "Code, tickets, demandes de fusion"}},
+  {"id": "sentry", "label": "Sentry", "url": "https://mcp.sentry.dev/mcp", "sign_in": true, "browser": false, "text": {"en": "Errors of your applications", "fr": "Erreurs de tes applications"}},
+  {"id": "datagouv", "label": "data.gouv.fr", "url": "https://mcp.data.gouv.fr/mcp", "sign_in": false, "browser": false, "text": {"en": "French public data", "fr": "Données publiques françaises"}},
+  {"id": "kiwi", "label": "Kiwi.com", "url": "https://mcp.kiwi.com", "sign_in": false, "browser": true, "text": {"en": "Flight search", "fr": "Recherche de vols"}},
+  {"id": "trivago", "label": "trivago", "url": "https://mcp.trivago.com/mcp", "sign_in": false, "browser": true, "text": {"en": "Hotel search", "fr": "Recherche d'hôtels"}},
+  {"id": "huggingface", "label": "Hugging Face", "url": "https://huggingface.co/mcp", "sign_in": false, "browser": true, "text": {"en": "Models, datasets, papers", "fr": "Modèles, jeux de données, articles"}},
+  {"id": "mslearn", "label": "Microsoft Learn", "url": "https://learn.microsoft.com/api/mcp", "sign_in": false, "browser": true, "text": {"en": "Microsoft's documentation", "fr": "Documentation de Microsoft"}},
+  {"id": "context7", "label": "Context7", "url": "https://mcp.context7.com/mcp", "sign_in": false, "browser": true, "text": {"en": "Documentation of programming libraries", "fr": "Documentation des bibliothèques de code"}},
+  {"id": "deepwiki", "label": "DeepWiki", "url": "https://mcp.deepwiki.com/mcp", "sign_in": false, "browser": true, "text": {"en": "Questions about public GitHub projects", "fr": "Questions sur les projets GitHub publics"}}
+ ]
+}

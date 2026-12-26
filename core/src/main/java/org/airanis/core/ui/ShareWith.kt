@@ -32,7 +32,7 @@ object ShareWith {
 
     internal fun sheet(a: AppCompatActivity, kind: String, id: String, name: String, all: Map<String, String>, with: Set<String>, common: Boolean? = null, done: () -> Unit) {
         Sheet.open(a, a.getString(R.string.airanis_share_with_title, name),
-            a.getString(if (kind == "project") R.string.airanis_share_project_explain else R.string.airanis_share_chat_explain)) {
+            a.getString(if (kind == "project") R.string.airanis_share_project_explain else if (kind == "assistant") R.string.airanis_share_assistant_explain else R.string.airanis_share_chat_explain)) {
             val rows = all.map { (member, label) -> Ui.switchRow(a, label, "", member in with) { on -> change(a, kind, id, member, label, on) } }
             addView(Ui.group(a, *rows.ifEmpty { listOf(Ui.listRow(a, a.getString(R.string.airanis_share_nobody))) }.toTypedArray()),
                 Ui.lp().apply { topMargin = Ui.dp(a, 14) })

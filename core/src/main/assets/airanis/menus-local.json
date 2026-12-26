@@ -25,6 +25,9 @@
             "action": "projects"
           },
           {
+            "action": "assistants"
+          },
+          {
             "action": "library"
           },
           {

@@ -348,6 +348,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private fun handle(i: Intent) {
         val id = i.getStringExtra(EXTRA_CONVERSATION)
         val projectId = i.getStringExtra(EXTRA_PROJECT)
+        val assistant = i.getStringExtra(EXTRA_ASSISTANT)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val prompt = i.getStringExtra(EXTRA_PROMPT)
         val sharedFiles = i.getStringArrayListExtra(EXTRA_SHARED_FILES).orEmpty()
         val sharedText = i.getStringExtra(EXTRA_SHARED_TEXT).orEmpty()
@@ -355,7 +356,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val askPhoto = i.getBooleanExtra(EXTRA_ASK_PHOTO, false)
         val about = i.getStringExtra(EXTRA_ABOUT)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val home = i.getBooleanExtra(EXTRA_HOME, false)
-        if (!home && (id != null || about != null || projectId != null || prompt != null || shared)) {
+        if (!home && (id != null || about != null || projectId != null || assistant != null || prompt != null || shared)) {
             remember()
             // Opened from another screen of the app (a project, a mini-app…): back opens it again.
             @Suppress("DEPRECATION") val from = i.getParcelableExtra<Intent>(EXTRA_FROM)
@@ -366,10 +367,11 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             id != null -> store.get(id)?.let { stop(); conversation = it } ?: fetchThenShow(id)
             about != null -> startAbout(about)   // a mini-app's "Talk about it": its instructions and tools stay with the conversation
             projectId != null -> newChat(projectId = projectId)
+            assistant != null -> newChat(assistant = assistant)
             prompt != null -> newChat(temporary = i.getBooleanExtra(EXTRA_TEMPORARY, false))
             shared -> newChat()
         }
-        for (k in listOf(EXTRA_CONVERSATION, EXTRA_PROJECT, EXTRA_PROMPT, EXTRA_TEMPORARY, EXTRA_SHARED_FILES, EXTRA_SHARED_TEXT, EXTRA_ASK_PHOTO, EXTRA_ABOUT, EXTRA_HOME, EXTRA_FROM)) i.removeExtra(k)
+        for (k in listOf(EXTRA_CONVERSATION, EXTRA_PROJECT, EXTRA_ASSISTANT, EXTRA_PROMPT, EXTRA_TEMPORARY, EXTRA_SHARED_FILES, EXTRA_SHARED_TEXT, EXTRA_ASK_PHOTO, EXTRA_ABOUT, EXTRA_HOME, EXTRA_FROM)) i.removeExtra(k)
         render()
         // From the voice assistant: a tool asked for a picture; it goes as soon as it is taken.
         if (askPhoto) { askedPhoto = true; choosePhoto() }
@@ -1126,10 +1128,11 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val empty = conversation.messages.isEmpty()
         val signedIn = Auth(this).isSignedIn
         val p = project ?: Sharing.project(this, conversation.projectId.takeIf { conversation.isTheirs })?.project
-        homeFace.findViewWithTag<TextView>("welcome_title")?.text = p?.name ?: getString(R.string.airanis_welcome_title)
+        homeFace.findViewWithTag<TextView>("welcome_title")?.let { it.text = p?.name ?: conversation.assistant?.name ?: getString(R.string.airanis_welcome_title); starters(it) }
         title.text = when {
             conversation.temporary -> getString(R.string.airanis_temporary_chat)
             p != null && (empty || conversation.title.isBlank()) -> p.name
+            conversation.assistant != null && (empty || conversation.title.isBlank()) -> conversation.assistant!!.name
             empty || conversation.title.isBlank() -> getString(R.string.airanis_app_name)
             else -> conversation.title
         }
@@ -1162,8 +1165,8 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             gridFace.visibility = if (gridShown) View.VISIBLE else View.GONE
         }
         homeFace.findViewWithTag<View>("signin").visibility = if (signedIn) View.GONE else View.VISIBLE
-        homeFace.findViewWithTag<View>("capture").visibility = if (signedIn && p == null) View.VISIBLE else View.GONE
-        renderPins(empty && signedIn && !conversation.temporary && p == null)
+        homeFace.findViewWithTag<View>("capture").visibility = if (signedIn && p == null && conversation.assistant == null) View.VISIBLE else View.GONE
+        renderPins(empty && signedIn && !conversation.temporary && p == null && conversation.assistant == null)
         adapter.messages = conversation.messages
         adapter.busy = isSending()
         adapter.notifyDataSetChanged()
@@ -1299,11 +1302,22 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         }
     }
 
-    private fun newChat(temporary: Boolean = false, projectId: String? = null) {
+    /** Under the name of the chat's assistant: its ideas to start with, written in the field when touched. */
+    private fun starters(title: TextView) {
+        val around = title.parent as? LinearLayout ?: return
+        around.findViewWithTag<View>("starters")?.let(around::removeView)
+        val ideas = conversation.assistant?.starters.orEmpty()
+        if (ideas.isEmpty() || conversation.messages.isNotEmpty()) return
+        around.addView(Ui.group(this, *ideas.map { idea -> Ui.listRow(this, idea) { input.setText(idea); input.setSelection(idea.length); input.requestFocus() } }.toTypedArray())
+            .apply { tag = "starters" }, around.indexOfChild(title) + 1, Ui.lp().apply { topMargin = Ui.dp(this@ChatActivity, 16) })
+    }
+
+    private fun newChat(temporary: Boolean = false, projectId: String? = null, assistant: JSONObject? = null) {
         finishEdit()
         stop()
         val theirs = if (projects.project(projectId) == null) Sharing.project(this, projectId) else null
         conversation = Conversation(temporary = temporary, projectId = projectId).let { if (theirs == null) it else it.from(theirs.owner, theirs.ownerName) }
+            .let { if (assistant == null) it else it.copy(extra = JSONObject(it.extra.toString()).put("assistant", assistant)) }
         clearAttachments()
         input.setText("")
         render()
@@ -2215,6 +2229,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             }
             "check_updates" -> item(R.string.airanis_check_updates, R.drawable.airanis_ic_refresh) { Updates.checkNow(this) }
             "projects" -> item(R.string.airanis_projects, R.drawable.airanis_ic_folder) { startActivity(Intent(this, ProjectsActivity::class.java)) }
+            "assistants" -> item(R.string.airanis_assistants, R.drawable.airanis_ic_person) { startActivity(Intent(this, AssistantsActivity::class.java)) }
             "library" -> item(R.string.airanis_library, R.drawable.airanis_ic_library) { LibraryActivity.open(this, project?.id) }
             "messages" -> {
                 val unread = MessageStore(this).unread()
@@ -2623,6 +2638,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         private const val FOLLOW_MS = 8000L      // a shared conversation on screen: how often what the others wrote is looked for
         const val EXTRA_CONVERSATION = "conversation"
         const val EXTRA_PROJECT = "project"
+        private const val EXTRA_ASSISTANT = "assistant"
         const val EXTRA_PROMPT = "prompt"
         const val EXTRA_ABOUT = "about"
         const val EXTRA_HOME = "home"
@@ -2686,6 +2702,9 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         }
 
         /** Brings the chat (the app's launcher screen) to the front, on a conversation or a new chat in a project. */
+        /** A new chat with this assistant. */
+        fun openWith(c: android.content.Context, a: org.airanis.core.Assistant) = c.startActivity(chatIntent(c, true)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(EXTRA_ASSISTANT, a.kept().toString()))
         fun open(c: android.content.Context, conversationId: String? = null, projectId: String? = null, back: Boolean = true) {
             val i = chatIntent(c, back)
             c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

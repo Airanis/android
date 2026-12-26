@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Assistants: made, used, shared (MyAssistants.kt). -->
+<resources>
+    <string name="airanis_assistants">Assistants</string>
+    <string name="airanis_assistants_hint">Des consignes et des outils prêts pour un type d\'aide : pour commencer une conversation avec, et à partager.</string>
+    <string name="airanis_assistant_new">Nouvel assistant</string>
+    <string name="airanis_my_assistant_name">Nom</string>
+    <string name="airanis_my_assistant_name_hint">Chef, prof d\'anglais…</string>
+    <string name="airanis_assistant_description">En quelques mots</string>
+    <string name="airanis_assistant_description_hint">Que cuisiner ce soir</string>
+    <string name="airanis_assistant_instructions_hint">Qui il est, ce qu\'il fait, comment il répond</string>
+    <string name="airanis_assistant_starters">Idées pour commencer</string>
+    <string name="airanis_assistant_starters_hint">Une par ligne, 4 au plus</string>
+    <string name="airanis_assistant_needs">Il lui faut un nom et des consignes.</string>
+    <string name="airanis_assistant_open_file">Ouvrir un fichier</string>
+    <string name="airanis_assistant_to_file">Enregistrer en fichier</string>
+    <string name="airanis_assistant_saved">Fichier enregistré.</string>
+    <string name="airanis_assistant_copy">En faire ma copie</string>
+    <string name="airanis_assistant_not_one">Ce fichier n\'est pas un assistant Airanis.</string>
+    <string name="airanis_assistant_delete">Supprimer %1$s ? Les conversations commencées avec continuent.</string>
+    <string name="airanis_assistant_tools">Outils : %1$s</string>
+    <string name="airanis_share_assistant_explain">Ils voient ses consignes et peuvent commencer des conversations avec. Leurs conversations restent à eux.</string>
+</resources>

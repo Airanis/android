@@ -13,6 +13,12 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
   memories, vault) and restores what is missing from it. It needs the next version of the server.
 
+### Assistants and services
+- Assistants: instructions, tools and ideas to start with, for one kind of help. Start a chat with one, share it with
+  people of the server, or send it as a file; what it is told can always be read first.
+- Connections: a list of known services to connect to (Notion, Todoist, Jira, GitLab, Kiwi.com…), beside any other by its
+  address.
+
 ### This server
 - Settings, This server: its state (services, disk, last backup, HTTPS certificates, new versions) and what to do when
   something is wrong. It needs the next version of the server.

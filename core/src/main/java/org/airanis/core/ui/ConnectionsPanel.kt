@@ -52,7 +52,7 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
         page.addView(Ui.section(a, a.getString(R.string.airanis_connections)))
         page.addView(Ui.text(a, a.getString(if (local) R.string.airanis_connections_hint_local else R.string.airanis_connections_hint), Ui.T.SMALL, Ui.muted(a)).apply { setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), Ui.dp(a, 8)) })
         page.addView(Ui.group(a, *(l.items.map { c -> Ui.listRow(a, c.label, about(c)) { open(c) } } +
-            Ui.listRow(a, a.getString(if (busy) R.string.airanis_connection_working else R.string.airanis_connection_add), color = Ui.accent(a)) { if (!busy) add(l.signIn) }).toTypedArray()), Ui.lp())
+            Ui.listRow(a, a.getString(if (busy) R.string.airanis_connection_working else R.string.airanis_connection_add), color = Ui.accent(a)) { if (!busy) choose(l) }).toTypedArray()), Ui.lp())
     }
 
     private fun about(c: Connection) = when {
@@ -77,6 +77,20 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
         Sheet.show(a, c.label, items, c.tools.joinToString(", ").take(300))
+    }
+
+    /** The known services not added yet, and any other by its address. */
+    private fun choose(l: ConnectionsApi.Listing) {
+        val known = ConnectionsApi.known(a).filter { k -> (l.signIn || !k.signIn) && l.items.none { it.url == k.url } }
+        Sheet.show(a, a.getString(R.string.airanis_connection_add), listOf(Sheet.item(a.getString(R.string.airanis_connector_other), R.drawable.airanis_ic_add) { add(l.signIn) }) +
+            known.map { k -> Sheet.item("${k.label} · ${k.text}", R.drawable.airanis_ic_share) { connect(k) } }, a.getString(R.string.airanis_connectors_hint))
+    }
+
+    private fun connect(k: ConnectionsApi.Known) {
+        AlertDialog.Builder(a).setTitle(k.label).setMessage(Uri.parse(k.url).host + "\n\n" + a.getString(if (local) R.string.airanis_connection_warning_local else R.string.airanis_connection_warning) +
+            if (k.signIn) "\n\n" + a.getString(R.string.airanis_connector_account) else "")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.airanis_connection_go_on) { _, _ -> act { ConnectionsApi.add(JSONObject().put("url", k.url).put("label", k.label)) } }.show()
     }
 
     private fun add(signIn: Boolean) {

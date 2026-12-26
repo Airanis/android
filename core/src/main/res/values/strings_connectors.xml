@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Known services to connect (connectors.json, ConnectionsPanel). -->
+<resources>
+    <string name="airanis_connector_other">Another service, by its address</string>
+    <string name="airanis_connectors_hint">Their own servers, run by each company. We only checked that they answer.</string>
+    <string name="airanis_connector_account">You will sign in with your account there.</string>
+</resources>

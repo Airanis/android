@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Assistants: made, used, shared (MyAssistants.kt). -->
+<resources>
+    <string name="airanis_assistants">Assistants</string>
+    <string name="airanis_assistants_hint">Instructions and tools ready for one kind of help, to start a chat with, and to share.</string>
+    <string name="airanis_assistant_new">New assistant</string>
+    <string name="airanis_my_assistant_name">Name</string>
+    <string name="airanis_my_assistant_name_hint">Chef, English teacher…</string>
+    <string name="airanis_assistant_description">In a few words</string>
+    <string name="airanis_assistant_description_hint">What to cook tonight</string>
+    <string name="airanis_assistant_instructions_hint">Who it is, what it does, how it answers</string>
+    <string name="airanis_assistant_starters">Ideas to start with</string>
+    <string name="airanis_assistant_starters_hint">One per line, 4 at most</string>
+    <string name="airanis_assistant_needs">It needs a name and instructions.</string>
+    <string name="airanis_assistant_open_file">Open a file</string>
+    <string name="airanis_assistant_to_file">Save as a file</string>
+    <string name="airanis_assistant_saved">File saved.</string>
+    <string name="airanis_assistant_copy">Make my own copy</string>
+    <string name="airanis_assistant_not_one">This file is not an Airanis assistant.</string>
+    <string name="airanis_assistant_delete">Delete %1$s? The chats started with it go on.</string>
+    <string name="airanis_assistant_tools">Tools: %1$s</string>
+    <string name="airanis_share_assistant_explain">They see its instructions and can start chats with it. Their chats stay theirs.</string>
+</resources>

@@ -109,4 +109,13 @@ class ImportTest {
         for (t in listOf(c.resources.getQuantityString(R.plurals.airanis_connection_tools, 2, 2), c.getString(R.string.airanis_connection_waiting),
             c.getString(R.string.airanis_connection_signed_out), "Too slow", c.getString(R.string.airanis_connection_add))) assertTrue("$t in $shown", t in shown)
     }
+
+    /** connectors.json is the web app's file too (tools/connectors.py checks its addresses). */
+    @Test fun knownServices() {
+        val known = ConnectionsApi.known(c)
+        assertTrue(known.size > 10 && known.all { it.url.startsWith("https://") && it.label.isNotBlank() && it.text.isNotBlank() })
+        assertEquals(known.size, known.map { it.url }.toSet().size)
+        val web = java.io.File("../../web/connectors.json")
+        if (web.isFile) assertEquals("the same as the web app's", web.readText(), c.assets.open("airanis/connectors.json").bufferedReader().readText())
+    }
 }

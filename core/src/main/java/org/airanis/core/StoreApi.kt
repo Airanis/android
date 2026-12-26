@@ -80,7 +80,7 @@ object StoreApi {
     fun conversation(owner: String, id: String, known: Long): Record = record(Gateway.json(Gateway.request("${conversationPath(owner, id)}?known=$known")))
 
     fun sharedWithMe(): List<SharedItem> {
-        val a = Gateway.json(Gateway.request("$base/shared?metadata_only=1")).getJSONArray("items")
+        val a = Gateway.json(Gateway.request("$base/shared?metadata_only=1&kinds=conversation,project,assistant")).getJSONArray("items")
         return (0 until a.length()).map { a.getJSONObject(it) }
             .map { SharedItem(it.optString("kind"), it.optString("id"), it.optString("owner"), it.optString("ownerName"), it.optLong("version")) }
     }

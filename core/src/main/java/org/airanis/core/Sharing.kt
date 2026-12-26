@@ -55,10 +55,17 @@ object Sharing {
         SharedProject(Project.from(it.optJSONObject("data") ?: JSONObject()).copy(id = it.optString("id")), it.optString("owner"), it.optString("ownerName")) }
     fun project(c: Context, id: String?): SharedProject? = if (id == null) null else projects(c).firstOrNull { it.project.id == id }
 
+    class SharedAssistant(val assistant: Assistant, val owner: String, val ownerName: String)
+
+    fun assistants(c: Context): List<SharedAssistant> = objects(c, "assistants").map {
+        SharedAssistant(Assistant.from(it.optJSONObject("data") ?: JSONObject()).copy(id = it.optString("id")), it.optString("owner"), it.optString("ownerName")) }
+
     /** Blocking: keeps [items], reading again those that changed. */
-    internal fun receiveProjects(c: Context, items: List<StoreApi.SharedItem>) {
-        val here = objects(c, "projects").associateBy { it.optString("owner") + ":" + it.optString("id") }
-        keep(c, "projects", items.mapNotNull { i ->
+    internal fun receiveProjects(c: Context, items: List<StoreApi.SharedItem>) = receive(c, "projects", items)
+    internal fun receiveAssistants(c: Context, items: List<StoreApi.SharedItem>) = receive(c, "assistants", items)
+    private fun receive(c: Context, name: String, items: List<StoreApi.SharedItem>) {
+        val here = objects(c, name).associateBy { it.optString("owner") + ":" + it.optString("id") }
+        keep(c, name, items.mapNotNull { i ->
             val old = here["${i.owner}:${i.id}"]
             if (old != null && old.optLong("version") == i.version) return@mapNotNull old
             val r = runCatching { StoreApi.sharedItem(i.owner, i.kind, i.id) }.getOrNull()

@@ -209,7 +209,7 @@ object ChatTurn {
         val projects = ProjectStore(c)
         val theirs = if (conv.isTheirs) Sharing.project(c, conv.projectId)?.project else null
         val p = theirs ?: projects.project(conv.projectId)
-        val opts = options.copy(temporary = conv.temporary, tools = options.tools + p?.tools.orEmpty(), think = options.think || p?.think == true)
+        val opts = options.copy(temporary = conv.temporary, tools = options.tools + p?.tools.orEmpty() + conv.assistant?.tools.orEmpty(), think = options.think || p?.think == true)
         // Shared: what this person told their assistant elsewhere never comes up in front of the others, nor is this
         // remembered as theirs. A project of their own keeps its memory, which is about the project.
         val memories = when {
@@ -222,7 +222,7 @@ object ChatTurn {
         // A chat opened from a mini-app: its instructions and its tool groups, every turn.
         val about = conv.extra.optJSONObject("miniapp")
         val aboutTools = about?.optJSONArray("tools")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
-        val instructions = listOf(theirs?.instructions ?: p?.let { projects.instructions(it) }.orEmpty(), about?.optString("context").orEmpty(),
+        val instructions = listOf(theirs?.instructions ?: p?.let { projects.instructions(it) }.orEmpty(), conv.assistant?.instructions.orEmpty(), about?.optString("context").orEmpty(),
             // Characters the person added to the scene (Cast).
             if (about?.optBoolean("cast") == true) org.airanis.core.ui.Cast.instructions(c, about.optString("cast_text")) else "")
             .filter { it.isNotBlank() }.joinToString("\n\n")

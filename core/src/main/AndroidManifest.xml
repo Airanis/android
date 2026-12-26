@@ -56,6 +56,8 @@
         <activity android:name="org.airanis.core.ui.CanvasActivity" android:exported="false" android:theme="@style/Theme.Airanis" android:windowSoftInputMode="adjustResize" />
         <activity android:name="org.airanis.core.AuthRedirectActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.ProjectsActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
+        <activity android:name="org.airanis.core.ui.AssistantsActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
+        <activity android:name="org.airanis.core.ui.AssistantEditActivity" android:windowSoftInputMode="adjustResize" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.ProjectActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.ProjectEditActivity" android:windowSoftInputMode="adjustResize" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.LibraryActivity" android:exported="false" android:theme="@style/Theme.Airanis" />

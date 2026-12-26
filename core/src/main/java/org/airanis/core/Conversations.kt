@@ -115,6 +115,8 @@ data class Conversation(
     val isTheirs: Boolean get() = sharedOwner.isNotEmpty()
     /** The updatedAt of the store's copy this one comes from (null: not known): two people writing at once lose nothing. */
     val base: Long? get() = if (extra.has("base")) extra.optLong("base") else null
+    /** The assistant it was started with, as it was then. */
+    val assistant: Assistant? get() = extra.optJSONObject("assistant")?.let(Assistant::from)?.takeIf { it.name.isNotEmpty() }
     /** The app attached to it: the last page the assistant made or changed in it (its artifact's id). */
     val app: String? get() = messages.asReversed().firstNotNullOfOrNull { m ->
         m.widgets.lastOrNull { it.type == "artifact" && it.data.optString("type") == "html" }?.data?.optString("id")?.takeIf { it.isNotBlank() }
@@ -139,6 +141,7 @@ data class Conversation(
             messages = messages.take(i + 1).map { m -> m.copy(mentions = emptyList(), pinned = false, creations = m.creations.map { k ->
                 if (through == null || k.sharedIn != null) k else k.copy(sharedIn = through) }) },
             extra = JSONObject().put("branchOf", JSONObject().put("id", id).put("title", title)).apply {
+                extra.optJSONObject("assistant")?.let { put("assistant", JSONObject(it.toString())) }
                 if (!isTheirs) extra.optJSONObject("miniapp")?.let { put("miniapp", JSONObject(it.toString())) } })
     }
 
@@ -300,6 +303,7 @@ class ConversationStore(context: Context) {
         }
         for (c in list()) if (c.isTheirs && c.id !in still && !pending.contains("put:${c.id}")) forget(c.id)
         Sharing.receiveProjects(app, items.filter { it.kind == "project" })
+        Sharing.receiveAssistants(app, items.filter { it.kind == "assistant" })
     }
 
     /** Blocking (Dispatchers.IO): sends local changes, then takes newer copies from the store: only what changed
