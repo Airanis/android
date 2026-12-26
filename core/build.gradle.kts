@@ -9,6 +9,9 @@ android {
 
     defaultConfig {
         minSdk = 26
+        // AppAuth's manifest is merged while this reusable library's unit tests are built too.  Applications replace
+        // this with their own scheme; the generic value only makes the library independently testable.
+        manifestPlaceholders["appAuthRedirectScheme"] = "org.airanis.example"
         consumerProguardFiles("consumer-rules.pro")
     }
 
