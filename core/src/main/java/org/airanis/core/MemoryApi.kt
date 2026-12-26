@@ -24,6 +24,11 @@ object MemoryApi {
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map(::item)
     }
 
+    /** Blocking: everything in memory [name], a page at a time. */
+    fun forgetAll(name: String) {
+        repeat(200) { val some = items(name); if (some.isEmpty()) return; some.forEach { delete(name, it.id) } }
+    }
+
     fun search(name: String, query: String, n: Int = 8): List<Item> {
         if (local) return LocalMemory.search(name, query, n)
         val r = Gateway.json(Gateway.request("${base(name)}/search").post(Gateway.body(JSONObject().put("query", query).put("n", n))))

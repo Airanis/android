@@ -4,4 +4,6 @@
     <string name="airanis_connector_other">Un autre service, par son adresse</string>
     <string name="airanis_connectors_hint">Leurs propres serveurs, tenus par chaque entreprise. Nous avons seulement vérifié qu\'ils répondent.</string>
     <string name="airanis_connector_account">Vous vous connecterez avec votre compte chez eux.</string>
+    <string name="airanis_connector_key_hint">Il demande une clé, créée sur son site. Ne lui donnez que les droits que l\'assistant doit avoir.</string>
+    <string name="airanis_connector_key_get">Créer une clé</string>
 </resources>

@@ -11,13 +11,13 @@ object ConnectionsApi {
     }
     data class Listing(val items: List<Connection>, val signIn: Boolean)
 
-    /** A known service (connectors.json, the web app has the same): [signIn], it wants the person's account there. */
-    data class Known(val label: String, val url: String, val signIn: Boolean, val text: String)
+    /** A known service (connectors.json, the web app has the same): [signIn], it wants the person's account there; [key], through a key made on that page instead. */
+    data class Known(val label: String, val url: String, val signIn: Boolean, val text: String, val key: String = "")
     fun known(c: android.content.Context): List<Known> {
         val items = JSONObject(c.assets.open("airanis/connectors.json").bufferedReader().use { it.readText() }).getJSONArray("items")
         val lang = c.resources.configuration.locales[0].language
         return (0 until items.length()).map { items.getJSONObject(it) }.map { val t = it.getJSONObject("text")
-            Known(it.getString("label"), it.getString("url"), it.getBoolean("sign_in"), t.optString(lang).ifBlank { t.getString("en") }) }
+            Known(it.getString("label"), it.getString("url"), it.getBoolean("sign_in"), t.optString(lang).ifBlank { t.getString("en") }, it.optString("key")) }
     }
 
     private val base get() = "${Airanis.config.harnessPath}/connections"

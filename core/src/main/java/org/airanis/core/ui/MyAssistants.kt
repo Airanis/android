@@ -75,6 +75,8 @@ class AssistantsActivity : AppCompatActivity() {
             Sheet.item(getString(R.string.airanis_assistant_instructions), R.drawable.airanis_ic_notes) {
                 AlertDialog.Builder(this).setTitle(x.name).setMessage(x.instructions + if (x.tools.isEmpty()) "" else "\n\n" + getString(R.string.airanis_assistant_tools, x.tools.joinToString(", ")))
                     .setPositiveButton(android.R.string.ok, null).show() },
+            if (x.memoryName.isEmpty()) null else Sheet.item(getString(R.string.airanis_library), R.drawable.airanis_ic_library) { LibraryActivity.open(this, x) },
+            if (x.memoryName.isEmpty()) null else Sheet.item(getString(R.string.airanis_memory), R.drawable.airanis_ic_person) { MemoryActivity.open(this, x.memoryName, x.name) },
             if (from != null) Sheet.item(getString(R.string.airanis_assistant_copy), R.drawable.airanis_ic_add) {
                 store.save(x.copy(id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis())); onResume() }
             else Sheet.item(getString(R.string.airanis_edit), R.drawable.airanis_ic_edit) { AssistantEditActivity.open(this, x.id) },
@@ -83,9 +85,23 @@ class AssistantsActivity : AppCompatActivity() {
             Sheet.item(getString(R.string.airanis_assistant_to_file), R.drawable.airanis_ic_share) {
                 leaving = x; target.launch(x.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").ifBlank { "assistant" } + ".airanis-assistant.json") },
             if (from != null) null else Sheet.item(getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) {
-                AlertDialog.Builder(this).setMessage(getString(R.string.airanis_assistant_delete, x.name)).setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.airanis_delete) { _, _ -> store.delete(x.id); onResume() }.show() }),
+                AlertDialog.Builder(this).setMessage(getString(if (x.memoryName.isEmpty()) R.string.airanis_assistant_delete else R.string.airanis_assistant_delete_apart, x.name)).setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.airanis_delete) { _, _ -> erase(x) }.show() }),
             listOfNotNull(from?.let { getString(R.string.airanis_shared_by, it) }, x.description.ifBlank { null }).joinToString(" · "))
+    }
+
+    /** With what it alone remembers and reads; kept when that cannot be erased (no network), to try again. */
+    private fun erase(x: Assistant) {
+        if (x.memoryName.isEmpty()) { store.delete(x.id); onResume(); return }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val r = runCatching {
+                val library = org.airanis.core.LibraryStore(this@AssistantsActivity)
+                library.everything().filter { it.assistantId == x.id }.forEach(library::remove)
+                org.airanis.core.MemoryApi.forgetAll(x.memoryName)
+                store.delete(x.id)
+            }
+            withContext(Dispatchers.Main) { if (r.isFailure) say(R.string.airanis_unavailable); onResume() }
+        }
     }
 
     /** A file is read by the person, in the editor, before it is kept. */
@@ -102,6 +118,7 @@ class AssistantsActivity : AppCompatActivity() {
 class AssistantEditActivity : AppCompatActivity() {
     private val store by lazy { AssistantStore(this) }
     private var tools = listOf<String>()
+    private var apart = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,6 +126,7 @@ class AssistantEditActivity : AppCompatActivity() {
         val known = store.assistant(intent.getStringExtra(EXTRA_ID))
         val x = known ?: intent.getStringExtra(EXTRA_FROM)?.let { Assistant.from(JSONObject(it)) } ?: Assistant()
         tools = savedInstanceState?.getStringArray("tools")?.toList() ?: x.tools
+        apart = savedInstanceState?.getBoolean("apart") ?: x.apart
         val page = Ui.scrollScreen(this, Ui.topBar(this, getString(if (known == null) R.string.airanis_assistant_new else R.string.airanis_edit)))
         // Ids: what is being typed survives a rotation.
         fun field(id: Int, title: Int, hint: Int, value: String, lines: Int = 1) = Ui.field(c, getString(hint), value).also { f ->
@@ -120,6 +138,7 @@ class AssistantEditActivity : AppCompatActivity() {
         val description = field(1002, R.string.airanis_assistant_description, R.string.airanis_assistant_description_hint, x.description)
         val instructions = field(1003, R.string.airanis_assistant_instructions, R.string.airanis_assistant_instructions_hint, x.instructions, 6)
         val starters = field(1004, R.string.airanis_assistant_starters, R.string.airanis_assistant_starters_hint, x.starters.joinToString("\n"), 3)
+        page.addView(Ui.group(c, Ui.switchRow(c, getString(R.string.airanis_assistant_apart), getString(R.string.airanis_assistant_apart_hint), apart) { apart = it }), Ui.lp().apply { topMargin = Ui.dp(c, 16) })
         val box = Ui.column(c)
         page.addView(box, Ui.lp())
         lifecycleScope.launch(Dispatchers.IO) {
@@ -133,7 +152,7 @@ class AssistantEditActivity : AppCompatActivity() {
         page.addView(Ui.button(c, getString(R.string.airanis_save)) {
             // Through from(): the same lengths whoever wrote it.
             val done = Assistant.from(x.copy(name = name.text.toString(), description = description.text.toString(), instructions = instructions.text.toString(),
-                tools = tools, starters = starters.text.toString().split("\n")).toJson())
+                tools = tools, apart = apart, starters = starters.text.toString().split("\n")).toJson())
             if (done.name.isEmpty()) { name.error = getString(R.string.airanis_assistant_needs); return@button }
             if (done.instructions.isEmpty()) { instructions.error = getString(R.string.airanis_assistant_needs); return@button }
             store.save(done)
@@ -141,7 +160,7 @@ class AssistantEditActivity : AppCompatActivity() {
         }, Ui.lp().apply { topMargin = Ui.dp(c, 24) })
     }
 
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putStringArray("tools", tools.toTypedArray()) }
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putStringArray("tools", tools.toTypedArray()); out.putBoolean("apart", apart) }
 
     companion object {
         private const val EXTRA_ID = "id"

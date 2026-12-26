@@ -81,16 +81,23 @@ class ConnectionsPanel(private val a: AppCompatActivity, private val redraw: (Bo
 
     /** The known services not added yet, and any other by its address. */
     private fun choose(l: ConnectionsApi.Listing) {
-        val known = ConnectionsApi.known(a).filter { k -> (l.signIn || !k.signIn) && l.items.none { it.url == k.url } }
+        val known = ConnectionsApi.known(a).filter { k -> (l.signIn || !k.signIn || k.key.isNotEmpty()) && l.items.none { it.url == k.url } }
         Sheet.show(a, a.getString(R.string.airanis_connection_add), listOf(Sheet.item(a.getString(R.string.airanis_connector_other), R.drawable.airanis_ic_add) { add(l.signIn) }) +
             known.map { k -> Sheet.item("${k.label} · ${k.text}", R.drawable.airanis_ic_share) { connect(k) } }, a.getString(R.string.airanis_connectors_hint))
     }
 
     private fun connect(k: ConnectionsApi.Known) {
         AlertDialog.Builder(a).setTitle(k.label).setMessage(Uri.parse(k.url).host + "\n\n" + a.getString(if (local) R.string.airanis_connection_warning_local else R.string.airanis_connection_warning) +
-            if (k.signIn) "\n\n" + a.getString(R.string.airanis_connector_account) else "")
+            when { k.key.isNotEmpty() -> "\n\n" + a.getString(R.string.airanis_connector_key_hint); k.signIn -> "\n\n" + a.getString(R.string.airanis_connector_account); else -> "" })
+            .apply { if (k.key.isNotEmpty()) setNeutralButton(R.string.airanis_connector_key_get) { _, _ -> runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(k.key))) } } }
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.airanis_connection_go_on) { _, _ -> act { ConnectionsApi.add(JSONObject().put("url", k.url).put("label", k.label)) } }.show()
+            .setPositiveButton(R.string.airanis_connection_go_on) { _, _ ->
+                val body = JSONObject().put("url", k.url).put("label", k.label)
+                if (k.key.isEmpty()) act { ConnectionsApi.add(body) }
+                else Forms.ask(a, k.label, listOf(JSONObject().put("param", "token").put("label", a.getString(R.string.airanis_connection_key)).put("hint", "")), JSONObject()) { form ->
+                    if (form.optString("token").isNotBlank()) act { ConnectionsApi.add(body.put("token", form.optString("token").trim())) }
+                }
+            }.show()
     }
 
     private fun add(signIn: Boolean) {

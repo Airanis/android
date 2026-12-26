@@ -11,6 +11,7 @@
   {"id": "monday", "label": "monday.com", "url": "https://mcp.monday.com/mcp", "sign_in": true, "browser": false, "text": {"en": "Boards and items", "fr": "Tableaux et éléments"}},
   {"id": "linear", "label": "Linear", "url": "https://mcp.linear.app/mcp", "sign_in": true, "browser": true, "text": {"en": "Issues and projects", "fr": "Tickets et projets"}},
   {"id": "atlassian", "label": "Jira and Confluence", "url": "https://mcp.atlassian.com/v1/mcp", "sign_in": true, "browser": true, "text": {"en": "Issues and pages", "fr": "Tickets et pages"}},
+  {"id": "github", "label": "GitHub", "url": "https://api.githubcopilot.com/mcp/", "sign_in": true, "key": "https://github.com/settings/personal-access-tokens/new", "browser": false, "text": {"en": "Code, issues, pull requests", "fr": "Code, tickets, demandes de fusion"}},
   {"id": "gitlab", "label": "GitLab", "url": "https://gitlab.com/api/v4/mcp", "sign_in": true, "browser": true, "text": {"en": "Code, issues, merge requests", "fr": "Code, tickets, demandes de fusion"}},
   {"id": "sentry", "label": "Sentry", "url": "https://mcp.sentry.dev/mcp", "sign_in": true, "browser": false, "text": {"en": "Errors of your applications", "fr": "Erreurs de tes applications"}},
   {"id": "datagouv", "label": "data.gouv.fr", "url": "https://mcp.data.gouv.fr/mcp", "sign_in": false, "browser": false, "text": {"en": "French public data", "fr": "Données publiques françaises"}},

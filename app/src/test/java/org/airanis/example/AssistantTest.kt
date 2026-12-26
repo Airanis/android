@@ -83,6 +83,23 @@ class AssistantTest {
         assertNull(Conversation().assistant)
     }
 
+    @Test fun keptApartItHasItsOwnMemory() {
+        val diary = chef.copy(name = "Diary", apart = true)
+        fun memories(x: Assistant, o: ChatOptions = ChatOptions()) = ChatTurn.prepare(c, Conversation(messages = listOf(Message("user", "hello")), extra = JSONObject().put("assistant", x.kept())), o).memories
+        assertEquals(listOf("a-${diary.id}"), memories(diary))
+        assertEquals(ChatTurn.prepare(c, Conversation(), ChatOptions()).memories, memories(chef))
+        assertTrue(memories(diary, ChatOptions(memory = false)).isEmpty())
+        assertTrue(Assistant.fromFile(diary.toFile())!!.apart && !Assistant.fromFile(chef.toFile())!!.apart)
+        assertEquals("an id from elsewhere is not a memory's name", "", diary.copy(id = "../chat").memoryName)
+
+        AssistantStore(c).save(diary)
+        org.airanis.core.LocalMemory.remember(diary.memoryName, "Slept well"); org.airanis.core.LocalMemory.remember("chat", "Likes tea")
+        org.airanis.core.MemoryApi.forgetAll(diary.memoryName)
+        assertEquals(listOf(0, 1), listOf(diary.memoryName, "chat").map(org.airanis.core.LocalMemory::count))
+        org.airanis.core.LibraryStore(c).run { save(org.airanis.core.LibraryDoc(name = "n.txt", assistantId = diary.id).toJson())
+            assertTrue(list(null).isEmpty()); assertEquals("n.txt", list(null, diary.id).single().name) }
+    }
+
     @Test fun writtenThenListedThenUsed() {
         val edit = Robolectric.buildActivity(AssistantEditActivity::class.java).setup().get(); settle()
         val fields = views(edit.window.decorView).filterIsInstance<EditText>()

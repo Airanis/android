@@ -28,29 +28,31 @@ data class LibraryDoc(
     val chars: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
+    val assistantId: String? = null,         // of an assistant kept apart (Assistant.apart)
 ) {
     val group get() = "doc-$id"
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("mime", mime).put("size", size)
         .put("projectId", projectId ?: JSONObject.NULL).put("memory", memory).put("passages", passages).put("chars", chars)
-        .put("createdAt", createdAt).put("updatedAt", updatedAt)
+        .put("createdAt", createdAt).put("updatedAt", updatedAt).apply { if (assistantId != null) put("assistantId", assistantId) }
 
     companion object {
         fun from(j: JSONObject) = LibraryDoc(j.optString("id"), j.optString("name"), j.optString("mime"), j.optLong("size"),
             j.optString("projectId").takeIf { it.isNotBlank() && it != "null" }, j.optString("memory"), j.optInt("passages"),
-            j.optInt("chars"), j.optLong("createdAt"), j.optLong("updatedAt"))
+            j.optInt("chars"), j.optLong("createdAt"), j.optLong("updatedAt"), j.optString("assistantId").takeIf { it.isNotBlank() && it != "null" })
     }
 }
 
 class LibraryStore(context: Context) : EntityStore(context, "library") {
-    fun list(projectId: String?): List<LibraryDoc> = all().map(LibraryDoc::from).filter { it.id.isNotBlank() && it.projectId == projectId }
+    fun list(projectId: String?, assistantId: String? = null): List<LibraryDoc> =
+        all().map(LibraryDoc::from).filter { it.id.isNotBlank() && it.projectId == projectId && it.assistantId == assistantId }
     fun everything(): List<LibraryDoc> = all().map(LibraryDoc::from).filter { it.id.isNotBlank() }
 
     /** Local mode: the files themselves, on the phone. */
     private fun kept(id: String) = java.io.File(java.io.File(app.filesDir, "library-files").apply { mkdirs() }, java.io.File(id).name)
 
     /** Blocking (network): reads the file, keeps it in the store, indexes its passages in [memory]. */
-    fun add(uri: Uri, projectId: String?, memory: String): LibraryDoc {
+    fun add(uri: Uri, projectId: String?, memory: String, assistantId: String? = null): LibraryDoc {
         val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: uri.lastPathSegment.orEmpty()
@@ -58,7 +60,7 @@ class LibraryStore(context: Context) : EntityStore(context, "library") {
         val bytes = app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
         val text = TextExtract.text(app, name, mime, bytes) ?: throw IllegalArgumentException("unsupported")
         if (text.isBlank()) throw IllegalArgumentException("empty")
-        val doc = LibraryDoc(name = name, mime = mime, size = bytes.size.toLong(), projectId = projectId, memory = memory)
+        val doc = LibraryDoc(name = name, mime = mime, size = bytes.size.toLong(), projectId = projectId, memory = memory, assistantId = assistantId)
         if (Airanis.config.local) kept(doc.id).writeBytes(bytes)
         else Gateway.json(Gateway.request("${Airanis.config.storePath}/attachments/${doc.id}")
             .header("X-Airanis-Filename", name.filter { it.code in 32..126 }.ifBlank { "document" })

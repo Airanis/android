@@ -39,4 +39,8 @@
     <string name="airanis_start_which">Quel modèle répond ?</string>
     <string name="airanis_start_key_private">La clé est gardée chiffrée sur ce téléphone. Avant qu\'un message parte, les adresses e-mail, numéros de téléphone et autres sont cachés au fournisseur ; les noms aussi, une fois le détecteur de noms téléchargé (Paramètres › Modèle).</string>
     <string name="airanis_start_home_private">Vos messages ne vont qu\'à cet ordinateur.</string>
+    <string name="airanis_server_invite">Inviter un appareil</string>
+    <string name="airanis_server_invite_hint">Un QR code qui mène l\'app Airanis à ce serveur</string>
+    <string name="airanis_server_invite_text">Sur l\'autre appareil, installez Airanis, choisissez « Avec mon serveur », puis scannez ce code. Il ne contient que l\'adresse de ce serveur : chacun se connecte avec son propre compte.</string>
+    <string name="airanis_server_invite_failed">Le QR code n\'a pas pu être créé.</string>
 </resources>

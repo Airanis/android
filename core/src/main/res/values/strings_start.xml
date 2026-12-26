@@ -39,4 +39,8 @@
     <string name="airanis_start_which">Which model answers?</string>
     <string name="airanis_start_key_private">The key is kept encrypted on this phone. Before a message leaves, e-mail addresses, phone numbers and the like are hidden from the provider; names too, once you download the name finder (Settings › Model).</string>
     <string name="airanis_start_home_private">Your messages go to this computer only.</string>
+    <string name="airanis_server_invite">Invite a device</string>
+    <string name="airanis_server_invite_hint">A QR code that leads the Airanis app to this server</string>
+    <string name="airanis_server_invite_text">On the other device, install Airanis, choose “With my server”, then scan this code. It only holds this server\'s address: each person signs in with their own account.</string>
+    <string name="airanis_server_invite_failed">The QR code could not be made.</string>
 </resources>

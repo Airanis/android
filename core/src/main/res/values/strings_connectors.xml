@@ -4,4 +4,6 @@
     <string name="airanis_connector_other">Another service, by its address</string>
     <string name="airanis_connectors_hint">Their own servers, run by each company. We only checked that they answer.</string>
     <string name="airanis_connector_account">You will sign in with your account there.</string>
+    <string name="airanis_connector_key_hint">It wants a key, made on its site. Give the key only the rights you want the assistant to have.</string>
+    <string name="airanis_connector_key_get">Make a key</string>
 </resources>

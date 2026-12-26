@@ -21,4 +21,8 @@
     <string name="airanis_assistant_tools">Tools: %1$s</string>
     <string name="airanis_share_assistant_explain">They see its instructions and can start chats with it. Their chats stay theirs.</string>
     <string name="airanis_assistant_instructions">Instructions</string>
+    <string name="airanis_assistant_apart">Its own memory and documents</string>
+    <string name="airanis_assistant_apart_hint">It remembers what you tell it here, and nothing from your other chats; they do not see it either.</string>
+    <string name="airanis_assistant_delete_apart">Delete %1$s, with what it remembers and its documents? The chats started with it stay.</string>
+    <string name="airanis_library_assistant_hint">Read only in the chats started with %1$s. Yours alone, even when the assistant is shared.</string>
 </resources>

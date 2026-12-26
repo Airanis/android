@@ -8,6 +8,7 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 ### Getting started
 - First launch: on this phone, with an API key, or with a server. The app proposes the model this phone holds well, or
   checks the key and lets you choose among the provider's models, before the first message.
+- With a server: Settings, Invite a device shows a QR code that leads another phone to it. It holds the address only.
 
 ### Your data
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
@@ -15,9 +16,10 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
 ### Assistants and services
 - Assistants: instructions, tools and ideas to start with, for one kind of help. Start a chat with one, share it with
-  people of the server, or send it as a file; what it is told can always be read first.
+  people of the server, or send it as a file; what it is told can always be read first. An assistant can have its own
+  memory and documents, apart from your other chats.
 - Connections: a list of known services to connect to (Notion, Todoist, Jira, GitLab, Kiwi.com…), beside any other by its
-  address.
+  address. GitHub, with a key you make there.
 
 ### This server
 - Settings, This server: its state (services, disk, last backup, HTTPS certificates, new versions) and what to do when

@@ -21,4 +21,8 @@
     <string name="airanis_assistant_tools">Outils : %1$s</string>
     <string name="airanis_share_assistant_explain">Ils voient ses consignes et peuvent commencer des conversations avec. Leurs conversations restent à eux.</string>
     <string name="airanis_assistant_instructions">Consignes</string>
+    <string name="airanis_assistant_apart">Sa mémoire et ses documents à lui</string>
+    <string name="airanis_assistant_apart_hint">Il retient ce que vous lui dites ici, et rien de vos autres conversations ; elles ne le voient pas non plus.</string>
+    <string name="airanis_assistant_delete_apart">Supprimer %1$s, avec ce qu\'il a retenu et ses documents ? Les conversations commencées avec restent.</string>
+    <string name="airanis_library_assistant_hint">Lus seulement dans les conversations commencées avec %1$s. À vous seul, même quand l\'assistant est partagé.</string>
 </resources>

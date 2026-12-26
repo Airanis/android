@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import org.airanis.core.StoreApi
@@ -26,6 +27,8 @@ import org.airanis.core.VoiceApi
 import org.airanis.core.Menus
 import org.airanis.core.Updates
 import org.airanis.core.R
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.BarcodeEncoder
 
 /**
  * Settings: tabs under the top bar, and in each tab groups of settings, both listed in menus.json ("settings").
@@ -811,6 +814,9 @@ open class SettingsActivity : AppCompatActivity() {
                             (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData()
                         }.setNegativeButton(android.R.string.cancel, null).show()
                 } else Ui.listRow(c, getString(R.string.airanis_server), Airanis.config.gatewayUrl)
+                if (!local && Airanis.config.gatewayUrl.isNotBlank()) rows += Ui.listRow(c, getString(R.string.airanis_server_invite), getString(R.string.airanis_server_invite_hint)) {
+                    showServerInvite()
+                }
                 serverNews.forEach { s -> rows += Ui.listRow(c, getString(R.string.airanis_server_new_version, s.name, s.latest),
                     getString(R.string.airanis_server_installed, s.installed), Ui.accent(c)) { open(s.url) } }
                 rows += Ui.listRow(c, getString(R.string.airanis_legal_title), getString(R.string.airanis_legal_hint)) { LegalNotice.show(this) }
@@ -826,6 +832,27 @@ open class SettingsActivity : AppCompatActivity() {
     }
 
     private fun open(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+
+    /** A generic Airanis app reads this address before sign-in.  The QR carries no account or credential: the
+     * recipient still signs in at this server's identity provider and receives the profile it assigns them. */
+    private fun showServerInvite() {
+        val url = Airanis.config.gatewayUrl
+        val qr = runCatching { BarcodeEncoder().encodeBitmap(url, BarcodeFormat.QR_CODE, Ui.dp(this, 280), Ui.dp(this, 280)) }.getOrNull()
+        if (qr == null) {
+            Toast.makeText(this, getString(R.string.airanis_server_invite_failed), Toast.LENGTH_LONG).show()
+            return
+        }
+        val image = ImageView(this).apply { setImageBitmap(qr); contentDescription = getString(R.string.airanis_server_invite) }
+        val pad = Ui.dp(this, Ui.GUTTER)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, 0, pad, 0)
+            addView(Ui.text(this@SettingsActivity, getString(R.string.airanis_server_invite_text), Ui.T.SMALL, Ui.muted(this@SettingsActivity)), Ui.lp())
+            addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this@SettingsActivity, 280)).apply { topMargin = Ui.dp(this@SettingsActivity, 16) })
+            addView(Ui.text(this@SettingsActivity, url, Ui.T.SMALL, Ui.muted(this@SettingsActivity)).apply { setPadding(0, Ui.dp(this@SettingsActivity, 12), 0, 0) }, Ui.lp())
+        }
+        AlertDialog.Builder(this).setTitle(R.string.airanis_server_invite).setView(box).setPositiveButton(android.R.string.ok, null).show()
+    }
 
     /** The server's services that have a new version (administrators, when the server checks). */
     private var serverNews = emptyList<org.airanis.core.NewVersion.Service>()

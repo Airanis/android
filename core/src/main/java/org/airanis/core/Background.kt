@@ -216,7 +216,7 @@ object ChatTurn {
             conv.isTheirs -> emptyList()
             p == null && Sharing.isShared(c, conv) -> emptyList()
             p != null -> listOf(p.memoryName)
-            options.memory -> Airanis.config.chatMemories()
+            options.memory -> conv.assistant?.memoryName?.ifEmpty { null }?.let(::listOf) ?: Airanis.config.chatMemories()
             else -> emptyList()
         }
         // A chat opened from a mini-app: its instructions and its tool groups, every turn.

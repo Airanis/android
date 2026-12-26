@@ -20,9 +20,13 @@ data class Assistant(
     val starters: List<String> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
+    val apart: Boolean = false,              // its own memory and documents, each person theirs
 ) {
+    /** The memory of an assistant kept apart; blank: the chat's usual ones. */
+    val memoryName: String get() = if (apart && Regex("[A-Za-z0-9_-]{1,50}").matches(id)) "a-$id" else ""
+
     private fun content(j: JSONObject) = j.put("name", name).put("description", description).put("instructions", instructions)
-        .put("tools", JSONArray(tools)).put("starters", JSONArray(starters))
+        .put("tools", JSONArray(tools)).put("starters", JSONArray(starters)).apply { if (apart) put("apart", true) }
     fun toJson(): JSONObject = content(JSONObject().put("id", id).put("createdAt", createdAt).put("updatedAt", updatedAt))
     fun toFile(): String = content(JSONObject().put("airanis_assistant", 1)).toString(1)
     /** The copy a conversation keeps. */
@@ -35,7 +39,7 @@ data class Assistant(
         /** Whoever wrote it: nothing but these fields, at these lengths. */
         fun from(j: JSONObject) = Assistant(j.optString("id"), j.optString("name").trim().take(60), j.optString("description").trim().take(200),
             j.optString("instructions").trim().take(8000), list(j.optJSONArray("tools"), 20, 80), list(j.optJSONArray("starters"), 4, 160),
-            j.optLong("createdAt"), j.optLong("updatedAt"))
+            j.optLong("createdAt"), j.optLong("updatedAt"), j.opt("apart") == true)
 
         /** Null when the file is something else. */
         fun fromFile(text: String): Assistant? = runCatching { JSONObject(text) }.getOrNull()?.takeIf { it.optInt("airanis_assistant") == 1 }

@@ -19,12 +19,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.airanis.core.Airanis
+import org.airanis.core.Assistant
+import org.airanis.core.AssistantStore
 import org.airanis.core.EmailApi
 import org.airanis.core.LibraryDoc
 import org.airanis.core.LibraryStore
 import org.airanis.core.MemoryApi
 import org.airanis.core.ProjectStore
 import org.airanis.core.R
+import org.json.JSONObject
 import java.io.File
 
 private fun Activity.toast(text: CharSequence) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
@@ -42,15 +45,16 @@ class LibraryActivity : AppCompatActivity() {
     private lateinit var page: LinearLayout
     private val store by lazy { LibraryStore(this) }
     private var projectId: String? = null
+    private var assistant: Assistant? = null            // one kept apart: its documents only
     private var busy = 0
     private lateinit var selection: Selection
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@registerForActivityResult
-        val memory = ProjectStore(this).project(projectId)?.memoryName ?: Airanis.config.documentsMemory
+        val memory = assistant?.memoryName ?: ProjectStore(this).project(projectId)?.memoryName ?: Airanis.config.documentsMemory
         busy += uris.size; render()
         for (uri in uris) lifecycleScope.launch(Dispatchers.IO) {
-            val result = runCatching { store.add(uri, projectId, memory) }
+            val result = runCatching { store.add(uri, projectId, memory, assistant?.id) }
             withContext(Dispatchers.Main) {
                 busy--
                 result.exceptionOrNull()?.let { e ->
@@ -64,12 +68,13 @@ class LibraryActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         projectId = intent.getStringExtra(ProjectActivity.EXTRA_PROJECT)
+        assistant = intent.getStringExtra(EXTRA_ASSISTANT)?.let { runCatching { Assistant.from(JSONObject(it)) }.getOrNull() }?.takeIf { it.memoryName.isNotEmpty() }
         page = Ui.scrollScreen(this, Ui.column(this).apply {
             addView(Ui.topBar(this@LibraryActivity, getString(R.string.airanis_library),
                 actions = listOf(Ui.Action(R.drawable.airanis_ic_check, getString(R.string.airanis_select)) { selection.action().onClick() }, FileGallery.switcher(this@LibraryActivity) { render() },
                     Ui.Action(R.drawable.airanis_ic_add, getString(R.string.airanis_add_documents)) { pick.launch(arrayOf("*/*")) })), Ui.lp())
             // Documents of a project stay on their own; the account's library has its tabs: Creations, Vault.
-            if (projectId == null) addView(libraryTabs(this@LibraryActivity, "documents"), Ui.lp())
+            if (projectId == null && assistant == null) addView(libraryTabs(this@LibraryActivity, "documents"), Ui.lp())
         })
         fun doc(f: GalleryFile) = store.everything().first { "doc:${it.id}" == f.key }
         selection = Selection(this, page, vault = false, remove = { store.remove(doc(it)); runCatching { store.sync() } },
@@ -87,11 +92,15 @@ class LibraryActivity : AppCompatActivity() {
         selection.fresh()
         val projects = ProjectStore(this)
         val here = projects.project(projectId)
-        page.addView(note(this, if (here != null) getString(R.string.airanis_library_project_hint, here.name) else getString(R.string.airanis_library_hint)))
+        page.addView(note(this, if (assistant != null) getString(R.string.airanis_library_assistant_hint, assistant!!.name) else if (here != null) getString(R.string.airanis_library_project_hint, here.name) else getString(R.string.airanis_library_hint)))
         if (busy > 0) page.addView(Ui.group(this, Ui.listRow(this, resources.getQuantityString(R.plurals.airanis_library_adding, busy, busy))), Ui.lp())
-        section(null, store.list(projectId))
-        if (projectId == null) store.everything().filter { it.projectId != null }.groupBy { it.projectId }.forEach { (pid, docs) ->
+        section(null, store.list(projectId, assistant?.id))
+        if (projectId == null && assistant == null) store.everything().filter { it.projectId != null }.groupBy { it.projectId }.forEach { (pid, docs) ->
             section(projects.project(pid)?.name ?: getString(R.string.airanis_project), docs)
+        }
+        if (projectId == null && assistant == null) {
+            val names = AssistantStore(this).list().associate { it.id to it.name }
+            store.everything().filter { it.assistantId != null }.groupBy { it.assistantId }.forEach { (id, docs) -> section(names[id] ?: getString(R.string.airanis_assistants), docs) }
         }
         selection.settle()
     }
@@ -108,6 +117,8 @@ class LibraryActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val EXTRA_ASSISTANT = "assistant"
+        fun open(a: Activity, x: Assistant) = a.startActivity(Intent(a, LibraryActivity::class.java).putExtra(EXTRA_ASSISTANT, x.toJson().toString()))
         fun open(a: Activity, projectId: String? = null) = a.startActivity(Intent(a, LibraryActivity::class.java).putExtra(ProjectActivity.EXTRA_PROJECT, projectId))
     }
 }
