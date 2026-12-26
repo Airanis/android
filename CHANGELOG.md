@@ -5,6 +5,10 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
 ## Not released yet
 
+### Getting started
+- First launch: on this phone, with an API key, or with a server. The app proposes the model this phone holds well, or
+  checks the key and lets you choose among the provider's models, before the first message.
+
 ### Files and pictures
 - A picture, a video or a document opened from a conversation: swipe for those before and after it, sent or made. The
   same in the library, the creations and the vault. Videos and documents open in the app.

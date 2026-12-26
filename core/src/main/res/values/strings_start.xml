@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- First launch (ServerActivity). -->
+<resources>
+    <string name="airanis_start_title">Let\'s get started</string>
+    <string name="airanis_start_intro">Who answers you? Pick one: you can change it later in Settings.</string>
+    <string name="airanis_start_phone">On this phone</string>
+    <string name="airanis_start_phone_hint">Free, private, and works without a network. One download of %1$s; simpler answers than the large models.</string>
+    <string name="airanis_start_phone_small">This phone does not have enough memory to answer by itself.</string>
+    <string name="airanis_start_key">With my API key</string>
+    <string name="airanis_start_key_hint">OpenAI, Claude, Mistral, or a computer at home. Better answers; the provider charges for what you use.</string>
+    <string name="airanis_start_server">With my server</string>
+    <string name="airanis_start_server_hint">Someone gave you an address or a QR code of an Airanis server.</string>
+    <string name="airanis_start_unsure">You can also look around first, and choose later.</string>
+    <string name="airanis_start_phone_intro">The model is downloaded once, then answers on this phone: your conversations do not leave it.</string>
+    <string name="airanis_start_phone_model">The right one for this phone · %1$s · licence %2$s · %3$d GB of memory here</string>
+    <string name="airanis_start_phone_ready">Downloaded and checked.</string>
+    <string name="airanis_start_phone_wait">It goes on in the background: you can close the app, and Airanis answers once it is done.</string>
+    <string name="airanis_start_phone_no">%1$d GB of memory: not enough</string>
+    <string name="airanis_start_phone_no_hint">A model would slow the whole phone down. With an API key or a server, Airanis works well here.</string>
+    <string name="airanis_start_open">Open Airanis</string>
+    <string name="airanis_start_key_intro">Choose where the answers come from, then paste the key it gave you.</string>
+    <string name="airanis_start_openai">OpenAI</string>
+    <string name="airanis_start_claude">Claude</string>
+    <string name="airanis_start_mistral">Mistral</string>
+    <string name="airanis_start_home">At home</string>
+    <string name="airanis_start_other">Other</string>
+    <string name="airanis_start_home_hint">The address of Ollama, or another program that speaks like OpenAI, on a computer of your network.</string>
+    <string name="airanis_start_other_hint">The address of an API that speaks like OpenAI\'s.</string>
+    <string name="airanis_start_key_optional">Key (often none)</string>
+    <string name="airanis_start_key_get">Get a key</string>
+    <string name="airanis_start_check">Check and continue</string>
+    <string name="airanis_start_checking">Checking…</string>
+    <string name="airanis_start_bad_url">The address must start with https://. http:// is accepted on your home network only.</string>
+    <string name="airanis_start_key_missing">The key is missing.</string>
+    <string name="airanis_start_key_refused">The provider refuses this key. Check that it is copied whole.</string>
+    <string name="airanis_start_unreachable">No answer from this address.</string>
+    <string name="airanis_start_no_list">This address does not give its list of models (%1$s).</string>
+    <string name="airanis_start_no_model">This address offers no model yet.</string>
+    <string name="airanis_start_which">Which model answers?</string>
+    <string name="airanis_start_key_private">The key is kept encrypted on this phone. Before a message leaves, e-mail addresses, phone numbers and the like are hidden from the provider; names too, once you download the name finder (Settings › Model).</string>
+    <string name="airanis_start_home_private">Your messages go to this computer only.</string>
+</resources>

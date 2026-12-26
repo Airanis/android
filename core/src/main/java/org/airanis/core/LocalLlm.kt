@@ -110,6 +110,28 @@ object LocalLlm {
         }
     }
 
+    /** Blocking: the models the API at [url] offers this [key] for chatting, the newest first. Nothing else is sent: a
+     *  way to check an address and a key. [ApiError] when it refuses. */
+    fun models(url: String, key: String): List<String> {
+        val claude = CloudApi.isClaude(url)
+        val base = url.trim().trimEnd('/').removeSuffix("/chat/completions").removeSuffix("/messages")
+        val req = Request.Builder().url(if (claude) base.removeSuffix("/v1") + "/v1/models?limit=100" else "$base/models").apply {
+            if (claude) header("x-api-key", key).header("anthropic-version", "2023-06-01")
+            else if (key.isNotBlank()) header("Authorization", "Bearer $key")
+        }.build()
+        val pq = req.url.isHttps && LocalHarness.postQuantum(Airanis.context)
+        val client = (if (pq) pqHttp else http).newBuilder().readTimeout(30, TimeUnit.SECONDS).build()
+        val response = try { client.newCall(req).execute() } catch (e: IOException) {
+            if (!pq || (e !is javax.net.ssl.SSLException && e !is org.bouncycastle.tls.TlsException)) throw e
+            throw IOException(Airanis.context.getString(R.string.airanis_local_pq_refused, req.url.host), e)
+        }
+        val body = response.use { r -> if (!r.isSuccessful) throw ApiError(r.code, "HTTP ${r.code}"); r.body!!.string() }
+        val list = runCatching { JSONObject(body).optJSONArray("data") }.getOrNull() ?: throw ApiError(200, "HTTP 200")
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.filter { it.optString("id").isNotBlank() }
+            .sortedByDescending { it.optLong("created") }.map { it.optString("id") }.distinct().filterNot { NOT_CHAT.containsMatchIn(it) }
+    }
+    private val NOT_CHAT = Regex("embed|whisper|tts|transcribe|moderation|dall-e|image|audio|realtime|sora|rerank|\\bocr\\b|bge-", RegexOption.IGNORE_CASE)
+
     // ---- OpenAI-compatible ------------------------------------------------------------------------------------
 
     class OpenAi(private val url: String, private var model: String, private val key: String) : Provider {

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- First launch (ServerActivity). -->
+<resources>
+    <string name="airanis_start_title">Pour commencer</string>
+    <string name="airanis_start_intro">Qui vous répond ? Choisissez : vous pourrez changer plus tard dans les Paramètres.</string>
+    <string name="airanis_start_phone">Sur ce téléphone</string>
+    <string name="airanis_start_phone_hint">Gratuit, privé, et marche sans réseau. Un téléchargement de %1$s ; des réponses plus simples que les grands modèles.</string>
+    <string name="airanis_start_phone_small">Ce téléphone n\'a pas assez de mémoire pour répondre tout seul.</string>
+    <string name="airanis_start_key">Avec ma clé API</string>
+    <string name="airanis_start_key_hint">OpenAI, Claude, Mistral, ou un ordinateur chez vous. De meilleures réponses ; le fournisseur facture ce que vous utilisez.</string>
+    <string name="airanis_start_server">Avec mon serveur</string>
+    <string name="airanis_start_server_hint">On vous a donné l\'adresse ou le QR code d\'un serveur Airanis.</string>
+    <string name="airanis_start_unsure">Vous pouvez aussi regarder d\'abord, et choisir plus tard.</string>
+    <string name="airanis_start_phone_intro">Le modèle se télécharge une fois, puis répond sur ce téléphone : vos conversations n\'en sortent pas.</string>
+    <string name="airanis_start_phone_model">Celui qui convient à ce téléphone · %1$s · licence %2$s · %3$d Go de mémoire ici</string>
+    <string name="airanis_start_phone_ready">Téléchargé et vérifié.</string>
+    <string name="airanis_start_phone_wait">Il continue en arrière-plan : vous pouvez fermer l\'app, et Airanis répondra une fois terminé.</string>
+    <string name="airanis_start_phone_no">%1$d Go de mémoire : pas assez</string>
+    <string name="airanis_start_phone_no_hint">Un modèle ralentirait tout le téléphone. Avec une clé API ou un serveur, Airanis marche bien ici.</string>
+    <string name="airanis_start_open">Ouvrir Airanis</string>
+    <string name="airanis_start_key_intro">Choisissez d\'où viennent les réponses, puis collez la clé qu\'on vous y a donnée.</string>
+    <string name="airanis_start_openai">OpenAI</string>
+    <string name="airanis_start_claude">Claude</string>
+    <string name="airanis_start_mistral">Mistral</string>
+    <string name="airanis_start_home">Chez moi</string>
+    <string name="airanis_start_other">Autre</string>
+    <string name="airanis_start_home_hint">L\'adresse d\'Ollama, ou d\'un autre programme compatible OpenAI, sur un ordinateur de votre réseau.</string>
+    <string name="airanis_start_other_hint">L\'adresse d\'une API compatible avec celle d\'OpenAI.</string>
+    <string name="airanis_start_key_optional">Clé (souvent aucune)</string>
+    <string name="airanis_start_key_get">Obtenir une clé</string>
+    <string name="airanis_start_check">Vérifier et continuer</string>
+    <string name="airanis_start_checking">Vérification…</string>
+    <string name="airanis_start_bad_url">L\'adresse doit commencer par https://. http:// n\'est accepté que sur le réseau de la maison.</string>
+    <string name="airanis_start_key_missing">Il manque la clé.</string>
+    <string name="airanis_start_key_refused">Le fournisseur refuse cette clé. Vérifiez qu\'elle est copiée en entier.</string>
+    <string name="airanis_start_unreachable">Cette adresse ne répond pas.</string>
+    <string name="airanis_start_no_list">Cette adresse ne donne pas la liste de ses modèles (%1$s).</string>
+    <string name="airanis_start_no_model">Cette adresse ne propose encore aucun modèle.</string>
+    <string name="airanis_start_which">Quel modèle répond ?</string>
+    <string name="airanis_start_key_private">La clé est gardée chiffrée sur ce téléphone. Avant qu\'un message parte, les adresses e-mail, numéros de téléphone et autres sont cachés au fournisseur ; les noms aussi, une fois le détecteur de noms téléchargé (Paramètres › Modèle).</string>
+    <string name="airanis_start_home_private">Vos messages ne vont qu\'à cet ordinateur.</string>
+</resources>
