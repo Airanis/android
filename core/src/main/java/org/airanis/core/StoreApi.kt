@@ -151,6 +151,25 @@ object StoreApi {
     fun setAccess(person: String, cut: Boolean): Access =
         access(Gateway.json(Gateway.request("/admin/access/${enc(person)}").put(Gateway.body(JSONObject().put("cut", cut)))))
 
+    /** Someone invited from the apps lately: their account was made at the sign-in provider. */
+    data class Invitation(val id: String, val email: String, val name: String, val profile: String, val at: Long)
+    data class Invitations(val activation: String, val revocable: Boolean, val recent: List<Invitation>)
+
+    private fun invitation(j: JSONObject) = Invitation(j.optString("id"), j.optString("email"), j.optString("name"), j.optString("profile"), j.optLong("at"))
+
+    /** Null when accounts are made at the sign-in provider only (or the server is older). */
+    fun invitations(): Invitations? = try {
+        Gateway.json(Gateway.request("/admin/provisioning")).takeIf { it.optBoolean("enabled") }?.let { j ->
+            val a = j.optJSONArray("invitations")
+            Invitations(j.optString("activation"), j.optBoolean("revocable"), (0 until (a?.length() ?: 0)).map { invitation(a!!.getJSONObject(it)) })
+        }
+    } catch (e: ApiError) { if (e.status == 404) null else throw e }
+
+    fun invitePerson(email: String, name: String, child: Boolean): Invitation = invitation(Gateway.json(Gateway.request("/admin/provisioning")
+        .post(Gateway.body(JSONObject().put("email", email).put("name", name).put("profile", if (child) "child" else "user")))))
+
+    fun takeBack(invitation: String) { Gateway.json(Gateway.request("/admin/provisioning/${enc(invitation)}").delete()) }
+
     /** This person's own id. */
     fun me(): String = Gateway.json(Gateway.request("/auth/me")).optString("id")
 

@@ -26,6 +26,7 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
     private var read = false
     private var failed: String? = null
     private var access: StoreApi.Access? = null       // null: this server cannot cut an access
+    private var invited: StoreApi.Invitations? = null // null: accounts are made at the sign-in provider only
     private var me = ""
 
     fun load() = run { }
@@ -36,10 +37,11 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
             val refused = runCatching(change).exceptionOrNull()
             val got = runCatching { StoreApi.people() }
             val cut = runCatching { StoreApi.access() }.getOrNull()
+            val asked = runCatching { StoreApi.invitations() }.getOrNull()
             if (cut != null && me.isEmpty()) me = runCatching { StoreApi.me() }.getOrDefault("")
             withContext(Dispatchers.Main) {
                 if (a.isFinishing) return@withContext
-                got.onSuccess { show(it.first, it.second); access = cut }.onFailure { failed = it.message.orEmpty() }
+                got.onSuccess { show(it.first, it.second); access = cut; invited = asked }.onFailure { failed = it.message.orEmpty() }
                 if (refused != null) Toast.makeText(a, a.getString(R.string.airanis_people_failed, refused.message.orEmpty()), Toast.LENGTH_LONG).show()
                 redraw()
             }
@@ -49,6 +51,8 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
     internal fun show(people: List<PersonInfo>, groups: List<PeopleGroup>) { this.people = people; this.groups = groups; read = true; failed = null }
 
     internal fun accessIs(access: StoreApi.Access?, me: String) { this.access = access; this.me = me }
+
+    internal fun invitationsAre(invited: StoreApi.Invitations?) { this.invited = invited }
 
     private fun isCut(p: PersonInfo) = access?.cut?.contains(p.id) == true
     /** Never one's own: nobody would be left to give it back. */
@@ -76,7 +80,54 @@ class PeoplePanel(private val a: AppCompatActivity, private val redraw: () -> Un
 
         page.addView(Ui.section(a, a.getString(R.string.airanis_people)))
         page.addView(note(a.getString(R.string.airanis_people_hint)))
-        page.addView(Ui.group(a, *people.map { p -> Ui.listRow(a, p.name, about(p)) { person(p) } }.toTypedArray()), Ui.lp())
+        page.addView(Ui.group(a, *(people.map { p -> Ui.listRow(a, p.name, about(p)) { person(p) } } + listOfNotNull(
+            invited?.let { Ui.listRow(a, a.getString(R.string.airanis_people_invite), color = Ui.accent(a)) { invite() } })).toTypedArray()), Ui.lp())
+
+        val asked = invited?.takeIf { it.recent.isNotEmpty() } ?: return
+        page.addView(Ui.section(a, a.getString(R.string.airanis_people_invitations)))
+        page.addView(note(a.getString(R.string.airanis_people_invitations_hint)))
+        page.addView(Ui.group(a, *asked.recent.map { i ->
+            Ui.listRow(a, i.name.ifEmpty { i.email }, listOf(if (i.name.isEmpty()) "" else i.email, SettingsActivity.profileLabel(a, i.profile), ago(i.at))
+                .filter { it.isNotBlank() }.joinToString(" · "), onClick = if (asked.revocable) ({ takeBack(i) }) else null)
+        }.toTypedArray()), Ui.lp())
+    }
+
+    /** A new person: their account is made at the sign-in provider, which says how they start. */
+    private fun invite(email: String = "", name: String = "", child: Boolean = false, wrong: String = "") {
+        val mail = Ui.field(a, a.getString(R.string.airanis_people_invite_email), email).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
+        val called = Ui.field(a, a.getString(R.string.airanis_people_invite_name), name)
+        var young = child
+        AlertDialog.Builder(a).setTitle(R.string.airanis_people_invite).setView(Ui.column(a).apply {
+            setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0)
+            addView(mail, Ui.lp()); addView(called, Ui.lp().apply { topMargin = Ui.dp(a, 8) })
+            addView(Ui.switchRow(a, a.getString(R.string.airanis_people_invite_child), a.getString(R.string.airanis_people_invite_hint), child) { young = it })
+            if (wrong.isNotEmpty()) addView(Ui.text(a, wrong, Ui.T.SMALL, Ui.danger(a)))
+        }).setPositiveButton(R.string.airanis_people_invite_do) { _, _ -> send(mail.text.toString().trim(), called.text.toString().trim(), young) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** Refused: the form comes back as it was, with why. */
+    private fun send(email: String, name: String, child: Boolean) {
+        a.lifecycleScope.launch(Dispatchers.IO) {
+            val made = runCatching { StoreApi.invitePerson(email, name, child) }
+            withContext(Dispatchers.Main) {
+                if (a.isFinishing) return@withContext
+                made.onFailure { invite(email, name, child, it.message.orEmpty().ifEmpty { a.getString(R.string.airanis_unavailable) }) }.onSuccess { i ->
+                    val start = invited?.activation.orEmpty().ifEmpty { a.getString(R.string.airanis_people_invite_activation) }
+                    AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_people_invited, i.name.ifEmpty { i.email }))
+                        .setMessage(start + "\n\n" + a.getString(R.string.airanis_people_invite_next)).setPositiveButton(android.R.string.ok, null).show()
+                    load()
+                }
+            }
+        }
+    }
+
+    private fun takeBack(i: StoreApi.Invitation) {
+        AlertDialog.Builder(a).setTitle(a.getString(R.string.airanis_people_invite_back_title, i.name.ifEmpty { i.email }))
+            .setMessage(R.string.airanis_people_invite_back_confirm)
+            .setPositiveButton(R.string.airanis_people_invite_back) { _, _ -> run { StoreApi.takeBack(i.id) } }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun profile(p: PersonInfo) = if (p.profile.isBlank() && p.lastSeen == 0L) a.getString(R.string.airanis_people_never) else SettingsActivity.profileLabel(a, p.profile)

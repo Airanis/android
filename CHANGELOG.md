@@ -16,6 +16,8 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 ### Getting started
 - First launch: on this phone, with an API key, or with a server. The app proposes the model this phone holds well, or
   checks the key and lets you choose among the provider's models, before the first message.
+- With a server whose sign-in provider speaks SCIM 2.0: Settings, People, invite someone makes their account, as an adult or a
+  child, and can take it back (server to come).
 - With a server: Settings, Invite a device shows a QR code that leads another phone to it. It holds the address only.
 
 ### Your data

@@ -51,6 +51,13 @@ class PeoplePanelTest {
         assertTrue(all.any { it.contains(tr("Hikers", "Randonneurs")) })
         assertTrue(all.any { it.contains(tr("Olga's phone, Kitchen tablet", "Téléphone d'Olga, Tablette de la cuisine")) && it.contains(tr("Home", "Maison")) })
         assertTrue(all.any { it.startsWith(a.getString(org.airanis.core.R.string.airanis_people_cut) + " · " + a.getString(org.airanis.core.R.string.airanis_profile_child)) })
+        assertTrue("no invitation without a provider for it", all.none { it == a.getString(org.airanis.core.R.string.airanis_people_invite) })
+        PeoplePanel::class.java.declaredMethods.first { it.name.startsWith("invitationsAre") }.apply { isAccessible = true }.invoke(panel,
+            org.airanis.core.StoreApi.Invitations("", true, listOf(org.airanis.core.StoreApi.Invitation("p1", "ines@example.org", "Inès", "child", now))))
+        page.removeAllViews(); panel.render(page)
+        val more = texts(page)
+        assertTrue(a.getString(org.airanis.core.R.string.airanis_people_invite) in more && "Inès" in more)
+        assertTrue(more.any { it.startsWith("ines@example.org · " + a.getString(org.airanis.core.R.string.airanis_profile_child)) })
         val out = System.getenv("SHOTS_DIR").orEmpty().ifBlank { return }
         page.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY))
         page.layout(0, 0, 1080, 2340)
