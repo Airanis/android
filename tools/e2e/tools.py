@@ -33,7 +33,7 @@ def tools_tab(p): settings(p); p.tap("^Tools$")
 
 
 def service(p, port):
-    tools_tab(p); p.tap("^Add a service$", scroll=True); p.shot("service-warning"); p.tap("^Continue$")
+    tools_tab(p); p.tap("^Add a service$", scroll=True); p.shot("services"); p.tap("^Another service, by its address$"); p.shot("service-warning"); p.tap("^Continue$")
     p.tap(cls="EditText"); p.type(f"http://127.0.0.1:{port}/mcp"); p.tap("^OK$")
     first = p.find("You can go back to the app|^No thanks$", wait=60)       # Chrome's own question, the first time
     if first["text"] == "No thanks": p.tap("^No thanks$")
