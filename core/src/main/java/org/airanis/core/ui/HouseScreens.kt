@@ -495,11 +495,11 @@ fun libraryTabs(a: Activity, current: String): View = sideways(a, Ui.row(a).appl
     setPadding(Ui.dp(a, Ui.GUTTER), Ui.dp(a, 2), Ui.dp(a, Ui.GUTTER), Ui.dp(a, 6))
     // Without a server: the documents and the vault.
     listOf("documents" to R.string.airanis_documents_tab, "captures" to R.string.airanis_captures, "creations" to R.string.airanis_creations,
-        "vault" to R.string.airanis_vault).filter { !org.airanis.core.Airanis.config.local || it.first in setOf("documents", "vault") }.forEach { (id, label) ->
+        "vault" to R.string.airanis_vault, "sealed" to R.string.airanis_sealed).filter { it.first != "sealed" || org.airanis.core.Seal.offered(a) }.filter { !org.airanis.core.Airanis.config.local || it.first in setOf("documents", "vault") }.forEach { (id, label) ->
         addView(Ui.chip(a, a.getString(label), id == current) {
             if (id == current) return@chip
             val target = when (id) { "creations" -> CreationsActivity::class.java; "vault" -> VaultActivity::class.java
-                "captures" -> CapturesActivity::class.java; else -> LibraryActivity::class.java }
+                "captures" -> CapturesActivity::class.java; "sealed" -> SealedActivity::class.java; else -> LibraryActivity::class.java }
             a.startActivity(Intent(a, target).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
             if (current != "documents") a.finish()
         }, Ui.lp(-2).apply { marginEnd = Ui.dp(a, 8) })

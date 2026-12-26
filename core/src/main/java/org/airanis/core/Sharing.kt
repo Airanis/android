@@ -122,7 +122,7 @@ object Sharing {
         keep(c, "mentions", list(Gateway.json(Gateway.request("$base/mentions")), "mentions"))
         if (visible.isNotEmpty()) seen(c, visible)
         for (m in mentions(c)) if (m.key !in before)
-            Notifier.show(c, "mention:${m.conversationId}", m.author.ifBlank { c.getString(R.string.airanis_mentioned) }, m.excerpt.ifBlank { m.title }, m.conversationId)
+            Notifier.show(c, "mention:${m.conversationId}", m.author.ifBlank { c.getString(R.string.airanis_mentioned) }, m.excerpt.ifBlank { m.title }, m.conversationId, type = "mention")
     }
 
     /** The person has the conversation open: its mentions are seen. True when there were some. */

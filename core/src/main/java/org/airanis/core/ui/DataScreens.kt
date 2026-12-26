@@ -78,7 +78,8 @@ class LibraryActivity : AppCompatActivity() {
         })
         fun doc(f: GalleryFile) = store.everything().first { "doc:${it.id}" == f.key }
         selection = Selection(this, page, vault = false, remove = { store.remove(doc(it)); runCatching { store.sync() } },
-            toVault = { f -> org.airanis.core.Vault.add(org.airanis.core.Files.Picked(f.name, f.type, f.load()), "android") }, menu = null) { render() }
+            toVault = { f -> org.airanis.core.Vault.add(org.airanis.core.Files.Picked(f.name, f.type, f.load()), "android") }, menu = null,
+            seal = if (!org.airanis.core.Seal.offered(this)) null else { files -> SealUi.seal(this, files.joinToString("\n") { it.name }, { files.forEach { org.airanis.core.Seal.document(this, doc(it)) } }) { selection.end(); render() } }) { render() }
     }
 
     override fun onResume() {

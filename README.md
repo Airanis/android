@@ -180,9 +180,20 @@ project's or the general one) or the tasks.
   `branding/` (or `fcm.google_services=<file>` in airanis.properties) and the service account in the store
   (`[push] fcm_service_account`). The build then adds the `fcm` module (without that file the app holds no Google
   code); Google only carries a type and an identifier, the phone fetches the rest from the store.
+- **Each device**: Settings lists the person's devices and what each is told (messages, mentions, finished work, the server's
+  state), with or without its content. The store applies it before sending; the phone too, to what it finds by itself.
 - **Offline**: a message written without a network waits in its conversation ("Waiting for the network") and is sent
   when the network is back, the answer written in the conversation and notified; a quick capture likewise. Tasks,
   events, projects and reminders changed offline reach the store at the next sync.
+
+## Sealed things
+
+Library › Sealed: a conversation (its menu), a note, a document or something to remember, encrypted on the phone with a key
+the server never has (`Seal.kt`, same format as the web app's; written down in the store's README). The key opens with a
+passphrase, kept on the phone by Android's keystore if asked, or with a recovery key shown once. The assistant can no longer
+read what is sealed, unless it is attached to a chat, or a memory is joined to the messages. Pictures and sounds that were
+only on the phone are sealed too; if it is undone, they come back among the creations. Not offered without a server, nor to a
+child's account.
 
 ## Sounds and videos for the tools
 

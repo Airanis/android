@@ -74,6 +74,7 @@
         <activity android:name="org.airanis.core.ui.JobsActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.ScheduledTasksActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.ArchivedActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
+        <activity android:name="org.airanis.core.ui.SealedActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.PinnedMessagesActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.HelpActivity" android:exported="false" android:theme="@style/Theme.Airanis" />
         <activity android:name="org.airanis.core.ui.AgentTasksActivity" android:exported="false" android:theme="@style/Theme.Airanis" />

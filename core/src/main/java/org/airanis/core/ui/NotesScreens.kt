@@ -93,7 +93,11 @@ class NoteActivity : AppCompatActivity() {
         val id = intent.getStringExtra(EXTRA_ID).orEmpty()
         note = store.note(id) ?: (if (intent.getBooleanExtra(EXTRA_FRESH, false) && id.isNotBlank()) Note(id = id) else run { finish(); return })
         val c = this
-        val page = Ui.scrollScreen(this, Ui.topBar(this, note.heading().ifEmpty { getString(R.string.airanis_note_new) }, actions = listOf(
+        val page = Ui.scrollScreen(this, Ui.topBar(this, note.heading().ifEmpty { getString(R.string.airanis_note_new) }, actions = listOfNotNull(
+            if (org.airanis.core.Seal.offered(this)) Ui.Action(R.drawable.airanis_ic_lock, getString(R.string.airanis_seal_do)) {
+                saveFields()
+                if (store.note(note.id) != null) SealUi.seal(this, note.heading(), { org.airanis.core.Seal.note(this, note.id) }) { deleted = true; finish() }
+            } else null,
             Ui.Action(R.drawable.airanis_ic_share, getString(R.string.airanis_share)) { saveFields(); share(this, note) },
             Ui.Action(R.drawable.airanis_ic_delete, getString(R.string.airanis_delete)) {
                 deleted = true; store.delete(note.id); syncLater(); finish()

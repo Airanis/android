@@ -80,7 +80,9 @@ object HarnessApi {
         val body = JSONObject()
             .put("messages", JSONArray().apply {
                 // Personal instructions (Settings), as a system message after the server's own.
-                val system = listOf(options.instructions, instructions).filter { it.isNotBlank() }.joinToString("\n\n")
+                // Then what the person sealed and chose to join (Seal).
+                val joined = if (capture || conversationId.isBlank() && !options.temporary) "" else Seal.joined(Airanis.context, conversationId)
+                val system = listOf(options.instructions, instructions, joined).filter { it.isNotBlank() }.joinToString("\n\n")
                 if (system.isNotBlank()) put(JSONObject().put("role", "system").put("content", system))
                 messages.forEach { put(JSONObject().put("role", it.role).put("content", it.modelContent())) }
             })

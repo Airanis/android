@@ -59,6 +59,7 @@ class Auth(context: Context) {
     fun clearNotice() = prefs.edit().remove(KEY_EXPIRED).apply()
 
     fun signOut() {
+        Seal.close(app)
         runCatching { Push.stop(app, token) }          // this phone stops receiving the account's notifications
         prefs.edit().clear().apply()
         app.sendBroadcast(Intent(ACTION_CHANGED).setPackage(app.packageName))

@@ -65,6 +65,7 @@ open class SettingsActivity : AppCompatActivity() {
     private var peopleLoaded = false
     private val installation by lazy { InstallationPanel(this, ::categoryLabel) { if (tab == "installation") render() } }
     private var installationLoaded = false
+    private val devices by lazy { DevicesPanel(this) { if (tab == "general") render() } }
     private val connections by lazy { ConnectionsPanel(this) { tools -> if (tools) toolGroups = null; if (tab == "tools" || tab == "local_tools") render() } }
     private var connectionsLoaded = false
     private var bringing: String? = null
@@ -73,7 +74,7 @@ open class SettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume(); assistantLoadedFor = null; serverLoaded = null; peopleLoaded = false; installationLoaded = false; offerAsked = false; connectionsLoaded = false
         if (org.airanis.core.ParentalControl.locked(this)) { askParentCode(); return }
-        render()
+        render(); devices.load()
         if (!Airanis.config.local && Auth(this).profile?.profile == "admin") lifecycleScope.launch(Dispatchers.IO) {
             val news = runCatching { org.airanis.core.NewVersion.server(this@SettingsActivity) }.getOrNull() ?: return@launch
             withContext(Dispatchers.Main) { if (news.isNotEmpty() || serverNews.isNotEmpty() || org.airanis.core.NewVersion.available(this@SettingsActivity).isNotEmpty()) { serverNews = news; render() } }
@@ -759,20 +760,21 @@ open class SettingsActivity : AppCompatActivity() {
                     org.airanis.core.Push.State.FAILED -> getString(R.string.airanis_push_failed)
                     else -> if (distributors.isEmpty()) getString(R.string.airanis_push_no_distributor) else getString(R.string.airanis_push_waiting)
                 }
-                val rows = mutableListOf(Ui.listRow(c, getString(R.string.airanis_push), state) {
+                val mine = mutableListOf(Ui.listRow(c, getString(R.string.airanis_push), state) {
                     if (push.viaProvider(c)) Unit
                     else if (distributors.isEmpty()) AlertDialog.Builder(c).setTitle(R.string.airanis_push).setMessage(R.string.airanis_push_explain)
                         .setPositiveButton(android.R.string.ok, null).show()
                     else push.choose(this) { push.setup(this); render() }
                 })
-                if (!androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) rows += Ui.listRow(c,
+                if (!androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) mine += Ui.listRow(c,
                     getString(R.string.airanis_notifications_off), getString(R.string.airanis_notifications_off_hint), Ui.danger(c)) {
                     runCatching { startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)) }
                 }
-                rows += Ui.listRow(c, getString(R.string.airanis_reminders), getString(R.string.airanis_reminders_settings_hint)) {
+                mine += Ui.listRow(c, getString(R.string.airanis_reminders), getString(R.string.airanis_reminders_settings_hint)) {
                     startActivity(Intent(c, RemindersActivity::class.java))
                 }
-                group(getString(R.string.airanis_notifications), *rows.toTypedArray())
+                group(getString(R.string.airanis_notifications), *mine.toTypedArray())
+                devices.render(page)
             }
 
             "parental" -> parental()

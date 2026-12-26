@@ -28,6 +28,8 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
     private var groups: List<Group>? = null
     private var limits: Limits? = null
     private var state: List<ServerAdmin.Check>? = null
+    private var care: ServerAdmin.Care? = null
+    private var following = false
     private var allChecks = false
     private var loading = true
     private var failed: String? = null
@@ -39,7 +41,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
             val m = runCatching { ServerAdmin.models() }; val l = runCatching { ServerAdmin.limits() }
             withContext(Dispatchers.Main) { models = m.getOrNull(); limits = l.getOrNull(); failed = m.exceptionOrNull()?.message; loading = false; redraw(); watch() }
             val c = runCatching { ServerAdmin.state() }.getOrNull()
-            withContext(Dispatchers.Main) { state = c; redraw() }
+            withContext(Dispatchers.Main) { state = c?.first; care = c?.second; redraw(); follow() }
             // Last: the server asks every group whether it answers.
             val g = runCatching { ServerAdmin.groups() }.getOrNull()
             withContext(Dispatchers.Main) { groups = g; redraw() }
@@ -47,6 +49,37 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
     }
 
     internal fun show(m: Models?, g: List<Group>?, l: Limits?, c: List<ServerAdmin.Check>? = null) { models = m; groups = g; limits = l; state = c; loading = false }
+
+    internal fun showCare(c: ServerAdmin.Care?) { care = c }
+
+    /** Until the machine says how it went; the gateway itself stops for a while. */
+    private fun follow() {
+        if (following || care?.last?.busy != true) return
+        following = true
+        a.lifecycleScope.launch(Dispatchers.IO) {
+            while (care?.last?.busy == true && !a.isFinishing) {
+                delay(5000)
+                val c = runCatching { ServerAdmin.state() }.getOrNull() ?: continue
+                withContext(Dispatchers.Main) { state = c.first; care = c.second; redraw() }
+            }
+            following = false
+        }
+    }
+
+    private fun careRows(page: LinearLayout, c: ServerAdmin.Care) {
+        val update = c.last?.what == "update"
+        c.last?.let { l -> hint(page, s(if (update) R.string.airanis_care_update else R.string.airanis_care_backup) + " : " + s(when (l.state) {
+            "asked" -> R.string.airanis_care_asked; "running" -> R.string.airanis_care_running; "done" -> R.string.airanis_care_done; else -> R.string.airanis_care_failed }) + " " + l.text) }
+        if (!c.on) { hint(page, s(R.string.airanis_care_off)); return }
+        if (c.last?.busy == true) return
+        fun row(what: String, label: Int, confirm: Int) = Ui.listRow(a, s(label), color = Ui.accent(a)) {
+            AlertDialog.Builder(a).setTitle(label).setMessage(confirm).setNegativeButton(android.R.string.cancel, null).setPositiveButton(label) { _, _ ->
+                act({ ServerAdmin.state()?.let { state = it.first; care = it.second } }) { ServerAdmin.care(what) }
+            }.show()
+        }
+        page.addView(Ui.group(a, *listOfNotNull(row("backup", R.string.airanis_care_backup, R.string.airanis_care_backup_confirm),
+            if (c.update) row("update", R.string.airanis_care_update, R.string.airanis_care_update_confirm) else null).toTypedArray()), Ui.lp())
+    }
 
     /** Follows a download while the screen is there. */
     private fun watch() {
@@ -73,6 +106,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
             page.addView(Ui.group(a, Ui.listRow(a, failed ?: s(R.string.airanis_unavailable))), Ui.lp()); return
         }
         state?.let { stateRows(page, it) }
+        care?.let { careRows(page, it) }
         models?.let { modelRows(page, it) }
         groups?.let { toolRows(page, it) }
         limits?.let { limitRows(page, it) }
@@ -85,7 +119,7 @@ class InstallationPanel(private val a: AppCompatActivity, private val categoryLa
             runCatching(again)
             withContext(Dispatchers.Main) {
                 done.onFailure { Toast.makeText(a, it.message ?: s(R.string.airanis_unavailable), Toast.LENGTH_LONG).show() }
-                redraw(); watch()
+                redraw(); watch(); follow()
             }
         }
     }

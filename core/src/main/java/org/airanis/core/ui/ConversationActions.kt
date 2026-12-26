@@ -37,6 +37,9 @@ object ConversationActions {
             Sheet.item(a.getString(if (conv.archived) R.string.airanis_unarchive else R.string.airanis_archive), R.drawable.airanis_ic_archive) {
                 done(save(a, conv.copy(archived = !conv.archived, pinned = if (!conv.archived) false else conv.pinned)))
             },
+            if (org.airanis.core.Seal.canSeal(a, conv)) Sheet.item(a.getString(R.string.airanis_seal_do), R.drawable.airanis_ic_lock) {
+                SealUi.seal(a, conv.title, { org.airanis.core.Seal.conversation(a, conv) }) { done(null) }
+            } else null,
             Sheet.item(a.getString(R.string.airanis_delete), R.drawable.airanis_ic_delete, danger = true) { delete(a, conv) { done(null) } },
         ).filterNotNull(), project?.let { a.getString(R.string.airanis_in_project, it.name) } ?: "")
     }

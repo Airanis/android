@@ -78,6 +78,7 @@ object Background {
         if (!Auth(app).isSignedIn) return
         runCatching { ReminderStore(app).sync() }.onFailure { Log.w(TAG, "reminders", it) }
         Alarms.schedule(app)
+        if (Push.device(app).isNotEmpty()) runCatching { Push.learn(app, StoreApi.pushDevices().second) }       // chosen from another device
         runCatching { Notifier.fromStore(app) }.onFailure { Log.w(TAG, "notifications", it) }
         Outbox.flush(app)
         var failed = false
@@ -294,13 +295,20 @@ object Notifier {
         return PendingIntent.getActivity(c, request, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun show(c: Context, key: String, title: String, body: String, conversationId: String, open: PendingIntent? = null) {
+    /** [type]: one of the store's (devices.py), which the person may have turned off on this phone, or "" (always shown). */
+    fun show(c: Context, key: String, title: String, body: String, conversationId: String, open: PendingIntent? = null, type: String = "notification") {
+        if (type in Push.off(c)) return
         channels(c)
+        val hidden = Push.hidden(c)
+        val about = c.getString(when (type) { "message" -> R.string.airanis_hidden_message; "mention" -> R.string.airanis_hidden_mention
+            "server" -> R.string.airanis_push_type_server; else -> R.string.airanis_hidden_notification })
+        val heading = if (hidden) c.getString(R.string.airanis_app_name) else title
+        val text = if (hidden) about else body
         val note = NotificationCompat.Builder(c, ASSISTANT)
             .setSmallIcon(R.drawable.airanis_ic_notification)
-            .setContentTitle(title.ifBlank { c.getString(R.string.airanis_app_name) })
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentTitle(heading.ifBlank { c.getString(R.string.airanis_app_name) })
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setContentIntent(open ?: openChat(c, conversationId, key.hashCode()))
             .build()
@@ -314,18 +322,19 @@ object Notifier {
 
     fun message(c: Context, key: String, title: String, body: String) =
         show(c, key, title, body, "", PendingIntent.getActivity(c, key.hashCode(),
-            Intent(c, MessagesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            Intent(c, MessagesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), "message")
 
     fun reminder(c: Context, r: Reminder) {
         channels(c)
+        val text = if (Push.hidden(c)) "" else r.text
         val open = if (r.conversationId.isNotBlank()) openChat(c, r.conversationId, r.id.hashCode())
             else PendingIntent.getActivity(c, r.id.hashCode(), Intent(c, RemindersActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         post(c, r.id.hashCode(), NotificationCompat.Builder(c, REMINDERS)
             .setSmallIcon(R.drawable.airanis_ic_alarm)
             .setContentTitle(c.getString(R.string.airanis_reminder))
-            .setContentText(r.text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(r.text))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -338,7 +347,8 @@ object Notifier {
         val prefs = c.getSharedPreferences(SHOWN, Context.MODE_PRIVATE)
         if (prefs.contains(id)) return
         prefs.edit().putLong(id, System.currentTimeMillis()).apply()
-        show(c, "notification:$id", data.optString("title"), data.optString("body"), data.optString("conversationId"))
+        show(c, "notification:$id", data.optString("title"), data.optString("body"), data.optString("conversationId"),
+            type = if (data.optString("category") == "server") "server" else "notification")
     }
 
     /** Blocking: notifications of the last two days not shown yet; those older than a week leave the store. */

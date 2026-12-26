@@ -135,4 +135,18 @@ class InstallationTest {
         page.draw(Canvas(b))
         File(System.getenv("SHOTS_DIR")!!.also { File(it).mkdirs() }, "installation.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    @Test fun care() {
+        val a = Robolectric.buildActivity(androidx.appcompat.app.AppCompatActivity::class.java).setup().get(); a.setTheme(org.airanis.core.R.style.Theme_Airanis)
+        val p = InstallationPanel(a, { it }) {}
+        fun drawn(j: String): List<String> {
+            p.show(null, null, null, emptyList())
+            InstallationPanel::class.java.declaredMethods.first { it.name.startsWith("showCare") }.apply { isAccessible = true }.invoke(p, call<ServerAdmin.Care?>("care", JSONObject(j)))
+            return texts(org.airanis.core.ui.Ui.column(a).also(p::render))
+        }
+        assertTrue(drawn("""{"care": {"on": false, "update": true, "last": null}}""").let { t -> t.any { "care on" in it } && "Update" !in t })
+        assertTrue(drawn("""{"care": {"on": true, "update": true, "last": {"do": "backup", "state": "done", "text": "Made.", "at": 1}}}""").let { t -> "Update" in t && t.any { "Made." in it } })
+        assertTrue("Back up now" !in drawn("""{"care": {"on": true, "update": true, "last": {"do": "update", "state": "running", "text": null}}}"""))
+        assertTrue(drawn("{}").none { "care" in it })                    // an older server
+    }
 }

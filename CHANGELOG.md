@@ -25,6 +25,9 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - Closed collections open from their screen, with the passphrase their server asks for, then with the fingerprint.
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
   memories, vault) and restores what is missing from it. It needs the next version of the server.
+- Sealed things: a conversation, a note, a document or something to remember, encrypted on the phone with a key the server
+  does not have. The assistant cannot read them any more; undo it to use them again (server to come).
+- Notifications: what this phone and your other devices are told, by kind, with or without the content (server to come).
 
 ### Assistants and services
 - Assistants: instructions, tools and ideas to start with, for one kind of help. Start a chat with one, share it with
@@ -36,6 +39,8 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 ### This server
 - Settings, This server: its state (services, disk, last backup, HTTPS certificates, new versions) and what to do when
   something is wrong. It needs the next version of the server.
+- Back up and update the server from there, once `airanis.sh care on` was run on the machine; administrators are told when
+  something is wrong (server to come).
 
 ### Files and pictures
 - A picture, a video or a document opened from a conversation: swipe for those before and after it, sent or made. The

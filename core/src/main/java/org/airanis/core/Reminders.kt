@@ -113,8 +113,9 @@ class ReminderReceiver : BroadcastReceiver() {
          *  screen over the lock screen. */
         fun ring(c: Context, r: Reminder) {
             Notifier.channels(c)
+            val text = if (Push.hidden(c)) "" else r.text
             val full = PendingIntent.getActivity(c, r.id.hashCode(), Intent(c, AlarmActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION).putExtra(EXTRA_ID, r.id).putExtra(AlarmActivity.EXTRA_TEXT, r.text),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION).putExtra(EXTRA_ID, r.id).putExtra(AlarmActivity.EXTRA_TEXT, text),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val stop = PendingIntent.getBroadcast(c, r.id.hashCode() + 1, Intent(c, AlarmActionReceiver::class.java)
                 .setAction(AlarmActionReceiver.STOP).putExtra(EXTRA_ID, r.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -122,7 +123,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 .setAction(AlarmActionReceiver.SNOOZE).putExtra(EXTRA_ID, r.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val note = NotificationCompat.Builder(c, Notifier.ALARMS)
                 .setSmallIcon(R.drawable.airanis_ic_alarm)
-                .setContentTitle(r.text.ifBlank { c.getString(R.string.airanis_alarm) })
+                .setContentTitle(text.ifBlank { c.getString(R.string.airanis_alarm) })
                 .setContentText(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(r.at)))
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)

@@ -232,6 +232,9 @@ class ConversationStore(context: Context) {
         }
     }
 
+    /** Changed here and not sent yet. */
+    fun waiting(id: String) = pending.contains("put:$id")
+
     fun delete(id: String) {
         forget(id)
         pending.edit().remove("put:$id").putBoolean("del:$id", true).apply()

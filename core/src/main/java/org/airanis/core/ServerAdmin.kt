@@ -29,7 +29,16 @@ object ServerAdmin {
     data class Check(val id: String, val state: String, val title: String, val text: String)
 
     internal fun checks(j: JSONObject) = objects(j.optJSONArray("checks")).map { Check(it.optString("id"), it.optString("state"), it.optString("title"), it.optString("text")) }
-    fun state(): List<Check>? = read("/admin/state", ::checks)
+    /** What was asked of the machine last. [state]: asked, running, done or failed. */
+    data class Asked(val what: String, val state: String, val text: String) { val busy get() = state == "asked" || state == "running" }
+    /** Whether the machine backs up and updates itself when asked from here (the gateway's care.py); [update]: there is one. */
+    data class Care(val on: Boolean, val update: Boolean, val last: Asked?)
+
+    internal fun care(j: JSONObject) = j.optJSONObject("care")?.let { Care(it.optBoolean("on"), it.optBoolean("update"),
+        it.optJSONObject("last")?.let { l -> Asked(l.optString("do"), l.optString("state"), if (l.isNull("text")) "" else l.optString("text")) }) }
+    /** Null [Care] from an older server. */
+    fun state(): Pair<List<Check>, Care?>? = read("/admin/state") { checks(it) to care(it) }
+    fun care(what: String) { Gateway.json(Gateway.request("/admin/care").post(Gateway.body(JSONObject().put("do", what)))) }
 
     val QUESTIONS = listOf("^/chat$", "^/ask$")
 

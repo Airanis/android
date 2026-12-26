@@ -2,6 +2,7 @@ package org.airanis.core
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
@@ -36,6 +37,27 @@ object Push {
 
     fun state(c: Context): State = runCatching { State.valueOf(prefs(c).getString("state", "") ?: "") }.getOrDefault(State.WAITING)
     internal fun setState(c: Context, s: State) = prefs(c).edit().putString("state", s.name).apply()
+
+    // What this phone shows. The store applies it before sending (StoreApi.setPushDevice); the phone too, for what it finds by itself.
+    fun off(c: Context): Set<String> = prefs(c).getStringSet("off", null).orEmpty()
+    fun hidden(c: Context) = prefs(c).getBoolean("hidden", false)
+    /** This phone among the person's devices, blank when it gets no instant notifications. */
+    fun device(c: Context) = prefs(c).getString("device", "").orEmpty()
+    private fun keep(c: Context, off: Set<String>, hidden: Boolean) = prefs(c).edit().putStringSet("off", off).putBoolean("hidden", hidden).apply()
+
+    /** Blocking. */
+    fun choose(c: Context, off: Set<String>, hidden: Boolean) { keep(c, off, hidden); device(c).takeIf { it.isNotEmpty() }?.let { StoreApi.setPushDevice(it, off, hidden) } }
+    /** What was chosen for this phone from another device. */
+    fun learn(c: Context, all: List<StoreApi.PushDevice>) { all.firstOrNull { it.id == device(c) }?.let { keep(c, it.off, it.hidden) } }
+
+    /** Blocking. A phone not known yet comes with its choices; a known one keeps those the store has. */
+    private fun subscribe(c: Context, sub: JSONObject, endpoint: String) {
+        val new = prefs(c).getString("endpoint", "") != endpoint || device(c).isEmpty()
+        sub.put("label", Build.MODEL.orEmpty().take(60))
+        if (new) sub.put("off", org.json.JSONArray(off(c).toList())).put("hidden", hidden(c))
+        val r = Gateway.json(Gateway.request("${Airanis.config.storePath}/push/subscribe").post(Gateway.body(sub)))
+        prefs(c).edit().putString("endpoint", endpoint).putString("device", r.optString("device")).apply()
+    }
 
     fun distributors(c: Context): List<String> = runCatching { UnifiedPush.getDistributors(c) }.getOrDefault(emptyList())
     fun distributor(c: Context): String = runCatching { UnifiedPush.getAckDistributor(c) ?: UnifiedPush.getSavedDistributor(c) }.getOrNull().orEmpty()
@@ -89,7 +111,7 @@ object Push {
                 .post(Gateway.body(JSONObject().put("endpoint", endpoint))))
         } }.start()
         if (!endpoint.startsWith("fcm:")) runCatching { UnifiedPush.unregister(c, INSTANCE) }
-        prefs(c).edit().remove("endpoint").apply()
+        prefs(c).edit().remove("endpoint").remove("device").remove("off").remove("hidden").apply()
         setState(c, State.WAITING)
     }
 
@@ -97,8 +119,7 @@ object Push {
     fun subscribeToken(c: Context, token: String) {
         if (!Auth(c).isSignedIn) return
         Thread {
-            val ok = runCatching { Gateway.json(Gateway.request("${Airanis.config.storePath}/push/subscribe").post(Gateway.body(JSONObject().put("fcm", token)))) }.isSuccess
-            if (ok) prefs(c).edit().putString("endpoint", "fcm:$token").apply()
+            val ok = runCatching { subscribe(c, JSONObject().put("fcm", token), "fcm:$token") }.isSuccess
             setState(c, if (ok) State.ON else State.FAILED)
         }.start()
     }
@@ -110,8 +131,7 @@ object Push {
         val keys = endpoint.pubKeySet ?: run { Log.w(TAG, "endpoint without keys"); setState(c, State.FAILED); return }
         val sub = JSONObject().put("endpoint", endpoint.url).put("keys", JSONObject().put("p256dh", keys.pubKey).put("auth", keys.auth))
         Thread {
-            val ok = runCatching { Gateway.json(Gateway.request("${Airanis.config.storePath}/push/subscribe").post(Gateway.body(sub))) }.isSuccess
-            if (ok) prefs(c).edit().putString("endpoint", endpoint.url).apply()
+            val ok = runCatching { subscribe(c, sub, endpoint.url) }.isSuccess
             setState(c, if (ok) State.ON else State.FAILED)
         }.start()
     }
@@ -134,7 +154,7 @@ object Push {
         }
         when (payload.optString("type")) {
             "notification" -> Notifier.fromDocument(c, payload.optString("id"),
-                JSONObject().put("title", title).put("body", body).put("conversationId", payload.optString("conversationId")))
+                JSONObject().put("title", title).put("body", body).put("conversationId", payload.optString("conversationId")).put("category", payload.optString("category")))
             "message" -> Notifier.message(c, payload.optString("tag").ifBlank { "message" }, title, body)
             "mention" -> mentioned(c)
             "sync" -> Unit

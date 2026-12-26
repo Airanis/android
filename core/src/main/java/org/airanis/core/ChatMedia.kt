@@ -42,6 +42,9 @@ object ChatMedia {
         return f.path
     }
 
+    /** Every file kept here for a conversation. */
+    fun all(c: Context, conversation: String): List<File> = folder(c, conversation).listFiles().orEmpty().filter { it.isFile }.sortedBy { it.lastModified() }
+
     fun delete(c: Context, conversation: String) {
         folder(c, conversation).deleteRecursively(); folder(c, conversation, true).deleteRecursively()
     }

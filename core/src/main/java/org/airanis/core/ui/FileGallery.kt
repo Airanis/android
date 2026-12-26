@@ -321,7 +321,7 @@ internal object FileGallery {
  * [collect] offers the collections of pictures of the server, when it keeps some.
  */
 internal class Selection(private val a: AppCompatActivity, page: LinearLayout, private val vault: Boolean, private val remove: (GalleryFile) -> Unit,
-                         private val toVault: ((GalleryFile) -> Unit)?, private val menu: ((GalleryFile) -> Unit)?, private val collect: Boolean = true, private val changed: () -> Unit) {
+                         private val toVault: ((GalleryFile) -> Unit)?, private val menu: ((GalleryFile) -> Unit)?, private val collect: Boolean = true, private val seal: ((List<GalleryFile>) -> Unit)? = null, private val changed: () -> Unit) {
     val chosen = LinkedHashMap<String, GalleryFile>()
     val marks = mutableListOf<() -> Unit>()
     var on = false; private set
@@ -384,6 +384,7 @@ internal class Selection(private val a: AppCompatActivity, page: LinearLayout, p
                     AddToCollection.ask(a, chosen.values.filter { it.isImage }.map { f -> { Files.Picked(f.fileName, f.type, f.load()) } }) { if (!a.isDestroyed) end() }
                 }
             }
+            if (seal != null) act(R.drawable.airanis_ic_lock, R.string.airanis_seal_do) { seal.invoke(chosen.values.toList()) }
             act(R.drawable.airanis_ic_delete, R.string.airanis_delete, danger = true) { delete() }
             if (menu != null && chosen.size == 1) act(R.drawable.airanis_ic_more, R.string.airanis_select_more) { val f = chosen.values.first(); end(); menu.invoke(f) }
         }, Ui.lp())

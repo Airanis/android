@@ -76,6 +76,31 @@ object StoreApi {
     fun putConversation(owner: String, id: String, data: JSONObject, base: Long?): JSONObject =
         Gateway.json(Gateway.request(conversationPath(owner, id) + if (base == null) "" else "?base=$base").put(Gateway.body(data)))
 
+    fun one(kind: String, id: String): Record = record(Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}")))
+
+    /** Only over version [known] (blank: only when there is none yet); ApiError 409 otherwise. */
+    fun putKnown(kind: String, id: String, data: JSONObject, known: String) {
+        Gateway.json(Gateway.request("$base/entities/${enc(kind)}/${enc(id)}${if (known.isEmpty()) "" else "?known=${enc(known)}"}").put(Gateway.body(data)))
+    }
+
+    // The person's devices and what each is told (the store's devices.py) -------------------------------------------------
+
+    data class PushDevice(val id: String, val label: String, val kind: String, val off: Set<String>, val hidden: Boolean, val browser: Boolean)
+
+    internal fun pushDevices(j: JSONObject): Pair<List<String>, List<PushDevice>> {
+        fun strings(a: org.json.JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+        val a = j.getJSONArray("devices")
+        return strings(j.getJSONArray("types")) to (0 until a.length()).map { a.getJSONObject(it) }.map {
+            PushDevice(it.optString("id"), it.optString("label"), it.optString("kind"), strings(it.optJSONArray("off")).toSet(), it.optBoolean("hidden"), it.optBoolean("browser")) }
+    }
+    fun pushDevices() = pushDevices(Gateway.json(Gateway.request("$base/push/devices")))
+    fun setPushDevice(id: String, off: Set<String>, hidden: Boolean) {
+        Gateway.json(Gateway.request("$base/push/devices/${enc(id)}").put(Gateway.body(JSONObject().put("off", org.json.JSONArray(off.toList())).put("hidden", hidden))))
+    }
+    fun removePushDevice(id: String) { Gateway.json(Gateway.request("$base/push/devices/${enc(id)}").delete()) }
+    /** False when it cannot be reached now. */
+    fun testPushDevice(id: String) = Gateway.json(Gateway.request("$base/push/devices/${enc(id)}/test").post(Gateway.body(JSONObject()))).optBoolean("ok")
+
     /** Without data when it is still version [known]. */
     fun conversation(owner: String, id: String, known: Long): Record = record(Gateway.json(Gateway.request("${conversationPath(owner, id)}?known=$known")))
 
