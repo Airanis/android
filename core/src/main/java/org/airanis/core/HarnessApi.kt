@@ -68,7 +68,7 @@ object HarnessApi {
     fun chat(messages: List<Message>, options: ChatOptions, memories: List<String>, instructions: String,
              conversationId: String = "", assistant: String = "", capture: Boolean = false, files: JSONArray? = null,
              research: Boolean = false, projectId: String = "", command: Commands.Call? = null,
-             onCall: (Call) -> Unit, onEvent: (Event) -> Unit) {
+             onTurn: (String) -> Unit = {}, onCall: (Call) -> Unit, onEvent: (Event) -> Unit) {
         // No server: the phone's own harness answers, with the same events.
         if (Airanis.config.local) {
             KeepAliveService.around(Airanis.context) {
@@ -107,6 +107,7 @@ object HarnessApi {
         // An id for this answer: if the connection drops (network change), the harness finishes it and keeps it.
         val turn = java.util.UUID.randomUUID().toString()
         body.put("turn", turn)
+        onTurn(turn)
         messages.lastOrNull { it.role == "user" }?.images?.takeIf { it.isNotEmpty() }?.let { body.put("images", JSONArray(it)) }
         // A tool called with "/": it runs without the model, on its own files.
         command?.let { body.put("command", it.id).put("creations", JSONArray(it.creations)).put("images", JSONArray(it.images)).put("files", it.files) }
@@ -159,12 +160,18 @@ object HarnessApi {
         recover(turn, received, made, onEvent)
     }
 
+    /** An answer whose reader is gone (the app was closed, another chat opened): read from the server, which finished it
+     *  by itself and keeps it an hour. Blocking; ends early once [wanted] is false. */
+    fun resume(turn: String, wanted: () -> Boolean, onEvent: (Event) -> Unit) =
+        KeepAliveService.around(Airanis.context) { recover(turn, 0, mutableSetOf(), onEvent, wanted) }
+
     /** Reads the kept answer (GET /chat/turns/{id}) every 5 s for up to 10 min, and gives what was missed. */
-    private fun recover(turn: String, already: Int, made: MutableSet<String>, onEvent: (Event) -> Unit) {
+    private fun recover(turn: String, already: Int, made: MutableSet<String>, onEvent: (Event) -> Unit, wanted: () -> Boolean = { true }) {
         onEvent(Event.Status("reconnecting", ""))
         var received = already
         repeat(120) { attempt ->
             if (attempt > 0) Thread.sleep(5_000)
+            if (!wanted()) return
             val state = try { Gateway.json(Gateway.request("$base/chat/turns/${android.net.Uri.encode(turn)}")) }
                 catch (e: ApiError) { if (e.status == 404) { onEvent(Event.Failed("connection lost")); return }; null }
                 catch (e: java.io.IOException) { null }

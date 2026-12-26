@@ -5,6 +5,13 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
 ## Not released yet
 
+### Conversations
+- Fixed: a new chat was kept only once its first answer had ended; the app closed by Android before that lost it. The
+  question is now kept as soon as it is sent, and the answer, which the server finishes by itself, is read when the chat
+  opens again.
+- Fixed: opening another chat during an answer wrote that answer into the chat opened.
+- The app closed by Android in the background opens again on the chat that was there.
+
 ### Getting started
 - First launch: on this phone, with an API key, or with a server. The app proposes the model this phone holds well, or
   checks the key and lets you choose among the provider's models, before the first message.

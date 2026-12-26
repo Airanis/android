@@ -201,6 +201,28 @@ object Outbox {
     }
 }
 
+/** The answers being written: conversation -> the server's id for its answer, to read it later if the app is closed or
+ *  another chat opened before the end ([HarnessApi.resume]). */
+object Answers {
+    private const val KEPT_MS = 2 * 3_600_000L            // the server keeps an answer an hour after its end
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("airanis_answers", Context.MODE_PRIVATE)
+
+    /** [messages]: how many the conversation holds, the question last; changed since, the answer is no longer its own. */
+    fun put(c: Context, conversationId: String, turn: String, messages: Int) {
+        val now = System.currentTimeMillis()
+        val e = prefs(c).edit()
+        for ((k, v) in prefs(c).all) if (now - ((v as? String)?.substringBefore('|')?.toLongOrNull() ?: 0L) > KEPT_MS) e.remove(k)
+        // commit, not apply: the app may be closed at any moment from here.
+        e.putString(conversationId, "$now|$messages|$turn").commit()
+    }
+
+    fun turn(c: Context, conversationId: String, messages: Int): String? =
+        prefs(c).getString(conversationId, null)?.split('|', limit = 3)
+            ?.takeIf { it.size == 3 && it[1].toIntOrNull() == messages && System.currentTimeMillis() - (it[0].toLongOrNull() ?: 0L) < KEPT_MS }?.get(2)
+
+    fun remove(c: Context, conversationId: String) = prefs(c).edit().remove(conversationId).apply()
+}
+
 /** What a chat turn sends besides the messages: in a project, its memory, instructions, tools and thinking. */
 object ChatTurn {
     class Params(val options: ChatOptions, val memories: List<String>, val instructions: String)

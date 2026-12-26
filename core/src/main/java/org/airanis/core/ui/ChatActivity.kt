@@ -333,10 +333,17 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
                 isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true
             }
         })
-        handle(intent)
+        // Closed by Android while in the background: back to the chat that was open.
+        val open = savedInstanceState?.getString(STATE_CONVERSATION)?.let(store::get)
+        if (open != null) { conversation = open; render() } else handle(intent)
         renderDrawer()
         org.airanis.core.CrashLog.showIfAny(this)
         LegalNotice.showOnce(this)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (conversation.messages.isNotEmpty() && !conversation.temporary) outState.putString(STATE_CONVERSATION, conversation.id)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -894,7 +901,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             background = Ui.pressable(c, Ui.oval(Ui.primary(c)))
             setPadding(Ui.dp(c, 9), Ui.dp(c, 9), Ui.dp(c, 9), Ui.dp(c, 9))
             contentDescription = getString(R.string.airanis_send)
-            setOnClickListener { if (isSending()) stop() else sendMessage() }
+            setOnClickListener { if (isSending()) stop(forGood = true) else sendMessage() }
         }
         row.addView(send, LinearLayout.LayoutParams(Ui.dp(c, 40), Ui.dp(c, 40)))
         column.addView(row, Ui.lp())
@@ -1173,6 +1180,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         if (!empty && toEnd) list.scrollToPosition(conversation.messages.size - 1)
         send.setImageResource(if (isSending()) R.drawable.airanis_ic_stop else R.drawable.airanis_ic_send)
         send.contentDescription = getString(if (isSending()) R.string.airanis_stop else R.string.airanis_send)
+        resumeAnswer()
     }
 
     /** The assistant can make one, with its tools (the server's, or the phone's in local mode), for a chat that is kept and led by the model. */
@@ -1503,12 +1511,43 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         answer()
     }
 
-    /** Asks the harness for an answer to the conversation as it is, and streams it into a new message. */
-    private fun answer() {
+    /** Which answer the screen is writing: one that started before belongs to a chat no longer shown, and must not touch
+     *  the one that is. */
+    @Volatile private var answering = 0
+
+    /** The question is kept at once: Android may close the app before the answer ends. (A Regenerate keeps the former
+     *  answer in the store until the new one is there.) */
+    private fun keepQuestion() {
+        if (conversation.temporary || (replaced != null && !Sharing.isShared(this, conversation))) return
+        store.save(conversation)
+        renderDrawer()
+    }
+
+    /** An answer that ended after its chat left the screen: added to the kept copy, if it still waits for one. */
+    private fun keepAside(id: String, questions: Int, m: Message) {
+        val kept = store.get(id) ?: return
+        if (kept.messages.size != questions || kept.messages.last().role != "user") return
+        store.save(kept.copy(messages = kept.messages + m, updatedAt = System.currentTimeMillis()))
+        renderDrawer()
+    }
+
+    /** The answer this chat was waiting for when it left the screen, read from the server. */
+    private fun resumeAnswer() {
+        val last = conversation.messages.lastOrNull() ?: return
+        if (last.role != "user" || last.queued || isSending() || conversation.temporary || Airanis.config.local) return
+        org.airanis.core.Answers.turn(this, conversation.id, conversation.messages.size)?.let { answer(resumed = it) }
+    }
+
+    /** Asks the harness for an answer to the conversation as it is, and streams it into a new message. [resumed]: the
+     *  answer it already began, read instead of asked again. */
+    private fun answer(resumed: String? = null) {
         followAnswer = true
-        // The others see the question at once, not when it is answered.
-        if (!conversation.temporary && Sharing.isShared(this, conversation)) {
-            store.save(conversation)
+        val ticket = ++answering
+        val id = conversation.id
+        val temporary = conversation.temporary
+        val again = replaced != null
+        if (resumed == null) keepQuestion()
+        if (resumed == null && !temporary) {
             lifecycleScope.launch(Dispatchers.IO) { runCatching { store.sync() } }
         }
         val before = conversation.messages
@@ -1523,6 +1562,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val opts = turn.options
         val memories = turn.memories
         val instructions = turn.instructions
+        val project = conversation.projectId
         job = lifecycleScope.launch(Dispatchers.IO) {
             val buffer = StringBuilder()
             val made = mutableListOf<org.airanis.core.Creation>()
@@ -1532,11 +1572,10 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             var sent = ""
             try {
                 val files = runCatching { ConversationFiles.payload(this@ChatActivity, conversation.id) }.getOrNull()
-                val command = told?.let { Commands.call(it.command, before, files, shared) }
-                val research = command == null && researchNext.also { researchNext = false }
-                HarnessApi.chat(history, opts, memories, instructions, conversationId = if (conversation.temporary) "" else conversation.id,
-                    files = files, research = research, projectId = if (conversation.temporary) "" else conversation.projectId.orEmpty(),
-                    command = command, onCall = { call = it }) { event ->
+                val command = if (resumed != null) null else told?.let { Commands.call(it.command, before, files, shared) }
+                val research = resumed == null && command == null && researchNext.also { researchNext = false }
+                val onEvent = handle@{ event: HarnessApi.Event ->
+                    if (ticket != answering) return@handle            // another chat is on screen
                     when (event) {
                         is HarnessApi.Event.Text -> { buffer.append(event.text); update(buffer.toString(), null) }
                         is HarnessApi.Event.Status -> if (event.status == "sent") sent = event.detail else update(buffer.toString(), when (event.status) {
@@ -1552,22 +1591,34 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
                         is HarnessApi.Event.Shown -> { shown += event.widget; showWidgets(shown.toList()) }
                         is HarnessApi.Event.Ask -> asked = event
                         is HarnessApi.Event.Device -> device.run(event.action)
-                        is HarnessApi.Event.Done -> if (!conversation.temporary) org.airanis.core.ContextGauge.save(this@ChatActivity, conversation.id, event.context)
+                        is HarnessApi.Event.Done -> if (!temporary) org.airanis.core.ContextGauge.save(this@ChatActivity, id, event.context)
                         is HarnessApi.Event.Made -> {
                             made += event.creation; showMade(made.toList())
                             // A new version of an Office document: the next request works on it.
                             if (ConversationFiles.wanted(event.creation.filename)) runCatching {
-                                ConversationFiles.add(this@ChatActivity, conversation.id, event.creation.filename,
+                                ConversationFiles.add(this@ChatActivity, id, event.creation.filename,
                                     org.airanis.core.Files.download(event.creation.attachment))
                             }
                         }
                     }
                 }
+                if (resumed != null) HarnessApi.resume(resumed, { ticket == answering && !isDestroyed }, onEvent)
+                else HarnessApi.chat(history, opts, memories, instructions, conversationId = if (temporary) "" else id,
+                    files = files, research = research, projectId = if (temporary) "" else project.orEmpty(), command = command,
+                    onTurn = { if (!temporary && !again) org.airanis.core.Answers.put(this@ChatActivity, id, it, before.size) },
+                    onCall = { call = it }, onEvent = onEvent)
             } catch (e: Exception) {
                 if (call?.isCanceled() != true) failed = e.message ?: e.javaClass.simpleName
             }
             withContext(Dispatchers.Main) {
                 val text = buffer.toString().ifBlank { if (failed != null) getString(R.string.airanis_answer_failed, failed) else "" }
+                if (ticket != answering) {
+                    // Without a server, what was written is all there will be; else the answer is read when the chat opens again.
+                    if (Airanis.config.local && !temporary && !again && (buffer.isNotBlank() || made.isNotEmpty()))
+                        keepAside(id, before.size, Message("assistant", text, creations = made.toList(), tools = called.toList(), widgets = shown.toList(), sent = sent))
+                    return@withContext
+                }
+                org.airanis.core.Answers.remove(this@ChatActivity, id)
                 val msgs = conversation.messages.dropLast(1) + withEarlier(
                     if (text.isBlank() && made.isEmpty() && shown.isEmpty()) null
                     else Message("assistant", text, failed = failed != null && buffer.isBlank(), creations = made.toList(),
@@ -1589,6 +1640,11 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     /** The answer of a mini-app's own tool ("responder"), which leads and filters the conversation itself. */
     private fun answerByTool(r: JSONObject, text: String) {
         followAnswer = true
+        val ticket = ++answering
+        val id = conversation.id
+        val questions = conversation.messages.size
+        val temporary = conversation.temporary
+        keepQuestion()
         conversation = conversation.copy(messages = conversation.messages + Message("assistant", ""))
         adapter.status = getString(R.string.airanis_status_thinking)
         job = lifecycleScope.launch(Dispatchers.IO) {
@@ -1601,6 +1657,10 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             }
             withContext(Dispatchers.Main) {
                 val (answer, widgets) = got.getOrElse { getString(R.string.airanis_answer_failed, it.message ?: it.javaClass.simpleName) to emptyList() }
+                if (ticket != answering) {
+                    if (!temporary) keepAside(id, questions, Message("assistant", answer, failed = got.isFailure, widgets = widgets))
+                    return@withContext
+                }
                 conversation = conversation.copy(messages = conversation.messages.dropLast(1) +
                     Message("assistant", answer, failed = got.isFailure, widgets = widgets), updatedAt = System.currentTimeMillis())
                 adapter.status = ""
@@ -1620,6 +1680,12 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private fun answerHere() {
         answeringHere = true
         followAnswer = true
+        val ticket = ++answering
+        val id = conversation.id
+        val questions = conversation.messages.size
+        val temporary = conversation.temporary
+        val again = replaced != null
+        keepQuestion()
         val history = Sharing.spoken(this, conversation, conversation.messages)
         conversation = conversation.copy(messages = conversation.messages + Message("assistant", ""))
         adapter.status = getString(R.string.airanis_status_thinking)
@@ -1644,6 +1710,10 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             }
             withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
                 val text = buffer.toString().ifBlank { if (failed != null) getString(R.string.airanis_answer_failed, failed) else "" }
+                if (ticket != answering) {
+                    if (!temporary && !again && buffer.isNotBlank()) keepAside(id, questions, Message("assistant", text, local = true))
+                    return@withContext
+                }
                 conversation = conversation.copy(messages = conversation.messages.dropLast(1) +
                     if (text.isBlank()) emptyList() else listOf(Message("assistant", text, failed = failed != null && buffer.isBlank(), local = true)),
                     updatedAt = System.currentTimeMillis())
@@ -1855,7 +1925,11 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         }
     }
 
-    private fun stop() {
+    /** The answer being written stops here. [forGood]: the person stopped it, and what was written stays; else the chat
+     *  leaves the screen, and its answer is read when it opens again ([resumeAnswer]). */
+    private fun stop(forGood: Boolean = false) {
+        if (forGood) org.airanis.core.Answers.remove(this, conversation.id)
+        else { answering++; replaced = null; adapter.status = ""; synchronized(this) { pendingText = null; pendingStatus = null } }
         call?.cancel()
         if (answeringHere) job?.cancel()               // the phone's model: cancelling the coroutine stops it
         job = null
@@ -2644,6 +2718,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         const val EXTRA_HOME = "home"
         const val EXTRA_FROM = "from"
         const val EXTRA_TEMPORARY = "temporary"
+        private const val STATE_CONVERSATION = "conversation"
         const val EXTRA_SHARED_FILES = "shared_files"
         const val EXTRA_SHARED_TEXT = "shared_text"
         const val EXTRA_ASK_PHOTO = "ask_photo"
