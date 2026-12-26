@@ -1,6 +1,7 @@
 package org.airanis.core.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
@@ -181,6 +182,23 @@ internal object ServerAction {
         "share" to R.drawable.airanis_ic_share, "lock" to R.drawable.airanis_ic_lock, "refresh" to R.drawable.airanis_ic_refresh)
     fun icon(name: String) = ICONS[name] ?: R.drawable.airanis_ic_more
 
+    /** One piece of work in progress, or just over. */
+    fun job(c: Context, j: PictureCollections.Job, stop: () -> Unit): View {
+        val state = when (j.state) { "done" -> R.string.airanis_col_done; "failed" -> R.string.airanis_col_failed; "stopped" -> R.string.airanis_col_stopped; else -> 0 }
+        return Ui.group(c, Ui.row(c).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 10), Ui.dp(c, 12))
+            addView(Ui.column(c).apply {
+                addView(Ui.text(c, j.label, Ui.T.BODY, lines = 2))
+                addView(Ui.text(c, listOf(if (state != 0) c.getString(state) else "", j.detail).filter { it.isNotBlank() }.joinToString(" · "), Ui.T.SMALL, if (j.state == "failed") Ui.danger(c) else Ui.muted(c), 4))
+                if (j.state == "running") addView(ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = j.progress == null; progress = j.progress ?: 0 },
+                    Ui.lp().apply { topMargin = Ui.dp(c, 6) })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (j.stop) addView(Ui.iconButton(c, R.drawable.airanis_ic_stop, c.getString(R.string.airanis_stop), 38) { stop() },
+                LinearLayout.LayoutParams(Ui.dp(c, 38), Ui.dp(c, 38)))
+        })
+    }
+
     /** At once when there is nothing to ask nor to warn of. */
     fun run(c: AppCompatActivity, group: String, name: String, action: PictureCollections.Action, done: (PictureCollections.Said) -> Unit) =
         if (action.danger || action.fields.isNotEmpty() || action.hint.isNotBlank()) ask(c, group, name, action, done) else send(c, group, name, action, JSONObject(), {}, done)
@@ -322,19 +340,7 @@ class CollectionActivity : AppCompatActivity() {
         val c = this
         jobs.removeAllViews()
         content?.jobs.orEmpty().forEach { j ->
-            val state = when (j.state) { "done" -> R.string.airanis_col_done; "failed" -> R.string.airanis_col_failed; "stopped" -> R.string.airanis_col_stopped; else -> 0 }
-            jobs.addView(Ui.group(c, Ui.row(c).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 10), Ui.dp(c, 12))
-                addView(Ui.column(c).apply {
-                    addView(Ui.text(c, j.label, Ui.T.BODY, lines = 2))
-                    addView(Ui.text(c, listOf(if (state != 0) getString(state) else "", j.detail).filter { it.isNotBlank() }.joinToString(" · "), Ui.T.SMALL, if (j.state == "failed") Ui.danger(c) else Ui.muted(c), 4))
-                    if (j.state == "running") addView(ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = j.progress == null; progress = j.progress ?: 0 },
-                        Ui.lp().apply { topMargin = Ui.dp(c, 6) })
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (j.stop) addView(Ui.iconButton(c, R.drawable.airanis_ic_stop, getString(R.string.airanis_stop), 38) { does({ PictureCollections.stop(group, name, j.id) }) { toast(it) } },
-                    LinearLayout.LayoutParams(Ui.dp(c, 38), Ui.dp(c, 38)))
-            }), Ui.lp().apply { bottomMargin = Ui.dp(c, 10) })
+            jobs.addView(ServerAction.job(c, j) { does({ PictureCollections.stop(group, name, j.id) }) { toast(it) } }, Ui.lp().apply { bottomMargin = Ui.dp(c, 10) })
         }
     }
 
@@ -399,6 +405,7 @@ class CatalogueActivity : AppCompatActivity() {
     private var look: Job? = null
     /** The pictures stay hidden until asked for, each time: forgotten when the screen is left. */
     private var shown = false
+    private val jobs by lazy { Ui.column(this) }
     private var sheet: Pair<android.app.Dialog, () -> Unit>? = null       // the page open, and what draws its pictures again
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -414,6 +421,7 @@ class CatalogueActivity : AppCompatActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putString("name", name) }
     override fun onResume() { super.onResume(); load() }
+    override fun onPause() { super.onPause(); look?.cancel() }
     override fun onStop() { super.onStop(); if (shown && !isChangingConfigurations) { shown = false; render() } }
     override fun onDestroy() { super.onDestroy(); sheet?.first?.dismiss() }
 
@@ -430,6 +438,32 @@ class CatalogueActivity : AppCompatActivity() {
             if (!l.ready) { content = null; again(l.message, l.unlock); return@launch }
             names = l; name = wanted; content = now ?: PictureCollections.Content(emptyList(), emptyList(), emptyList())
             c.render()
+            follow()
+        }
+    }
+
+    /** While its server works: how far it is; then what it holds now, and how many. */
+    private suspend fun follow() {
+        while (content?.jobs?.any { it.state == "running" } == true) {
+            delay(EVERY)
+            val now = withContext(Dispatchers.IO) { runCatching { PictureCollections.show(group, name) } }.getOrNull() ?: continue
+            if (now.jobs.none { it.state == "running" }) withContext(Dispatchers.IO) { runCatching { PictureCollections.names(group) } }.getOrNull()?.takeIf { it.ready }?.let { names = it }
+            val same = content?.items == now.items && now.jobs.any { it.state == "running" }
+            content = now
+            if (same) works() else render()
+        }
+    }
+
+    private fun works() {
+        jobs.removeAllViews()
+        content?.jobs.orEmpty().forEach { j ->
+            jobs.addView(ServerAction.job(this, j) {
+                lifecycleScope.launch {
+                    val said = withContext(Dispatchers.IO) { runCatching { PictureCollections.stop(group, name, j.id) }.getOrElse { it.message ?: getString(R.string.airanis_unavailable) } }
+                    if (said.isNotBlank()) Notice.makeText(this@CatalogueActivity, said, Toast.LENGTH_LONG).show()
+                    load()
+                }
+            }, Ui.lp().apply { bottomMargin = Ui.dp(this@CatalogueActivity, 10) })
         }
     }
 
@@ -465,10 +499,14 @@ class CatalogueActivity : AppCompatActivity() {
             setPadding(0, 0, 0, Ui.dp(c, 10))
             names.items.forEach { (n, count) -> addView(Ui.chip(c, "$n · $count", n == name) { if (n != name) { name = n; content = null; render(); load() } }) }
         }, Ui.lp())
+        page.addView(jobs, Ui.lp())
+        works()
         if (now.items.isEmpty()) page.addView(AddToCollection.note(c, now.message.ifBlank { getString(R.string.airanis_col_empty) }))
         else name.let { of -> page.addView(FileGallery.view(c, files(of, now.items), listToo = true) { f -> about(of, f.name) }, Ui.lp()) }
         sheet?.takeIf { it.first.isShowing }?.second?.invoke()
     }
+
+    private companion object { const val EVERY = 4000L }
 
     /** The page of one: its pictures, hidden like the others until asked for, its text and its link. */
     private fun about(of: String, id: String) {

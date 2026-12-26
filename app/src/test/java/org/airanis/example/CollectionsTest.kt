@@ -62,6 +62,7 @@ class CollectionsTest {
     private var fixed = false                  // one more server, which fills its own
     private var opens = "/api/house/open"
     private var closed = false                 // opened by a passphrase
+    private var adding = 0                     // looks left while the server of the fixed ones adds something
     private var looks = -1                     // at the work in progress; -1: none started
     private val picture by lazy { ByteArrayOutputStream().also { o -> Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(50, 160, 120)) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray() }
 
@@ -71,6 +72,9 @@ class CollectionsTest {
         path.endsWith("/collections/frame") && closed -> """{"ready":false,"message":"It is closed","items":[],"unlock":{"path":"$opens","label":"The word"}}"""
         path.endsWith("/collections") && fixed -> """{"items":[{"group":"frame","label":"Albums"},{"group":"models","label":"Models","fixed":true}]}"""
         path.endsWith("/collections/models") -> """{"open":"Second","items":[{"name":"First","count":0},{"name":"Second","count":2}]}"""
+        path.endsWith("/models/show") && adding > 0 && "Second" in body -> { val on = --adding > 0
+            JSONObject().put("items", JSONArray("[{\"id\":\"lamp\",\"caption\":\"Old Lamp\"}" + (if (on) "]" else ",{\"id\":\"sea\",\"caption\":\"Sea Style\"}]")))
+                .put("jobs", JSONArray().put(JSONObject().put("id", "a").put("label", "Adding Sea").put("state", if (on) "running" else "done").put("detail", if (on) "10 of 40 MB" else "Added").put("progress", 25))).toString() }
         path.endsWith("/models/show") -> if ("Second" in body) """{"items":[{"id":"lamp","caption":"Old Lamp"},{"id":"sea","caption":"Sea Style"}]}""" else """{"items":[],"message":"None of these yet"}"""
         path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1"}],"items_label":"Made with it","actions":[{"id":"keep:lamp","label":"Keep","icon":"pin"},{"id":"drop:lamp","label":"Throw away","button":"Yes","hint":"Gone for good.","icon":"delete","danger":true}]}"""
         path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
@@ -216,6 +220,14 @@ class CollectionsTest {
         until("told") { ShadowToast.getTextOfLatestToast() == "1 picture added to Sea." }
         val sent = asked.first { it.first == "/frame/add" }.second
         assertTrue("the picture itself", picture.toString(Charsets.ISO_8859_1) in sent && "filename=\"one.png\"" in sent && "image/png" in sent)
+    }
+
+    @Test fun whatTheirServerAddsIsFollowed() {
+        fixed = true; adding = 3
+        val a = Robolectric.buildActivity(CatalogueActivity::class.java, Intent(c, CatalogueActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, "models")).setup().get()
+        until("its work") { "Adding Sea" in texts(a) && "10 of 40 MB" in texts(a) }; shot(a.window.decorView, "16-adding"); assertFalse("Sea Style" in texts(a))
+        until("over, and there") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5)); "Sea Style" in texts(a) && texts(a).any { "Added" in it } }; shot(a.window.decorView, "17-added")
+        val before = asked.size; shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20)); assertEquals("no more looks", before, asked.size); a.finish()
     }
 
     @Test fun everyTabCanBeAskedAgain() {
