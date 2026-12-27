@@ -50,6 +50,8 @@
     <string name="airanis_tools">Strumenti</string>
     <string name="airanis_no_tools">Nessuno strumento su questo server.</string>
     <string name="airanis_unavailable">Non disponibile al momento.</string>
+    <string name="airanis_answer_lost">La connessione si è interrotta prima della risposta. Il server finisce da solo: controlla se è già fatto prima di riprovare.</string>
+    <string name="airanis_not_sent">Nessuna connessione: non è stato inviato nulla.</string>
     <string name="airanis_full_screen">Schermo intero</string>
     <string name="airanis_conversation">Conversazione</string>
     <string name="airanis_rename">Rinomina</string>

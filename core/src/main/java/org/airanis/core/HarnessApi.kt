@@ -201,8 +201,9 @@ object HarnessApi {
      *  for it by touching something (without a server, the others only read). Blocking. */
     fun toolCall(group: String, tool: String, arguments: JSONObject = JSONObject(), files: JSONArray? = null, miniApp: String = "", touched: Boolean = false): Pair<String, List<Widget>> =
         if (Airanis.config.local) LocalMiniApps.run(Airanis.context, group, tool, arguments, touched) else widgetsOf(Gateway.json(Gateway.request("$base/tool_call")
-            .post(Gateway.body(JSONObject().put("group", group).put("tool", tool).put("arguments", arguments)
-                .apply { if (files != null && files.length() > 0) put("files", files); if (miniApp.isNotBlank()) put("source", "miniapp:$miniApp") }))))
+            .post(JSONObject().put("group", group).put("tool", tool).put("arguments", arguments)
+                .apply { if (files != null && files.length() > 0) put("files", files); if (miniApp.isNotBlank()) put("source", "miniapp:$miniApp") }
+                .let { if (touched) Gateway.once(it) else Gateway.body(it) })))
 
     /** One question whose answer is a [widget] (markdown, list, chart…), with these tool groups. Blocking. */
     fun ask(prompt: String, tools: List<String>, widget: String, title: String = "", miniApp: String = ""): Pair<String, List<Widget>> =

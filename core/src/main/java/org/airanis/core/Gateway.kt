@@ -64,5 +64,13 @@ object Gateway {
     }
 
     fun body(json: JSONObject) = json.toString().toRequestBody(JSON)
+    /** A body sent once: the connection lost while waiting for the answer, the HTTP client does not send it again by itself
+     *  (what adds or removes something would be done twice). */
+    fun once(json: JSONObject): okhttp3.RequestBody = body(json).let { b -> object : okhttp3.RequestBody() {
+        override fun contentType() = b.contentType()
+        override fun contentLength() = b.contentLength()
+        override fun isOneShot() = true
+        override fun writeTo(sink: okio.BufferedSink) = b.writeTo(sink)
+    } }
     fun body(json: JSONArray) = json.toString().toRequestBody(JSON)
 }

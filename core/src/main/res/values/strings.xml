@@ -50,6 +50,8 @@
     <string name="airanis_tools">Tools</string>
     <string name="airanis_no_tools">No tools on this server.</string>
     <string name="airanis_unavailable">Not available right now.</string>
+    <string name="airanis_answer_lost">The connection was cut before the answer. The server finishes by itself: look whether it is done before trying again.</string>
+    <string name="airanis_not_sent">No connection: nothing was sent.</string>
     <string name="airanis_full_screen">Full screen</string>
     <string name="airanis_conversation">Conversation</string>
     <string name="airanis_rename">Rename</string>

@@ -47,12 +47,17 @@ class SeveralFilesTest {
     private val before = Airanis.config
     private val sent = java.util.Collections.synchronizedList(mutableListOf<JSONObject>())
 
+    private val once = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+    @Volatile private var lost: java.io.IOException? = null
+
     @Before fun server() {
         FakeKeyStore.install(); forgetFileProvider()
         Airanis.reconfigure(before.copy(gatewayUrl = "https://stand.invalid", local = false))
         val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
             val r = chain.request()
+            if (r.url.encodedPath.endsWith("/tool_call")) once += r.body!!.isOneShot()
             if (r.url.encodedPath.endsWith("/tool_call")) sent += JSONObject(Buffer().also { r.body!!.writeTo(it) }.readUtf8())
+            lost?.let { throw it }
             Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("x")
                 .body("""{"text": "Added", "widgets": []}""".toResponseBody("application/json".toMediaType())).build()
         }.build()
@@ -117,6 +122,20 @@ class SeveralFilesTest {
         assertEquals(listOf("picture 1", "picture 2"), files())
     }
     @Test fun noMoreThanTheServerTakes() { choose(open(several = true), 7); assertEquals(5, files().size) }
+    private fun said(text: Int) = until("said") { c.getString(text) in texts(ShadowDialog.getLatestDialog().window!!.decorView) }
+
+    @Test fun goesOnWithoutTheAppAndIsNotSentTwice() {
+        choose(open(several = true), 2)
+        assertEquals(listOf(true), once)
+        until("held in the foreground") { generateSequence { shadowOf(c as android.app.Application).nextStartedService }
+            .any { it.component?.className == org.airanis.core.KeepAliveService::class.java.name } }
+    }
+    @Test fun aLostAnswerIsNotAFailure() {
+        lost = java.io.IOException("unexpected end of stream"); choose(open(several = true), 2); said(org.airanis.core.R.string.airanis_answer_lost)
+    }
+    @Test fun nothingSentWithoutConnection() {
+        lost = java.net.UnknownHostException("Unable to resolve host"); choose(open(several = true), 2); said(org.airanis.core.R.string.airanis_not_sent)
+    }
     @Test fun oneByDefault() {
         val asked = choose(open(several = false), 1)
         assertFalse(asked.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)); assertEquals(listOf("picture 1"), files())

@@ -721,7 +721,10 @@ class PanelMiniAppActivity : AppCompatActivity() {
         val wait = if (quiet) null else Popup(c).setTitle(a.optString("label"))
             .setMessage(R.string.airanis_status_thinking).setCancelable(false).show()
         lifecycleScope.launch(Dispatchers.IO) {
-            val got = runCatching {
+            var asked = false
+            // Held in the foreground, like an answer of the chat: leaving the app does not cut a tool that takes its time.
+            if (!quiet) org.airanis.core.KeepAliveService.hold(c)
+            val got = try { runCatching {
                 val files = if (uris.isEmpty()) null else JSONArray(uris.map { u ->
                     val name = contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                         if (it.moveToFirst()) it.getString(0) else null
@@ -730,16 +733,20 @@ class PanelMiniAppActivity : AppCompatActivity() {
                     JSONObject().put("name", name).put("type", contentResolver.getType(u).orEmpty())
                         .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
                 })
+                asked = true
                 HarnessApi.toolCall(group, tool, args, files, miniApp = id, touched = true)
-            }
+            } } finally { if (!quiet) org.airanis.core.KeepAliveService.release(c) }
+            // No answer is not a failure: the server finishes what it received.
+            val cut = got.exceptionOrNull()?.takeIf { asked && it is java.io.IOException }?.let {
+                getString(if (it is java.net.UnknownHostException || it is java.net.ConnectException) R.string.airanis_not_sent else R.string.airanis_answer_lost) }
             withContext(Dispatchers.Main) {
                 wait?.dismiss()
                 if (quiet) {
                     if (got.isSuccess) refresh(shown().filter(::callable))
-                    else Notice.makeText(c, got.exceptionOrNull()?.message ?: getString(R.string.airanis_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+                    else Notice.makeText(c, cut ?: got.exceptionOrNull()?.message ?: getString(R.string.airanis_unavailable), android.widget.Toast.LENGTH_SHORT).show()
                     return@withContext
                 }
-                val (text, widgets) = got.getOrElse { (it.message ?: getString(R.string.airanis_unavailable)) to emptyList() }
+                val (text, widgets) = got.getOrElse { (cut ?: it.message ?: getString(R.string.airanis_unavailable)) to emptyList() }
                 val body = Ui.column(c).apply {
                     setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0)
                     if (widgets.isEmpty()) addView(Widgets.view(c, Widget("", "markdown", "", JSONObject().put("text", text))), Ui.lp())
@@ -749,7 +756,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
                 Popup(c).setTitle(a.optString("label"))
                     .setView(android.widget.ScrollView(c).apply { addView(body) })
                     .setPositiveButton(android.R.string.ok, null).show()
-                if (got.isSuccess) refresh(shown().filter(::callable))
+                if (got.isSuccess || cut != null) refresh(shown().filter(::callable))
             }
         }
     }

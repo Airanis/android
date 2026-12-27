@@ -50,6 +50,8 @@
     <string name="airanis_tools">Werkzeuge</string>
     <string name="airanis_no_tools">Keine Werkzeuge auf diesem Server.</string>
     <string name="airanis_unavailable">Gerade nicht verfügbar.</string>
+    <string name="airanis_answer_lost">Die Verbindung brach vor der Antwort ab. Der Server macht allein weiter: Sieh nach, ob es erledigt ist, bevor du es noch einmal versuchst.</string>
+    <string name="airanis_not_sent">Keine Verbindung: Es wurde nichts gesendet.</string>
     <string name="airanis_full_screen">Vollbild</string>
     <string name="airanis_conversation">Unterhaltung</string>
     <string name="airanis_rename">Umbenennen</string>

@@ -50,6 +50,8 @@
     <string name="airanis_tools">Herramientas</string>
     <string name="airanis_no_tools">No hay herramientas en este servidor.</string>
     <string name="airanis_unavailable">No disponible en este momento.</string>
+    <string name="airanis_answer_lost">La conexión se cortó antes de la respuesta. El servidor termina por sí solo: comprueba si ya está hecho antes de repetir.</string>
+    <string name="airanis_not_sent">Sin conexión: no se ha enviado nada.</string>
     <string name="airanis_full_screen">Pantalla completa</string>
     <string name="airanis_conversation">Conversación</string>
     <string name="airanis_rename">Cambiar nombre</string>
