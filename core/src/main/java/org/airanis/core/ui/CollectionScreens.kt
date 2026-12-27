@@ -502,11 +502,33 @@ class CatalogueActivity : AppCompatActivity() {
         page.addView(jobs, Ui.lp())
         works()
         if (now.items.isEmpty()) page.addView(AddToCollection.note(c, now.message.ifBlank { getString(R.string.airanis_col_empty) }))
-        else name.let { of -> page.addView(FileGallery.view(c, files(of, now.items), listToo = true) { f -> about(of, f.name) }, Ui.lp()) }
+        else name.let { of -> now.items.groupBy { it.section }.forEach { (title, some) ->
+            if (title.isEmpty() || fold(title, some.size, "$of:$title")) page.addView(FileGallery.view(c, files(of, some), listToo = true) { f -> about(of, f.name) }, Ui.lp())
+        } }
         sheet?.takeIf { it.first.isShowing }?.second?.invoke()
     }
 
-    private companion object { const val EVERY = 4000L }
+    /** The title some are folded under, with how many there are; true when unfolded. */
+    private fun fold(title: String, count: Int, key: String): Boolean {
+        val c = this
+        val open = key in unfolded
+        page.addView(Ui.row(c).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = Ui.dp(c, 52)
+            addView(Ui.text(c, "$title · $count", Ui.T.HEADLINE, Ui.fg(c)).apply { setPadding(Ui.dp(c, 6), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Ui.text(c, if (open) "−" else "+", Ui.T.HEADLINE, Ui.fg(c)).apply { setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 10), 0) })
+            contentDescription = getString(if (open) R.string.airanis_fold else R.string.airanis_unfold, "$title · $count")
+            background = Ui.ripple()
+            setOnClickListener { if (open) unfolded -= key else unfolded += key; render() }
+        }, Ui.lp())
+        return open
+    }
+
+    private companion object {
+        const val EVERY = 4000L
+        /** The titles unfolded: they stay so while the app runs. */
+        val unfolded = mutableSetOf<String>()
+    }
 
     /** The page of one: its pictures, hidden like the others until asked for, its text and its link. */
     private fun about(of: String, id: String) {

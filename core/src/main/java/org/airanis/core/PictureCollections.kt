@@ -19,7 +19,7 @@ object PictureCollections {
     /** What opens a closed one: a passphrase, sent to [path] of the gateway, never to the harness. */
     data class Unlock(val path: String, val label: String)
     data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>, val unlock: Unlock? = null, val open: String = "")
-    data class Item(val id: String, val caption: String)
+    data class Item(val id: String, val caption: String, val section: String = "")
     data class Field(val id: String, val label: String, val type: String, val value: String, val hint: String, val options: List<Pair<String, String>>)
     data class Action(val id: String, val label: String, val hint: String, val button: String, val danger: Boolean, val fields: List<Field>, val icon: String = "")
     /** [name]: the collection to show now when it changed (renamed, copied), "" when it is no more; else null. */
@@ -69,7 +69,7 @@ object PictureCollections {
     fun unlock(u: Unlock, secret: String) { Gateway.json(Gateway.request(u.path).post(Gateway.body(JSONObject().put("secret", secret)))) }
 
     fun show(group: String, name: String): Content = Gateway.json(at(group, "/show?name=${Uri.encode(name)}")).let { j ->
-        Content(j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption")) },
+        Content(j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption"), it.optString("section")) },
             actions(j),
             j.optJSONArray("jobs").objects().map { Job(it.optString("id"), it.optString("label"), it.optString("state"), it.optString("detail"),
                 if (it.isNull("progress")) null else it.optInt("progress"), it.optBoolean("stop")) }, j.optString("message"))

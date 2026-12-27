@@ -8,6 +8,7 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 ### Languages, accessibility, camera and screen
 - Library: a button at the end of the tabs asks the server again for what the open tab shows.
 - Library: what a catalogue's server is adding is followed in its tab, until it is there.
+- Library: a catalogue whose server sorts it comes under titles, folded, each with how many it holds.
 - German, Spanish and Italian, beside English and French: the screens, what the app tells the model, the phone's own model and
   its examples. Settings, Appearance: the language of the app (Android 13 and later; the phone's before).
 - During a voice conversation, show the assistant the camera or the screen. Only the last few pictures go, with your words, to a

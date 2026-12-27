@@ -59,6 +59,7 @@ class CollectionsTest {
     private val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private val captions = linkedMapOf("p1.png" to "")
     private var gone = false                   // a server without collections
+    private var titled = false                 // sorted by their server
     private var fixed = false                  // one more server, which fills its own
     private var opens = "/api/house/open"
     private var closed = false                 // opened by a passphrase
@@ -75,6 +76,7 @@ class CollectionsTest {
         path.endsWith("/models/show") && adding > 0 && "Second" in body -> { val on = --adding > 0
             JSONObject().put("items", JSONArray("[{\"id\":\"lamp\",\"caption\":\"Old Lamp\"}" + (if (on) "]" else ",{\"id\":\"sea\",\"caption\":\"Sea Style\"}]")))
                 .put("jobs", JSONArray().put(JSONObject().put("id", "a").put("label", "Adding Sea").put("state", if (on) "running" else "done").put("detail", if (on) "10 of 40 MB" else "Added").put("progress", 25))).toString() }
+        path.endsWith("/models/show") && titled -> """{"items":[{"id":"lamp","caption":"Old Lamp","section":"Light"},{"id":"neon","caption":"Neon","section":"Light"},{"id":"sea","caption":"Sea Style","section":"Sea"}]}"""
         path.endsWith("/models/show") -> if ("Second" in body) """{"items":[{"id":"lamp","caption":"Old Lamp"},{"id":"sea","caption":"Sea Style"}]}""" else """{"items":[],"message":"None of these yet"}"""
         path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1"}],"items_label":"Made with it","actions":[{"id":"keep:lamp","label":"Keep","icon":"pin"},{"id":"drop:lamp","label":"Throw away","button":"Yes","hint":"Gone for good.","icon":"delete","danger":true}]}"""
         path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
@@ -228,6 +230,17 @@ class CollectionsTest {
         until("its work") { "Adding Sea" in texts(a) && "10 of 40 MB" in texts(a) }; shot(a.window.decorView, "16-adding"); assertFalse("Sea Style" in texts(a))
         until("over, and there") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5)); "Sea Style" in texts(a) && texts(a).any { "Added" in it } }; shot(a.window.decorView, "17-added")
         val before = asked.size; shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20)); assertEquals("no more looks", before, asked.size); a.finish()
+    }
+
+    @Test fun thoseSortedAreFoldedUnderTheirTitles() {
+        fixed = true; titled = true
+        fun screen() = Robolectric.buildActivity(CatalogueActivity::class.java, Intent(c, CatalogueActivity::class.java).putExtra(CollectionsActivity.EXTRA_GROUP, "models")).setup().get()
+        val a = screen(); val root = a.window.decorView
+        until("the titles") { "Light · 2" in texts(a) && "Sea · 1" in texts(a) }; shot(root, "18-folded"); assertFalse("Old Lamp" in texts(a))
+        find(root, "Light · 2").performClick(); until("unfolded") { "Old Lamp" in texts(a) && "Neon" in texts(a) }; shot(root, "19-unfolded"); assertFalse("Sea Style" in texts(a))
+        assertTrue(all(root).any { it.contentDescription == "Fold Light · 2" }); a.finish()
+        val b = screen(); until("as it was left") { "Old Lamp" in texts(b) && "Sea Style" !in texts(b) }
+        find(b.window.decorView, "Light · 2").performClick(); until("folded") { "Old Lamp" !in texts(b) }; b.finish()
     }
 
     @Test fun everyTabCanBeAskedAgain() {
