@@ -14,6 +14,7 @@ import org.airanis.core.Commands
 import org.airanis.core.ConversationStore
 import org.airanis.core.Creation
 import org.airanis.core.Gateway
+import org.airanis.core.Mentions
 import org.airanis.core.Message
 import org.airanis.core.TokenVault
 import org.json.JSONArray
@@ -66,6 +67,31 @@ class CommandsTest {
         assertNull(Commands.named("/etc/hosts", all)); assertNull(Commands.named("/edit", all)); assertNull(Commands.named("a /enlarge", all))
     }
 
+    private val things = JSONObject("""{"items": [
+        {"text": "sea_mist:0.8", "text_more": "sea_mist:0.6", "title": "Mist at sea", "detail": "Style 0.8", "words": "fog"},
+        {"text": "misty_wood:0.7", "title": "Forest"}, {"text": "lamp:1", "title": "Old lamp", "words": "l4mp"}, {"text": "not this"}]}""")
+
+    @Test fun thingsNamedInAMessage() {
+        val all = Mentions.parse(things)
+        assertEquals(3, all.size)
+        assertEquals(Mentions.Typed(7, "style", "se"), Mentions.typed("A boat #Style:se"))
+        assertNull(Mentions.typed("#style:s")); assertNull(Mentions.typed("a#style:sea")); assertNull(Mentions.typed("#style:sea_mist:0.8")); assertNull(Mentions.typed("#style:sea "))
+        assertEquals(listOf("Forest", "Mist at sea"), Mentions.matching("MIS", all).map { it.title })      // the names that begin with it first
+        assertEquals(listOf("Old lamp"), Mentions.matching("l4", all).map { it.title })
+        assertEquals("#style:sea_mist:0.8 ", Mentions.written("style", all[0], "A boat "))
+        assertEquals("#style:sea_mist:0.6 ", Mentions.written("style", all[0], "#style:lamp:1 and "))
+    }
+
+    @Test fun aThingChosenIsWritten() {
+        server()
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        fun field() = views(a.window.decorView).filterIsInstance<EditText>().first { it.maxLines == 6 }
+        fun line(text: String) = views(a.window.decorView).filterIsInstance<TextView>().firstOrNull { it !is EditText && text in it.text && generateSequence(it as View) { v -> v.parent as? View }.all { v -> v.visibility == View.VISIBLE } }
+        until("the things") { field().setText(""); field().append("A boat #style:se"); line("Mist at sea") != null }
+        (line("Mist at sea")!!.parent as View).performClick()
+        assertEquals("A boat #style:sea_mist:0.8 ", field().text.toString()); assertNull(line("Mist at sea")); assertTrue(asked.isEmpty())
+    }
+
     @Test fun theLatestFileThatSuits() {
         val photo = File(app.cacheDir, "p.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         val talk = listOf(made("old", "image/png"), Message("user", "look", media = listOf(photo.path)), made("song", "audio/mpeg"))
@@ -97,6 +123,8 @@ class CommandsTest {
             val r = chain.request(); val path = r.url.encodedPath
             val body = when {
                 path.endsWith("/commands") -> listed.toString()
+                path.endsWith("/collections") -> """{"items": [{"group": "studio", "label": "Styles", "fixed": true, "mention": "style"}]}"""
+                path.endsWith("/mentions") -> things.toString()
                 path.endsWith("/chat") -> {
                     asked += JSONObject(okio.Buffer().also { r.body!!.writeTo(it) }.readUtf8())
                     listOf(JSONObject().put("creation", JSONObject().put("id", "made-${asked.size}").put("title", "Picture ${asked.size}").put("filename", "p.png").put("type", "image/png").put("attachment", "x")),

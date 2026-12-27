@@ -50,6 +50,7 @@ import org.airanis.core.AssistantSettings
 import org.airanis.core.MessageStore
 import org.airanis.core.ChatOptions
 import org.airanis.core.Commands
+import org.airanis.core.Mentions
 import org.airanis.core.Conversation
 import org.airanis.core.ConversationStore
 import org.airanis.core.HarnessApi
@@ -499,6 +500,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private fun suggestCommands() {
         if (!::commandLine.isInitialized) return
         val text = input.text.toString()
+        if (suggestThings(text)) return
         val typed = text.trimStart().startsWith("/") && mayCommand()
         val all = if (typed) Commands.list() else emptyList()
         if (all == null && !commandsAsked) {
@@ -522,6 +524,38 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         commandLine.visibility = if (c == null || found.isNotEmpty()) View.GONE else View.VISIBLE
         if (c != null) commandLine.text = expected(c)
     }
+
+    /** "#word:" and two letters: what a tool server lets a message name ([Mentions]). True: something is offered. */
+    private fun suggestThings(text: String): Boolean {
+        val cursor = input.selectionStart.coerceIn(0, text.length)
+        val typed = Mentions.typed(text.substring(0, cursor))?.takeIf { mayCommand() } ?: return false
+        val all = Mentions.list()
+        if (all == null) {
+            if (!thingsAsked) {
+                thingsAsked = true
+                lifecycleScope.launch(Dispatchers.IO) { Mentions.load(); withContext(Dispatchers.Main) { thingsAsked = false; suggestCommands() } }
+            }
+            return false
+        }
+        val found = Mentions.matching(typed.letters, all[typed.word].orEmpty()).take(30)
+        if (found.isEmpty()) return false
+        commandsList.removeAllViews()
+        for (x in found) commandsList.addView(Ui.column(this).apply {
+            setPadding(Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8), Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8))
+            background = Ui.pressable(this@ChatActivity, Ui.round(Ui.surface(this@ChatActivity), 10f, this@ChatActivity))
+            addView(Ui.text(this@ChatActivity, x.title.ifBlank { x.text }, Ui.T.BODY, Ui.fg(this@ChatActivity), 1))
+            if (x.detail.isNotBlank()) addView(Ui.text(this@ChatActivity, x.detail, Ui.T.SMALL, Ui.muted(this@ChatActivity), 1))
+            setOnClickListener {
+                val start = text.substring(0, typed.at); val rest = text.substring(cursor).trimStart()
+                val said = Mentions.written(typed.word, x, start + rest)
+                input.setText(start + said + rest); input.setSelection(start.length + said.length)
+            }
+        }, Ui.lp())
+        commandsScroll.visibility = View.VISIBLE
+        commandLine.visibility = View.GONE
+        return true
+    }
+    private var thingsAsked = false
 
     private fun expected(c: Commands.Command): String {
         val lines = mutableListOf(listOfNotNull(c.title, c.text?.let { it.description.ifBlank { it.name } }).joinToString(" · "))
