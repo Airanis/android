@@ -820,6 +820,9 @@
     <string name="airanis_capture_delete_confirm">Supprimer cette capture, son son et sa transcription ?</string>
     <string name="airanis_capture_chat_intro">Voici l\'enregistrement « %1$s » (%2$s).</string>
     <string name="airanis_capture_summary_prompt">Tu résumes la transcription d\'un enregistrement (réunion, mémo vocal, conférence, sortie) dans la langue de la transcription. Donne les points clés en puces, puis s\'il y en a : décisions, actions à faire (qui, quoi, quand), questions ouvertes. Reste fidèle au texte, n\'invente rien.</string>
+    <string name="airanis_capture_consent_title">Enregistrer une réunion</string>
+    <string name="airanis_capture_consent_message">Avant de commencer, assurez-vous que chaque participant connaît et accepte cet enregistrement.</string>
+    <string name="airanis_capture_consent_confirm">Tout le monde est d\'accord</string>
     <string name="airanis_local_model">Modèle sur le téléphone</string>
     <string name="airanis_local_ready">Prêt</string>
     <string name="airanis_local_when">Quand il répond</string>

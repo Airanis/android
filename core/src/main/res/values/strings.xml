@@ -818,6 +818,9 @@
     <string name="airanis_capture_delete_confirm">Delete this capture, its sound and its transcript?</string>
     <string name="airanis_capture_chat_intro">Here is the recording "%1$s" (%2$s).</string>
     <string name="airanis_capture_summary_prompt">You summarise the transcript of a recording (meeting, voice note, talk, outing) in the language of the transcript. Give the key points as bullets, then, if there are any: decisions, things to do (who, what, when), open questions. Stay faithful to the text; invent nothing.</string>
+    <string name="airanis_capture_consent_title">Record a meeting</string>
+    <string name="airanis_capture_consent_message">Make sure every participant knows about and agrees to this recording before starting it.</string>
+    <string name="airanis_capture_consent_confirm">Everyone agrees</string>
     <string name="airanis_local_model">Model on the phone</string>
     <string name="airanis_local_ready">Ready</string>
     <string name="airanis_local_when">When it answers</string>

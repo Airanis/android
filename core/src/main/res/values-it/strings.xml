@@ -826,6 +826,9 @@
     <string name="airanis_capture_delete_confirm">Eliminare questa registrazione, con l\'audio e la trascrizione?</string>
     <string name="airanis_capture_chat_intro">Ecco la registrazione “%1$s” (%2$s).</string>
     <string name="airanis_capture_summary_prompt">Riassumi la trascrizione di una registrazione (riunione, nota vocale, intervento, uscita) nella lingua della trascrizione. Dai i punti chiave in un elenco e poi, se ci sono: decisioni, cose da fare (chi, cosa, quando), domande aperte. Resta fedele al testo; non inventare niente.</string>
+    <string name="airanis_capture_consent_title">Registrare una riunione</string>
+    <string name="airanis_capture_consent_message">Prima di iniziare, assicurati che tutti i partecipanti sappiano di questa registrazione e la accettino.</string>
+    <string name="airanis_capture_consent_confirm">Tutti sono d\'accordo</string>
     <string name="airanis_local_model">Modello sul telefono</string>
     <string name="airanis_local_ready">Pronto</string>
     <string name="airanis_local_when">Quando risponde</string>

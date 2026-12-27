@@ -826,6 +826,9 @@
     <string name="airanis_capture_delete_confirm">Diese Aufnahme mit Ton und Mitschrift löschen?</string>
     <string name="airanis_capture_chat_intro">Hier ist die Aufnahme „%1$s“ (%2$s).</string>
     <string name="airanis_capture_summary_prompt">Du fasst die Mitschrift einer Aufnahme (Besprechung, Sprachnotiz, Vortrag, Ausflug) in der Sprache der Mitschrift zusammen. Nenne die wichtigsten Punkte als Aufzählung und dann, falls vorhanden: Entscheidungen, Aufgaben (wer, was, wann), offene Fragen. Bleib dem Text treu; erfinde nichts.</string>
+    <string name="airanis_capture_consent_title">Eine Besprechung aufnehmen</string>
+    <string name="airanis_capture_consent_message">Vergewissere dich vor dem Start, dass alle Teilnehmenden von dieser Aufnahme wissen und ihr zustimmen.</string>
+    <string name="airanis_capture_consent_confirm">Alle sind einverstanden</string>
     <string name="airanis_local_model">Modell auf dem Telefon</string>
     <string name="airanis_local_ready">Bereit</string>
     <string name="airanis_local_when">Wann es antwortet</string>

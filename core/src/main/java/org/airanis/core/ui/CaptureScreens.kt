@@ -43,7 +43,7 @@ class CapturesActivity : AppCompatActivity() {
     private var shown: String? = null                  // a capture's page, or the list
     private val changed: () -> Unit = { runOnUiThread { render() } }
 
-    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) CaptureService.start(this) }
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) startRecording() }
     private val pickAudio = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { u -> import(u, false) } }
     private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { u -> import(u, true) } }
 
@@ -96,8 +96,7 @@ class CapturesActivity : AppCompatActivity() {
             if (recording != null) Ui.listRow(c, getString(R.string.airanis_capture_stop), getString(R.string.airanis_capture_recording_hint), Ui.danger(c)) {
                 CaptureService.stop(c)
             } else Ui.listRow(c, getString(R.string.airanis_capture_record), getString(R.string.airanis_capture_record_hint)) {
-                if (ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) CaptureService.start(c)
-                else askMic.launch(Manifest.permission.RECORD_AUDIO)
+                confirmRecording()
             },
             Ui.listRow(c, getString(R.string.airanis_capture_import_audio)) { pickAudio.launch(arrayOf("audio/*")) },
             Ui.listRow(c, getString(R.string.airanis_capture_import_video)) { pickVideo.launch(arrayOf("video/*")) }), Ui.lp())
@@ -115,6 +114,18 @@ class CapturesActivity : AppCompatActivity() {
                 .filter { it.isNotBlank() }.joinToString(" · ")) { shown = k.id; render() }
         }.toTypedArray()), Ui.lp())
     }
+
+    /** A visible acknowledgement on every recording: the phone must not make it easy to record a meeting silently. */
+    private fun confirmRecording() = AlertDialog.Builder(this)
+        .setTitle(R.string.airanis_capture_consent_title)
+        .setMessage(R.string.airanis_capture_consent_message)
+        .setNegativeButton(android.R.string.cancel, null)
+        .setPositiveButton(R.string.airanis_capture_consent_confirm) { _, _ ->
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording()
+            else askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }.show()
+
+    private fun startRecording() = CaptureService.start(this)
 
     private fun import(uri: Uri, video: Boolean) {
         val name = runCatching { Files.read(this, uri).name }.getOrNull()?.substringBeforeLast('.') ?: getString(R.string.airanis_captures)
