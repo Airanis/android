@@ -194,6 +194,14 @@ object Ui {
             layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp))
         }
 
+    /** The same with a drawing of its own (a mini-app's action); its name shows on a long press. */
+    fun iconButton(c: Context, icon: Drawable, description: CharSequence, sizeDp: Int = 44, onClick: () -> Unit): View =
+        iconButton(c, R.drawable.airanis_ic_apps, description, sizeDp, onClick).apply {
+            ((this as FrameLayout).getChildAt(0) as ImageView).apply { clearColorFilter(); setImageDrawable(icon.apply { setTint(fg(c)) }) }
+            minimumWidth = dp(c, sizeDp); minimumHeight = dp(c, sizeDp)     // a line that wraps does not read the layout size
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, description)
+        }
+
     class Action(val iconRes: Int, val description: CharSequence, val onClick: () -> Unit)
 
     /** Top bar: round button on the left (back by default), centred serif title, up to three actions on the right. */

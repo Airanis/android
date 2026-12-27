@@ -443,6 +443,8 @@ the tools the model used). Native mini-apps stay visible only if the catalog lis
 - **Actions**: `"actions": [{"label", "tool", "args", "fields": [{"param", "label", "hint", "lines", "choices"}],
   "file": "mime types"}]` (on the mini-app or a page) ask what the tool needs, then call it; a choice is a string or
   `{"label", "value"}` (any JSON value); `file` asks for a file, sent as the tool's `files` (`"several": true`: up to 5).
+  `"iconPath"` (24×24 path) draws a round button instead of its label, `"row": "Add"` puts those buttons on one line after that
+  word, `"under": "<block id>"` places the action under that block's search field.
 - `markdown` may have an `image` (shown above the text, a cover); a `chart` may be `invert`ed (a depth). URLs starting
   with `/` are gateway paths, loaded with the person's sign-in.
 

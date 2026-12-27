@@ -136,6 +136,22 @@ class SeveralFilesTest {
     @Test fun nothingSentWithoutConnection() {
         lost = java.net.UnknownHostException("Unable to resolve host"); choose(open(several = true), 2); said(org.airanis.core.R.string.airanis_not_sent)
     }
+    @Test fun drawnActionsShareALineUnderTheSearch() {
+        fun act(label: String, more: String) = """{"label": "$label", "prompt": "x", "row": "Add", "under": "find"$more}"""
+        val config = """{"blocks": [{"id": "find", "tool": "cellar.find", "refresh": "manual", "search": {"param": "q", "hint": "Search here"}}],
+            "actions": [${act("Camera", ", \"iconPath\": \"M3,5h2v14H3z\"")}, ${act("By hand", ", \"iconPath\": \"M7,5h1v14H7z\"")}, ${act("Broken", ", \"iconPath\": \"nothing\"")}, {"label": "Plain", "prompt": "x"}]}"""
+        val a = Robolectric.buildActivity(PanelMiniAppActivity::class.java, Intent(c, PanelMiniAppActivity::class.java)
+            .putExtra("id", "cellar").putExtra("title", "Cellar").putExtra("config", config)).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val views = all(a.window.decorView)
+        fun top(v: View) = IntArray(2).also(v::getLocationInWindow)[1]
+        val camera = views.first { it.contentDescription == "Camera" && it.hasOnClickListeners() }
+        val hand = views.first { it.contentDescription == "By hand" && it.hasOnClickListeners() }
+        val field = views.first { it is android.widget.EditText }
+        assertEquals(top(camera), top(hand)); assertTrue(top(camera) > top(field)); assertTrue(top(find(a.window.decorView, "Plain")) < top(field))
+        val finger = (44 * c.resources.displayMetrics.density).toInt(); assertTrue(camera.width >= finger && camera.height >= finger)
+        assertEquals("Camera", camera.tooltipText); assertFalse("Camera" in texts(a)); assertTrue("Add" in texts(a)); assertTrue("Broken" in texts(a))
+    }
     @Test fun oneByDefault() {
         val asked = choose(open(several = false), 1)
         assertFalse(asked.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)); assertEquals(listOf("picture 1"), files())

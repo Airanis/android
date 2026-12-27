@@ -72,6 +72,8 @@ import java.security.MessageDigest
  * shows what it answers and refreshes the blocks shown ("quiet": true, only refreshes them:
  * a mark put or taken off, that the page itself shows). To import, create, add… With
  * "prompt" instead of "tool": the mini-app's chat opens with that text, {param} replaced by the fields typed.
+ * With "iconPath" (24×24), a round button (its label on a long press); those of the same "row": str share a line that
+ * starts with that word. "under": a block's id puts the action under that block's title and search field.
  *
  * Chat: the button at the top right (and the question chips) start a chat that keeps the mini-app's instructions and
  * tool groups (ChatActivity.discuss); on a page, the page's "chat" adds its own context (the book shown…) to the
@@ -413,10 +415,29 @@ class PanelMiniAppActivity : AppCompatActivity() {
         }
     }
 
+    /** Buttons of actions: those with a drawing on lines (one by "row"), the others as chips. */
+    private fun showActions(acts: List<JSONObject>) {
+        val c = this
+        val drawn = acts.mapNotNull { a -> a.optString("iconPath").takeIf { it.matches(Regex("[Mm][\\d\\s.,a-zA-Z-]+")) }
+            ?.let { p -> runCatching { PathIcon(p) }.getOrNull() }?.let { a to it } }
+        drawn.groupBy { (a, _) -> a.optString("row") }.forEach { (word, items) ->
+            page.addView(FlowLayout(c).apply {
+                if (word.isNotBlank()) addView(Ui.text(c, fill(word), Ui.T.BODY, Ui.muted(c)).apply {
+                    gravity = Gravity.CENTER_VERTICAL; minHeight = Ui.dp(c, 44); setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0) }, Ui.lp(-2))
+                items.forEach { (a, icon) -> addView(Ui.iconButton(c, icon, a.optString("label").ifBlank { a.optString("tool") }) { action(a) }) }
+            }, Ui.lp().apply { bottomMargin = Ui.dp(c, 6) })
+        }
+        val plain = acts - drawn.map { it.first }.toSet()
+        if (plain.isNotEmpty()) page.addView(FlowLayout(c).apply {
+            plain.forEach { a -> addView(Ui.chip(c, a.optString("label").ifBlank { a.optString("tool") }, false) { action(a) }) }
+        }, Ui.lp().apply { bottomMargin = Ui.dp(c, 6) })
+    }
+
     private fun build() {
         val c = this
         page.removeAllViews()
         holders.clear()
+        var placed = emptyMap<String, List<JSONObject>>()
         if (tabs.size > 1) page.addView(android.widget.HorizontalScrollView(c).apply {
             isHorizontalScrollBarEnabled = false
             addView(Ui.row(c).apply {
@@ -443,9 +464,10 @@ class PanelMiniAppActivity : AppCompatActivity() {
         (tab?.optJSONArray("actions") ?: config.optJSONArray("actions"))?.let { list ->
             val acts = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
                 .filter { (it.optString("tool").contains('.') || it.optString("prompt").isNotBlank()) && forMe(it) }
-            if (acts.isNotEmpty()) page.addView(FlowLayout(c).apply {
-                acts.forEach { a -> addView(Ui.chip(c, a.optString("label").ifBlank { a.optString("tool") }, false) { action(a) }) }
-            }, Ui.lp().apply { bottomMargin = Ui.dp(c, 6) })
+            val ids = shown().map { it.optString("id") }
+            val (under, above) = acts.partition { it.optString("under").let { u -> u.isNotBlank() && u in ids } }
+            showActions(above)
+            placed = under.groupBy { it.optString("under") }
         }
         for (b in shown()) {
             val key = b.optString("id")
@@ -456,6 +478,7 @@ class PanelMiniAppActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams(Ui.dp(c, 32), Ui.dp(c, 32)))
             }, Ui.lp())
             b.optJSONObject("search")?.let { s -> page.addView(searchField(b, s), Ui.lp().apply { bottomMargin = Ui.dp(c, 8) }) }
+            placed[key]?.let(::showActions)
             val holder = Ui.column(c)
             holders[key] = holder
             page.addView(holder, Ui.lp())
