@@ -719,6 +719,7 @@
     <string name="airanis_indicators">Anzeigen</string>
     <string name="airanis_sync">Synchronisierung</string>
     <string name="airanis_sync_now">Jetzt synchronisieren</string>
+    <string name="airanis_sync_busy">Wird synchronisiert…</string>
     <string name="airanis_sync_offline">Kein Netz</string>
     <string name="airanis_sync_error">Die letzte Synchronisierung ist fehlgeschlagen</string>
     <string name="airanis_sync_ok">Aktuell (%1$s)</string>

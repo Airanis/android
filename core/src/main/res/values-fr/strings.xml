@@ -713,6 +713,7 @@
     <string name="airanis_indicators">Indicateurs</string>
     <string name="airanis_sync">Synchronisation</string>
     <string name="airanis_sync_now">Synchroniser</string>
+    <string name="airanis_sync_busy">Synchronisation…</string>
     <string name="airanis_sync_offline">Pas de réseau</string>
     <string name="airanis_sync_error">La dernière synchronisation a échoué</string>
     <string name="airanis_sync_ok">À jour (%1$s)</string>

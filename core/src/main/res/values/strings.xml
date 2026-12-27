@@ -711,6 +711,7 @@
     <string name="airanis_indicators">Indicators</string>
     <string name="airanis_sync">Sync</string>
     <string name="airanis_sync_now">Sync now</string>
+    <string name="airanis_sync_busy">Syncing…</string>
     <string name="airanis_sync_offline">No network</string>
     <string name="airanis_sync_error">The last sync failed</string>
     <string name="airanis_sync_ok">Up to date (%1$s)</string>

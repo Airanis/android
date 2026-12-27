@@ -22,6 +22,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import org.airanis.core.ui.ChatActivity
 import org.airanis.core.ui.MessagesActivity
 import org.airanis.core.ui.RemindersActivity
@@ -72,8 +75,21 @@ object Background {
         }
     }
 
+    private val running = MutableStateFlow(0)
+    /** How many syncs with the server run now, for the screens that show it. */
+    val syncing: StateFlow<Int> = running
+
+    /** Blocking: [work] is shown as a sync while it runs (only when there is a server to sync with and a network). */
+    fun <T> shown(c: Context, work: () -> T): T {
+        if (Airanis.config.local || !Auth(c).isSignedIn || !Net.online(c)) return work()
+        running.update { it + 1 }
+        try { return work() } finally { running.update { it - 1 } }
+    }
+
     /** Blocking: everything a sync does. */
-    fun syncAll(c: Context) {
+    fun syncAll(c: Context) = shown(c) { sync(c) }
+
+    private fun sync(c: Context) {
         val app = c.applicationContext
         if (!Auth(app).isSignedIn) return
         runCatching { ReminderStore(app).sync() }.onFailure { Log.w(TAG, "reminders", it) }

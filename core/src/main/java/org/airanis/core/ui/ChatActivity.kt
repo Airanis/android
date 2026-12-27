@@ -25,6 +25,7 @@ import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -33,6 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +96,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private lateinit var attachments: TextView
     private lateinit var plus: View
     private lateinit var drawerFooter: LinearLayout
+    private lateinit var syncPill: View
     private lateinit var pinsBar: LinearLayout
     private lateinit var pinsHandle: View
     private lateinit var composerBox: View
@@ -337,6 +340,16 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val open = savedInstanceState?.getString(STATE_CONVERSATION)?.let(store::get)
         if (open != null) { conversation = open; render() } else handle(intent)
         renderDrawer()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                var was = false
+                org.airanis.core.Background.syncing.collect { n ->
+                    if (was && n == 0) opening = false
+                    was = n > 0
+                    showSync(was)
+                }
+            }
+        }
         org.airanis.core.CrashLog.showIfAny(this)
         LegalNotice.showOnce(this)
     }
@@ -695,8 +708,10 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             id == conversation.id
         }
         lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { store.sync() }
-            runCatching { pins.sync() }
+            org.airanis.core.Background.shown(applicationContext) {
+                runCatching { store.sync() }
+                runCatching { pins.sync() }
+            }
             withContext(Dispatchers.Main) {
                 showNews()
                 render()                     // also the pins, which may have changed on another phone
@@ -755,6 +770,8 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         home.addView(homeFace, FrameLayout.LayoutParams(-1, -1))
         home.addView(gridFace, FrameLayout.LayoutParams(-1, -1))
         middle.addView(home, FrameLayout.LayoutParams(-1, -1))
+        syncPill = buildSyncPill()
+        middle.addView(syncPill, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Ui.dp(c, 8) })
         content.addView(middle, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(buildComposer(), Ui.lp())
 
@@ -776,6 +793,54 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             })
         }
         setContentView(drawer)
+    }
+
+    /** "Syncing…" over the chat during the first sync after the app starts; touches go through it. */
+    private fun buildSyncPill(): View = Ui.row(this).apply {
+        tag = "sync_pill"; visibility = View.GONE
+        background = Ui.round(Ui.surface(context), 20f, context, Ui.line(context))
+        elevation = Ui.dp(context, 4).toFloat()
+        setPadding(Ui.dp(context, 14), Ui.dp(context, 9), Ui.dp(context, 16), Ui.dp(context, 9))
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        addView(spinner(), LinearLayout.LayoutParams(Ui.dp(context, 18), Ui.dp(context, 18)))
+        addView(Ui.text(context, getString(R.string.airanis_sync_busy), Ui.T.SMALL).apply { setPadding(Ui.dp(context, 10), 0, 0, 0) })
+    }
+
+    private fun spinner() = ProgressBar(this).apply {
+        indeterminateTintList = android.content.res.ColorStateList.valueOf(Ui.accent(context))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** The button at the bottom of the drawer turns while a sync runs, whatever started it. */
+    private fun showSync(on: Boolean) {
+        syncPill.visibility = if (on && opening) View.VISIBLE else View.GONE
+        drawerFooter.findViewWithTag<View>("sync")?.let { b ->
+            b.findViewWithTag<View>("sync_icon").visibility = if (on) View.GONE else View.VISIBLE
+            b.findViewWithTag<View>("sync_spinner").visibility = if (on) View.VISIBLE else View.GONE
+            b.isEnabled = !on
+            b.contentDescription = getString(if (on) R.string.airanis_sync_busy else R.string.airanis_sync_now)
+        }
+    }
+
+    private fun syncButton(): View = FrameLayout(this).apply {
+        tag = "sync"
+        background = Ui.ripple()
+        setPadding(0, Ui.dp(context, 14), 0, Ui.dp(context, 14))
+        val size = { FrameLayout.LayoutParams(Ui.dp(context, 22), Ui.dp(context, 22), Gravity.CENTER) }
+        addView(ImageView(context).apply { tag = "sync_icon"; setImageResource(R.drawable.airanis_ic_refresh); setColorFilter(Ui.fg(context)) }, size())
+        addView(spinner().apply { tag = "sync_spinner"; visibility = View.GONE }, size())
+        setOnClickListener {
+            val app = applicationContext
+            if (!org.airanis.core.Net.online(app)) { toast(R.string.airanis_sync_offline); return@setOnClickListener }
+            lifecycleScope.launch(Dispatchers.IO) {
+                org.airanis.core.Background.syncAll(app)
+                val r = org.airanis.core.SyncHealth.report(app)
+                withContext(Dispatchers.Main) {
+                    if (r.lastError > r.lastOk) toast(R.string.airanis_sync_error)
+                    showNews(); render(); renderDrawer()
+                }
+            }
+        }
     }
 
     private fun buildHomeFace(): LinearLayout = Ui.column(this).apply {
@@ -2654,6 +2719,10 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
                 setOnClickListener { drawer.closeDrawers(); i.run() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        if (!Airanis.config.local && Auth(c).isSignedIn) {
+            drawerFooter.addView(syncButton(), LinearLayout.LayoutParams(0, -2, 1f))
+            showSync(org.airanis.core.Background.syncing.value > 0)
+        }
         // The first time, the conversations are read away from the screen (hundreds of files), then the drawer again.
         if (!store.warm) {
             lifecycleScope.launch(Dispatchers.IO) {
@@ -2737,6 +2806,8 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private fun toast(res: Int) = Notice.makeText(this, res, Toast.LENGTH_SHORT).show()
 
     companion object {
+        /** Until the first sync since the app started has ended. */
+        private var opening = true
         private const val READ_PREFS = "airanis_chat_read_aloud"
         /** Drawer sections opened since the app started: all folded again at the next start. */
         private val openSections = mutableSetOf<String>()
