@@ -68,7 +68,8 @@ import java.security.MessageDigest
  * Actions: "actions": [{"label": str, "tool": "group.tool", "args": {…}, "fields": [{"param", "label", "hint", "lines",
  * "choices": [str], "value"}], "file": "mime/type,…"}] (on the mini-app, or on a tab): buttons under the intro. One
  * touched asks its fields (a small form), then a file of the device when it has "file" (sent to the tool like a file
- * of a chat), calls the tool, shows what it answers and refreshes the blocks shown ("quiet": true, only refreshes them:
+ * of a chat; "several": true: up to 5 at once), calls the tool,
+ * shows what it answers and refreshes the blocks shown ("quiet": true, only refreshes them:
  * a mark put or taken off, that the page itself shows). To import, create, add… With
  * "prompt" instead of "tool": the mini-app's chat opens with that text, {param} replaced by the fields typed.
  *
@@ -677,7 +678,16 @@ class PanelMiniAppActivity : AppCompatActivity() {
     private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val (a, args) = pending ?: return@registerForActivityResult
         pending = null
-        if (uri != null) runAction(a, args, uri)
+        if (uri != null) runAction(a, args, listOf(uri))
+    }
+    // Several files ("several"): pictures by Android's photo picker, which shows what is ticked; anything else by its files.
+    private val pickPictures = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(MAX_FILES), ::several)
+    private val pickFiles = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(), ::several)
+
+    private fun several(uris: List<android.net.Uri>) {
+        val (a, args) = pending ?: return
+        pending = null
+        if (uris.isNotEmpty()) runAction(a, args, uris.take(MAX_FILES))
     }
 
     private fun action(raw: JSONObject) {
@@ -698,11 +708,13 @@ class PanelMiniAppActivity : AppCompatActivity() {
         val types = a.optString("file").split(',').map { it.trim() }.filter { it.isNotBlank() }
         if (a.has("file")) {
             pending = a to args
-            pickFile.launch((types.ifEmpty { listOf("*/*") }).toTypedArray())
-        } else runAction(a, args, null)
+            if (a.optBoolean("several") && types.isNotEmpty() && types.all { it.startsWith("image/") })
+                pickPictures.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            else (types.ifEmpty { listOf("*/*") }).toTypedArray().let { if (a.optBoolean("several")) pickFiles.launch(it) else pickFile.launch(it) }
+        } else runAction(a, args, emptyList())
     }
 
-    private fun runAction(a: JSONObject, args: JSONObject, uri: android.net.Uri?) {
+    private fun runAction(a: JSONObject, args: JSONObject, uris: List<android.net.Uri>) {
         val c = this
         val (group, tool) = a.optString("tool").split(".", limit = 2).let { it.first() to it.getOrElse(1) { "" } }
         val quiet = a.optBoolean("quiet")
@@ -710,14 +722,14 @@ class PanelMiniAppActivity : AppCompatActivity() {
             .setMessage(R.string.airanis_status_thinking).setCancelable(false).show()
         lifecycleScope.launch(Dispatchers.IO) {
             val got = runCatching {
-                val files = uri?.let { u ->
+                val files = if (uris.isEmpty()) null else JSONArray(uris.map { u ->
                     val name = contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                         if (it.moveToFirst()) it.getString(0) else null
                     } ?: u.lastPathSegment.orEmpty()
                     val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                    JSONArray().put(JSONObject().put("name", name).put("type", contentResolver.getType(u).orEmpty())
-                        .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
-                }
+                    JSONObject().put("name", name).put("type", contentResolver.getType(u).orEmpty())
+                        .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                })
                 HarnessApi.toolCall(group, tool, args, files, miniApp = id, touched = true)
             }
             withContext(Dispatchers.Main) {
@@ -760,6 +772,8 @@ class PanelMiniAppActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Files of one action, as many as the harness takes. */
+        private const val MAX_FILES = 5
         fun intent(c: Context, app: StoreApi.CatalogApp): Intent = Intent(c, PanelMiniAppActivity::class.java)
             .putExtra("id", app.id).putExtra("title", app.label).putExtra("config", app.config.toString())
 

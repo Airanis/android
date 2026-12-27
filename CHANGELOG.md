@@ -6,6 +6,7 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 ## Not released yet
 
 ### Languages, accessibility, camera and screen
+- Mini-apps: a button that asks for a file can take several at once (`"several": true`), such as the front and back of a bottle.
 - Message: `#` and the word of a tool server (its collections), then two letters, list its things to name in the message.
 - Library: a button at the end of the tabs asks the server again for what the open tab shows.
 - Library: what a catalogue's server is adding is followed in its tab, until it is there.
