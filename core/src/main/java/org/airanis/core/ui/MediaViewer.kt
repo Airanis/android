@@ -42,10 +42,10 @@ import java.util.UUID
 /**
  * A file the viewer shows. [key] tells it apart in its place (an attachment, an address, a path). [url]: a picture
  * RemoteImages knows, [preview] its small copy; else [load] gives the bytes (blocking: network, decryption). [words]: a text that
- * goes with it, read and copied by a button at the top.
+ * goes with it, read and copied by a button at the top. [redo]: what a button writes in a new chat, to have it made again.
  */
 class MediaPage(val key: String, val name: String, val type: String, val url: String = "", val preview: String = url,
-                val words: PictureCollections.Words? = null, val load: (() -> ByteArray)? = null) {
+                val words: PictureCollections.Words? = null, val redo: String = "", val load: (() -> ByteArray)? = null) {
     private val as_ = GalleryFile(key, name, type, 0, 0) { ByteArray(0) }
     val isImage get() = as_.isImage
     val isVideo get() = as_.isVideo
@@ -55,7 +55,11 @@ class MediaPage(val key: String, val name: String, val type: String, val url: St
 }
 
 /** A screen whose files follow one another in the viewer (a conversation): all of them, in their order. */
-interface MediaPages { fun mediaPages(): List<MediaPage> }
+interface MediaPages {
+    fun mediaPages(): List<MediaPage>
+    /** A temporary conversation: what is asked again from it is temporary too. */
+    val leavesNothing: Boolean get() = false
+}
 
 /**
  * Files full screen, over the app: swipe left or right for the one before or after. A picture zooms (a tap closes it), a
@@ -96,12 +100,18 @@ object MediaViewer {
             AddToCollection.ask(a, listOf { Files.Picked(p.name.ifBlank { "picture" }, p.type, p.load?.invoke() ?: RemoteImages.bytes(p.url) ?: error(a.getString(R.string.airanis_unavailable))) })
         }
         val words = button(a, R.drawable.airanis_ic_notes, a.getString(R.string.airanis_picture_text)) { pages[pager.currentItem].words?.let { said(a, it, secure) } }
+        // In the message field of a new chat, not sent: it can be changed first.
+        val redo = button(a, R.drawable.airanis_ic_refresh, a.getString(R.string.airanis_redo_chat)) {
+            val text = pages[pager.currentItem].redo
+            if (text.isNotBlank()) { dialog.dismiss(); ChatActivity.write(a, text, temporary = (a as? MediaPages)?.leavesNothing == true) }
+        }
         val adapter = Pages(a, pages, start, scope, folder, secure, { dialog.dismiss() })
         pager.adapter = adapter
         pager.offscreenPageLimit = 1                   // the next picture is ready before the swipe
         fun arrived(position: Int) {
             add.visibility = if (keeps && pages[position].isImage) View.VISIBLE else View.GONE
             words.visibility = if (pages[position].words != null) View.VISIBLE else View.GONE
+            redo.visibility = if (pages[position].redo.isNotBlank()) View.VISIBLE else View.GONE
             words.contentDescription = pages[position].words?.label?.ifBlank { null } ?: a.getString(R.string.airanis_picture_text)
             count.text = if (pages.size > 1) "${position + 1} / ${pages.size}" else ""
             adapter.arrive(position)
@@ -120,6 +130,7 @@ object MediaViewer {
             setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 12), 0)
             addView(count, LinearLayout.LayoutParams(0, -2, 1f))
             addView(words, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
+            addView(redo, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
             addView(add, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
             if (pages.any { it.load != null }) addView(button(a, R.drawable.airanis_ic_fullscreen, a.getString(R.string.airanis_open_with)) { if (pages[pager.currentItem].load != null) outside() })
             addView(button(a, R.drawable.airanis_ic_close, a.getString(R.string.airanis_close)) { dialog.dismiss() }, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginStart = Ui.dp(a, 8) })

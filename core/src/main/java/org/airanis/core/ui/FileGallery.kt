@@ -59,7 +59,7 @@ import java.util.UUID
  *  [veiled]: its picture is neither shown nor read before a touch, which then opens this one alone. */
 class GalleryFile(val key: String, val name: String, val type: String, val size: Long, val at: Long, val detail: String = "",
                   private val title: String = "", val small: (() -> ByteArray)? = null, val veiled: Boolean = false,
-                  val words: org.airanis.core.PictureCollections.Words? = null, val load: () -> ByteArray) {
+                  val words: org.airanis.core.PictureCollections.Words? = null, val redo: String = "", val load: () -> ByteArray) {
     /** What is written under it: a caption, else its name. */
     val shown get() = title.ifBlank { name }
     private val ext = name.substringAfterLast('.', "").lowercase()
@@ -71,12 +71,12 @@ class GalleryFile(val key: String, val name: String, val type: String, val size:
     /** Its name with an extension, for whoever goes by it: a creation shown by its title gets its file's. */
     val fileName: String get() = listOf(name, detail).firstOrNull { it.substringAfterLast('.', "").length in 1..5 }
         ?: (name + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type)?.let { ".$it" } ?: ""))
-    val page: MediaPage get() = MediaPage(key, fileName, type, words = words, load = load)
+    val page: MediaPage get() = MediaPage(key, fileName, type, words = words, redo = redo, load = load)
     val label get() = ext.takeIf { it.length in 1..5 }?.uppercase().orEmpty()
 
     companion object {
         fun of(store: LibraryStore, d: LibraryDoc, detail: String = "") = GalleryFile("doc:${d.id}", d.name, d.mime, d.size, d.createdAt, detail) { store.file(d) }
-        fun of(k: Creation) = GalleryFile("creation:${k.id}", k.title.ifBlank { k.filename }, k.type, k.size, k.createdAt, k.filename.takeIf { it != k.title }.orEmpty()) { Files.download(k.attachment) }
+        fun of(k: Creation) = GalleryFile("creation:${k.id}", k.title.ifBlank { k.filename }, k.type, k.size, k.createdAt, k.filename.takeIf { it != k.title }.orEmpty(), redo = k.redoText()) { Files.download(k.attachment) }
         fun of(i: Vault.Item) = GalleryFile("vault:${i.id}", i.name, i.type, i.size, i.at) { Vault.get(i.id) }
     }
 }

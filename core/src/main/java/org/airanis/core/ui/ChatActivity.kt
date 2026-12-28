@@ -1921,6 +1921,8 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         if (adapter.playing.isNotEmpty()) { adapter.playing = ""; adapter.notifyDataSetChanged(); renderAttachments() }
     }
 
+    override val leavesNothing: Boolean get() = conversation.temporary
+
     /** Everything of the conversation that opens full screen, sent or made, in its order. */
     override fun mediaPages(): List<MediaPage> = conversation.messages.flatMapIndexed { i, m ->
         listOfNotNull(m.image.takeIf { it.isNotBlank() }?.let { MediaPage(it, "", "image/*", it) }) +
@@ -1931,7 +1933,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
                 MediaPage("sent:$i:$n", name.substringBeforeLast('.') + ".txt", "text/plain") { text.toByteArray() }          // the phone keeps the text read in it, not the file
             } +
             m.widgets.flatMap { Widgets.pages(it) } +
-            m.creations.map { k -> MediaPage(k.attachment, k.filename, k.type) { org.airanis.core.Files.download(k.attachment) } }
+            m.creations.map { k -> MediaPage(k.attachment, k.filename, k.type, redo = k.redoText()) { org.airanis.core.Files.download(k.attachment) } }
     }
 
     /** A picture opens here, full screen; [elsewhere]: in another app of the phone, as asked from the menu. */

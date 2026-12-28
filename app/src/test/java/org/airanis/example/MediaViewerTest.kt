@@ -147,6 +147,23 @@ class MediaViewerTest {
         assertEquals(listOf("s0.2", "x"), left.map { it.id }); assertEquals("", left[0].seriesId)
     }
 
+    @Test fun aCreationAskedAgainInANewChat() {
+        val recipe = JSONObject().put("group", "studio").put("tool", "draw").put("args", JSONObject().put("size", 2)).put("said", "A lamp")
+        for (temporary in listOf(false, true)) {
+            val conv = Conversation(title = "Again $temporary", temporary = temporary, messages = listOf(Message("user", "Go"), Message("assistant", "Here", creations = listOf(alone.copy(recipe = recipe), alone.copy(id = "y", attachment = "ay")))))
+            ConversationStore(c).save(conv)
+            val chat = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra(ChatActivity.EXTRA_CONVERSATION, conv.id)).setup().get()
+            if (temporary && chat.mediaPages().isEmpty()) continue                 // a temporary chat is never stored
+            until("the conversation") { "Here" in texts(of(chat)) }
+            assertTrue(MediaViewer.openIn(chat, "ay")); until("the viewer") { viewer()?.let { d -> "2 / 2" in texts(d) } == true }
+            assertTrue("no recipe, no button", views(viewer()!!).none { it.contentDescription == c.getString(R.string.airanis_redo_chat) })
+            pager().setCurrentItem(0, false); until("the first") { "1 / 2" in texts(viewer()!!) }; draw(viewer()!!, "viewer-7-again")
+            button(viewer()!!, R.string.airanis_redo_chat); until("closed") { viewer() == null }
+            val i = shadowOf(chat).nextStartedActivity
+            assertEquals("A lamp\n(studio.draw {\"size\":2})", i.getStringExtra(ChatActivity.EXTRA_PROMPT)); assertEquals(temporary, i.getBooleanExtra(ChatActivity.EXTRA_TEMPORARY, false))
+        }
+    }
+
     @Test fun severalFilesOfTheVault() {
         Vault.create("abcd1234")
         for ((n, color) in listOf("a.png" to Color.RED, "b.png" to Color.GREEN, "c.png" to Color.BLUE)) Vault.add(Files.Picked(n, "image/png", picture(color)), "android")

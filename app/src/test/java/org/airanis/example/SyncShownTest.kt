@@ -93,6 +93,8 @@ class SyncShownTest {
     }
 
     @Test fun theFirstSyncShows() {
+        // Kept for the whole app: another test's sync may have ended the opening already.
+        org.airanis.core.ui.ChatActivity::class.java.getDeclaredField("opening").apply { isAccessible = true }.setBoolean(null, true)
         server(); signIn()
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val root = a.window.decorView

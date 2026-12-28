@@ -81,7 +81,8 @@ object FileItems {
     }
 
     fun page(it: JSONObject) = MediaPage(it.optString("attachment").ifBlank { it.optString("url") },
-        it.optString("filename").ifBlank { it.optString("title") }, it.optString("type")) { bytes(it) }
+        it.optString("filename").ifBlank { it.optString("title") }, it.optString("type"),
+        redo = org.airanis.core.Creation.from(it).redoText()) { bytes(it) }
 
     /** Among the files of the conversation, or of this widget in a mini-app. */
     private fun open(c: Context, it: JSONObject) {

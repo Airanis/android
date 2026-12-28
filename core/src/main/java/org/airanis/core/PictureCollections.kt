@@ -21,7 +21,9 @@ object PictureCollections {
     data class Names(val ready: Boolean, val message: String, val items: List<Pair<String, Int>>, val unlock: Unlock? = null, val open: String = "")
     /** [text]: what goes with a picture of a page (what made it…), under [label]; [note]: said after it, not copied. */
     data class Words(val label: String, val text: String, val note: String = "")
-    data class Item(val id: String, val caption: String, val section: String = "", val words: Words? = null)
+    data class Item(val id: String, val caption: String, val section: String = "", val words: Words? = null,
+                    /** What to write in a new chat to have one like it, blank for nothing. */
+                    val redo: String = "")
     data class Field(val id: String, val label: String, val type: String, val value: String, val hint: String, val options: List<Pair<String, String>>)
     data class Action(val id: String, val label: String, val hint: String, val button: String, val danger: Boolean, val fields: List<Field>, val icon: String = "")
     /** [name]: the collection to show now when it changed (renamed, copied), "" when it is no more; else null. */
@@ -87,7 +89,7 @@ object PictureCollections {
     fun about(group: String, name: String, id: String): About = Gateway.json(at(group, "/about?name=${Uri.encode(name)}&id=${Uri.encode(id)}")).let { j ->
         About(j.optString("title"), j.optString("text"), j.optString("link").takeIf { it.startsWith("https://") }.orEmpty(), j.optString("link_label"),
             j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption"),
-                words = it.optString("text").takeIf { t -> t.isNotBlank() }?.let { t -> Words(it.optString("text_label"), t, it.optString("note")) }) }, actions(j), j.optString("items_label"))
+                words = it.optString("text").takeIf { t -> t.isNotBlank() }?.let { t -> Words(it.optString("text_label"), t, it.optString("note")) }, redo = it.optString("redo")) }, actions(j), j.optString("items_label"))
     }
 
     fun file(group: String, name: String, id: String, small: Boolean = false): ByteArray =
