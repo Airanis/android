@@ -3,17 +3,19 @@
 The server's changes are in [harness](https://github.com/Airanis/harness/blob/main/CHANGELOG.md), the web and computer
 app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
-## Not released yet
+## 0.5.0
+
+"Server 0.4" marks what needs version 0.4 of the server. Everything else goes on working with a 0.3 server.
 
 ### Languages, accessibility, camera and screen
 - Attaching from the library: the server's collections (albums, catalogues…) are there too, a tab each next to the documents, the
   creations and the vault; their pictures stay hidden until asked for.
 - The server's tab of Settings: a row can be a menu (`"choice"`), to switch between what the server offers.
 - A picture, full screen or waiting in the message: highlight a part of it with a finger (brush, eraser, undo, zoom), then say what
-  should change there; the server's tools change only this part (server to come).
-- The page of a thing of a catalogue: what you made with it, taken from your creations, comes last (server to come).
+  should change there; the server's tools change only this part (server 0.4).
+- The page of a thing of a catalogue: what you made with it, taken from your creations, comes last (server 0.4).
 - A command names a picture of the creations by its reference (`#img-…`): it is the one changed, or what serves as a model ("the hat from
-  #img-…"), as the sentence says; one not found is told, nothing is made without it (server to come).
+  #img-…"), as the sentence says; one not found is told, nothing is made without it (server 0.4).
 - Pictures a tool shows in a grid: a long press on one, then a touch on others, to save them, send them to another app, put them in the
   vault or in a collection of the server.
 - Message: what `#` and a word of the server list has a thumbnail each, and a line of help above when there is more to it; a short list shows
@@ -50,7 +52,7 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - First launch: on this phone, with an API key, or with a server. The app proposes the model this phone holds well, or
   checks the key and lets you choose among the provider's models, before the first message.
 - With a server whose sign-in provider speaks SCIM 2.0: Settings, People, invite someone makes their account, as an adult or a
-  child, and can take it back (server to come).
+  child, and can take it back (server 0.4).
 - With a server: Settings, Invite a device shows a QR code that leads another phone to it. It holds the address only.
 
 ### Look
@@ -66,10 +68,10 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - Collections a server fills itself (a catalogue) open on the first one, the others a touch away; a touch on a picture opens its
   page: text, link, other pictures.
 - With a server: Settings, Backup makes one encrypted file of your whole account (chats, projects, tasks, notes, files,
-  memories, vault) and restores what is missing from it. It needs the next version of the server.
+  memories, vault) and restores what is missing from it. (Server 0.4.)
 - Sealed things: a conversation, a note, a document or something to remember, encrypted on the phone with a key the server
-  does not have. The assistant cannot read them any more; undo it to use them again (server to come).
-- Notifications: what this phone and your other devices are told, by kind, with or without the content (server to come).
+  does not have. The assistant cannot read them any more; undo it to use them again (server 0.4).
+- Notifications: what this phone and your other devices are told, by kind, with or without the content (server 0.4).
 
 ### Assistants and services
 - Assistants: instructions, tools and ideas to start with, for one kind of help. Start a chat with one, share it with
@@ -80,16 +82,16 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
 ### This server
 - Settings, This server: its state (services, disk, last backup, HTTPS certificates, new versions) and what to do when
-  something is wrong. It needs the next version of the server.
+  something is wrong. (Server 0.4.)
 - Back up and update the server from there, once `airanis.sh care on` was run on the machine; administrators are told when
-  something is wrong (server to come).
+  something is wrong (server 0.4).
 
 ### Files and pictures
 - A picture, a video or a document opened from a conversation: swipe for those before and after it, sent or made. The
   same in the library, the creations and the vault. Videos and documents open in the app.
 - Library, creations and vault: a long press chooses a file, then others, to attach them to a chat, send them to another
   app, save them, put them in the vault or delete them.
-- Creations of the tools the server calls discreet are hidden until asked for (server to come).
+- Creations of the tools the server calls discreet are hidden until asked for (server 0.4).
 
 ## 0.4.0
 
