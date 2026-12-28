@@ -114,6 +114,33 @@ class MediaViewerTest {
         assertFalse(MediaViewer.openIn(chat, "nothing"))
     }
 
+    @Test fun severalPicturesOfAGridChosen() {
+        fun drawn(color: Int) = "data:image/png;base64," + android.util.Base64.encodeToString(picture(color), android.util.Base64.NO_WRAP)
+        fun item(title: String, color: Int) = JSONObject().put("image", drawn(color)).put("title", title)
+        val gallery = Widget("w", "gallery", "", JSONObject().put("items", JSONArray().put(item("Red", Color.RED)).put(item("Green", Color.GREEN)).put(item("Blue", Color.BLUE)).put(item("Ask", Color.GRAY).put("prompt", "Ask"))))
+        val conv = Conversation(title = "Grid", messages = listOf(Message("user", "Look"), Message("assistant", "Here", widgets = listOf(gallery))))
+        ConversationStore(c).save(conv)
+        val chat = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra(ChatActivity.EXTRA_CONVERSATION, conv.id)).setup().get()
+        until("the grid") { "Blue" in texts(of(chat)) }
+        fun count(n: Int) = c.resources.getQuantityString(R.plurals.airanis_selected, n, n)
+
+        press(of(chat), "Red", long = true); until("one chosen") { count(1) in texts(of(chat)) }
+        press(of(chat), "Blue"); assertTrue(count(2) in texts(of(chat))); assertEquals(null, viewer())      // chosen, not opened
+        press(of(chat), "Red"); assertTrue(count(1) in texts(of(chat))); press(of(chat), "Red")
+        draw(of(chat), "viewer-4-grid")
+        shadowOf(chat).clearNextStartedActivities()
+        views(of(chat)).last { it.contentDescription == c.getString(R.string.airanis_select_send) && it.hasOnClickListeners() }.performClick()       // the bar's, not the message's
+        var sent: Intent? = null; until("both sent") { sent = shadowOf(chat).nextStartedActivity; sent != null }
+        val inner = if (sent!!.action == Intent.ACTION_CHOOSER) sent!!.getParcelableExtra(Intent.EXTRA_INTENT)!! else sent!!
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, inner.action)
+        assertEquals(2, inner.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)!!.size)
+        until("over") { texts(of(chat)).none { it == count(2) } }
+
+        press(of(chat), "Green", long = true); chat.onBackPressedDispatcher.onBackPressed(); idle()
+        assertTrue(count(1) !in texts(of(chat))); assertFalse(chat.isFinishing)
+        press(of(chat), "Green"); until("a touch opens again") { viewer() != null }
+    }
+
     private fun touch(v: View, vararg at: Pair<Float, Float>) {
         val down = android.os.SystemClock.uptimeMillis()
         fun send(kind: Int, p: Pair<Float, Float>) = android.view.MotionEvent.obtain(down, down + 10, kind, p.first, p.second, 0).let { v.dispatchTouchEvent(it); it.recycle() }

@@ -42,6 +42,8 @@ class CommandsTest {
     private val lazyHttp = Gateway::class.java.getDeclaredField("http\$delegate").apply { isAccessible = true }.get(Gateway)!!
     private val lazyValue = lazyHttp.javaClass.getDeclaredField("_value").apply { isAccessible = true }
     private val http = lazyValue.get(lazyHttp)
+    private var newer = false
+    private val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val asked = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
 
     private val listed = JSONObject("""{"items": [
@@ -53,7 +55,7 @@ class CommandsTest {
     private val all = Commands.parse(listed)
     private fun made(id: String, type: String) = Message("assistant", "", creations = listOf(Creation.from(JSONObject().put("id", id).put("title", id).put("filename", id).put("type", type).put("attachment", "a-$id"))))
 
-    @After fun end() { Airanis.reconfigure(before); lazyValue.set(lazyHttp, http); app.getSharedPreferences("airanis_auth", 0).edit().clear().commit() }
+    @After fun end() { Mentions.forget(); Airanis.reconfigure(before); lazyValue.set(lazyHttp, http); app.getSharedPreferences("airanis_auth", 0).edit().clear().commit() }
 
     @Test fun namesAndLetters() {
         assertEquals(listOf("edit-image", "enlarge"), Commands.matching("/e", all).map { it.name })
@@ -75,7 +77,7 @@ class CommandsTest {
         val all = Mentions.parse(things)
         assertEquals(3, all.size)
         assertEquals(Mentions.Typed(7, "style", "se"), Mentions.typed("A boat #Style:se"))
-        assertNull(Mentions.typed("#style:s")); assertNull(Mentions.typed("a#style:sea")); assertNull(Mentions.typed("#style:sea_mist:0.8")); assertNull(Mentions.typed("#style:sea "))
+        assertEquals("", Mentions.typed("#style:")?.letters); assertNull(Mentions.typed("a#style:sea")); assertNull(Mentions.typed("#style:sea_mist:0.8")); assertNull(Mentions.typed("#style:sea "))
         assertEquals(listOf("Forest", "Mist at sea"), Mentions.matching("MIS", all).map { it.title })      // the names that begin with it first
         assertEquals(listOf("Old lamp"), Mentions.matching("l4", all).map { it.title })
         assertEquals("#style:sea_mist:0.8 ", Mentions.written("style", all[0], "A boat "))
@@ -90,13 +92,33 @@ class CommandsTest {
         val both = "[#style:lamp:1 + "; assertEquals("#style:sea_mist:0.6 ", Mentions.written("style", all[0], both, both))
     }
 
+    @Test fun aLongListWaitsForTwoLetters() {
+        val few = Mentions.Found(Mentions.parse(things)); val many = Mentions.Found((1..40).map { Mentions.Thing("town_$it", "", "Town $it", "", "") })
+        assertEquals(3, Mentions.offered("", few).size); assertTrue(Mentions.offered("t", many).isEmpty()); assertEquals(40, Mentions.offered("to", many).size)
+        val pictures = JSONObject("""{"items": [{"text": "a", "image": "/api/files/1"}, {"text": "b", "image": "https://elsewhere/x"}]}""")
+        assertEquals(listOf("/api/files/1", ""), Mentions.parse(pictures).map { it.image })      // the gateway's only
+    }
+
+    @Test fun aNewerServerGivesWordsHelpAndPictures() {
+        newer = true; server()
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        fun field() = views(a.window.decorView).filterIsInstance<EditText>().first { it.maxLines == 6 }
+        fun texts() = views(a.window.decorView).filterIsInstance<TextView>().filter { it !is EditText && generateSequence(it as View) { v -> v.parent as? View }.all { v -> v.visibility == View.VISIBLE } }
+        until("the people") { field().setText(""); field().append("Send it to #contact:"); texts().any { it.text.toString() == "Mary Ann" } }
+        assertTrue(texts().any { it.text.toString() == "One line of help" }); assertTrue(texts().any { it.text.toString() == "M" })      // the letter under the picture
+        var line: View? = texts().first { it.text.toString() == "Mary Ann" }; while (line?.hasOnClickListeners() == false) line = line.parent as? View
+        line!!.performClick()
+        assertEquals("Send it to #contact:Mary_Ann ", field().text.toString())
+        until("the picture") { "/api/files/face" in paths }
+    }
+
     @Test fun aThingChosenIsWritten() {
         server()
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         fun field() = views(a.window.decorView).filterIsInstance<EditText>().first { it.maxLines == 6 }
         fun line(text: String) = views(a.window.decorView).filterIsInstance<TextView>().firstOrNull { it !is EditText && text in it.text && generateSequence(it as View) { v -> v.parent as? View }.all { v -> v.visibility == View.VISIBLE } }
         until("the things") { field().setText(""); field().append("A boat #style:se"); line("Mist at sea") != null }
-        (line("Mist at sea")!!.parent as View).performClick()
+        (line("Mist at sea")!!.parent.parent as View).performClick()
         assertEquals("A boat #style:sea_mist:0.8 ", field().text.toString()); assertNull(line("Mist at sea")); assertTrue(asked.isEmpty())
     }
 
@@ -128,9 +150,12 @@ class CommandsTest {
     private fun server() {
         Airanis.reconfigure(before.copy(gatewayUrl = "https://stand.invalid", oidcIssuer = "https://auth.stand.invalid", local = false))
         lazyValue.set(lazyHttp, okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
-            val r = chain.request(); val path = r.url.encodedPath
+            val r = chain.request(); val path = r.url.encodedPath; paths += path
             val body = when {
                 path.endsWith("/commands") -> listed.toString()
+                path.endsWith("/harness/mentions") && newer -> """{"items": [{"word": "Contact"}]}"""
+                path.endsWith("/mentions/Contact") -> """{"items": [{"text": "Mary_Ann", "title": "Mary Ann", "image": "/api/files/face"}], "help": "One line of help"}"""
+                path.endsWith("/harness/mentions") -> return@addInterceptor okhttp3.Response.Builder().request(r).protocol(okhttp3.Protocol.HTTP_1_1).code(404).message("no").body(okhttp3.ResponseBody.create(null, "{}")).build()
                 path.endsWith("/collections") -> """{"items": [{"group": "studio", "label": "Styles", "fixed": true, "mention": "style"}]}"""
                 path.endsWith("/mentions") -> things.toString()
                 path.endsWith("/chat") -> {

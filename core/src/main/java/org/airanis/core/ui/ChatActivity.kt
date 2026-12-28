@@ -556,26 +556,33 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         if (c != null) commandLine.text = expected(c)
     }
 
-    /** "#word:" and two letters: what a tool server lets a message name ([Mentions]). True: something is offered. */
+    /** "#word:" and the first letters: what a tool server lets a message name ([Mentions]). True: something is offered. */
     private fun suggestThings(text: String): Boolean {
         val cursor = input.selectionStart.coerceIn(0, text.length)
         val typed = Mentions.typed(text.substring(0, cursor))?.takeIf { mayCommand() } ?: return false
-        val all = Mentions.list()
-        if (all == null) {
+        val got = Mentions.of(typed.word)
+        if (got == null) {
             if (!thingsAsked) {
                 thingsAsked = true
-                lifecycleScope.launch(Dispatchers.IO) { Mentions.load(); withContext(Dispatchers.Main) { thingsAsked = false; suggestCommands() } }
+                lifecycleScope.launch(Dispatchers.IO) { Mentions.load(typed.word); withContext(Dispatchers.Main) { thingsAsked = false; suggestCommands() } }
             }
             return false
         }
-        val found = Mentions.matching(typed.letters, all[typed.word].orEmpty()).take(30)
-        if (found.isEmpty()) return false
+        val found = Mentions.offered(typed.letters, got).take(30)
+        if (found.isEmpty() && (got.help.isBlank() || typed.letters.isNotEmpty())) return false
         commandsList.removeAllViews()
-        for (x in found) commandsList.addView(Ui.column(this).apply {
-            setPadding(Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8), Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8))
+        if (got.help.isNotBlank()) commandsList.addView(Ui.text(this, got.help, Ui.T.SMALL, Ui.muted(this), 3).apply {
+            setPadding(Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 6), Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 6))
+        }, Ui.lp())
+        for (x in found) commandsList.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(Ui.dp(this@ChatActivity, 10), Ui.dp(this@ChatActivity, 6), Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 6))
             background = Ui.pressable(this@ChatActivity, Ui.round(Ui.surface(this@ChatActivity), 10f, this@ChatActivity))
-            addView(Ui.text(this@ChatActivity, x.title.ifBlank { x.text }, Ui.T.BODY, Ui.fg(this@ChatActivity), 1))
-            if (x.detail.isNotBlank()) addView(Ui.text(this@ChatActivity, x.detail, Ui.T.SMALL, Ui.muted(this@ChatActivity), 1))
+            addView(thumbnail(x), LinearLayout.LayoutParams(Ui.dp(this@ChatActivity, 40), Ui.dp(this@ChatActivity, 40)).apply { marginEnd = Ui.dp(this@ChatActivity, 12) })
+            addView(Ui.column(this@ChatActivity).apply {
+                addView(Ui.text(this@ChatActivity, x.title.ifBlank { x.text }, Ui.T.BODY, Ui.fg(this@ChatActivity), 1))
+                if (x.detail.isNotBlank()) addView(Ui.text(this@ChatActivity, x.detail, Ui.T.SMALL, Ui.muted(this@ChatActivity), 1))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             setOnClickListener {
                 val start = text.substring(0, typed.at); val rest = text.substring(cursor).trimStart()
                 val said = Mentions.written(typed.word, x, start + rest, start)
@@ -587,6 +594,19 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         return true
     }
     private var thingsAsked = false
+
+    /** Its picture over its first letter: the letter stays for one with none, or that does not come. */
+    private fun thumbnail(x: Mentions.Thing) = android.widget.FrameLayout(this).apply {
+        background = Ui.round(Ui.surface2(this@ChatActivity), 10f, this@ChatActivity)
+        clipToOutline = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        addView(Ui.text(this@ChatActivity, x.title.ifBlank { x.text }.take(1).uppercase(), Ui.T.BODY, Ui.muted(this@ChatActivity), 1).apply { gravity = android.view.Gravity.CENTER },
+            android.widget.FrameLayout.LayoutParams(-1, -1))
+        if (x.image.isNotBlank()) addView(android.widget.ImageView(this@ChatActivity).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            RemoteImages.load(this, x.image, RemoteImages.THUMB)
+        }, android.widget.FrameLayout.LayoutParams(-1, -1))
+    }
 
     private fun expected(c: Commands.Command): String {
         val lines = mutableListOf(listOfNotNull(c.title, c.text?.let { it.description.ifBlank { it.name } }).joinToString(" · "))

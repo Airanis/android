@@ -4,50 +4,71 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** "#word:" and two letters: the things of a tool server that a message may name (harness collections.py, collections_mention).
- *  The server gives the word, the list, and the text written for the one chosen. */
+/** "#word:" and the first letters: the things of a server that a message may name (harness mentions.py; an older one: collections.py,
+ *  collections_mention). The server gives the words, the lists, a thumbnail for each, a line of help, and the text written for the one chosen. */
 object Mentions {
-    /** [more]: written instead of [text] when the message names one already. [first]: before the others (a favourite). */
-    data class Thing(val text: String, val more: String, val title: String, val detail: String, val words: String, val first: Boolean = false)
+    /** [more]: written instead of [text] when the message names one already. [first]: before the others (a favourite). [image]: a path of the gateway. */
+    data class Thing(val text: String, val more: String, val title: String, val detail: String, val words: String, val first: Boolean = false, val image: String = "")
     data class Typed(val at: Int, val word: String, val letters: String)
+    data class Found(val items: List<Thing>, val help: String = "")
 
     const val LETTERS = 2
+    private const val SHORT = 30                        // a list this short shows whole, before any letter
     private const val KEEP_MS = 5 * 60_000L
-    @Volatile private var known: Triple<String, Long, Map<String, List<Thing>>>? = null      // account, when, things by word
+    private const val AGAIN_MS = 30_000L
+    private class Words(val account: String, val at: Long, val paths: Map<String, String>)      // word -> where its things are
+    private val none = Found(emptyList())
+    @Volatile private var words: Words? = null
+    private val things = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Found>>()    // account and word -> until when, what
 
     private fun account() = Airanis.config.gatewayUrl + " " + Auth(Airanis.context).profile?.name.orEmpty()
+    private fun wordsKept() = words?.takeIf { it.account == account() && System.currentTimeMillis() - it.at < KEEP_MS }
 
-    /** The things by word if they are known already; null: [load] them. */
-    fun list(): Map<String, List<Thing>>? = if (Airanis.config.local) emptyMap()
-        else known?.takeIf { it.first == account() && System.currentTimeMillis() - it.second < KEEP_MS }?.third
+    /** What [word] may name if it is known already; null: [load] it. */
+    fun of(word: String): Found? {
+        if (Airanis.config.local || wordsKept()?.let { word !in it.paths } == true) return none
+        return things["${account()} $word"]?.takeIf { System.currentTimeMillis() < it.first }?.second
+    }
 
-    /** Blocking. An older server, or a profile without any: none. */
-    fun load(): Map<String, List<Thing>> {
-        val base = "${Airanis.config.harnessPath}/collections"
-        val got = mutableMapOf<String, List<Thing>>()
-        for (g in runCatching { objects(Gateway.json(Gateway.request(base)).optJSONArray("items")) }.getOrDefault(emptyList())) {
-            val word = Sharing.fold(g.optString("mention"))
-            if (word.isNotBlank()) runCatching { got[word] = parse(Gateway.json(Gateway.request("$base/${Uri.encode(g.optString("group"))}/mentions"))) }
-        }
-        known = Triple(account(), System.currentTimeMillis(), got)
-        return got
+    private fun wordsNow(): Map<String, String> {
+        wordsKept()?.let { return it.paths }
+        val base = "${Airanis.config.harnessPath}/mentions"; val old = "${Airanis.config.harnessPath}/collections"
+        val paths = try {
+            objects(Gateway.json(Gateway.request(base)).optJSONArray("items")).associate { Sharing.fold(it.optString("word")) to "$base/${Uri.encode(it.optString("word"))}" }
+        } catch (e: ApiError) {
+            if (e.status != 404) return emptyMap()                                              // down: asked again later
+            runCatching { objects(Gateway.json(Gateway.request(old)).optJSONArray("items")) }.getOrDefault(emptyList())
+                .associate { Sharing.fold(it.optString("mention")) to "$old/${Uri.encode(it.optString("group"))}/mentions" }
+        } catch (e: Exception) { return emptyMap() }
+        return paths.filterKeys { it.isNotBlank() }.also { words = Words(account(), System.currentTimeMillis(), it) }
+    }
+
+    /** Blocking. An older server, or a profile without any: nothing. */
+    fun load(word: String) {
+        val key = "${account()} $word"
+        val got = wordsNow()[word]?.let { path -> runCatching { Gateway.json(Gateway.request(path)).let { Found(parse(it), it.optString("help")) } }.getOrNull() }
+        things[key] = System.currentTimeMillis() + (if (got == null) AGAIN_MS else KEEP_MS) to (got ?: none)
     }
 
     private fun objects(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
 
     fun parse(j: JSONObject): List<Thing> = objects(j.optJSONArray("items")).map {
-        Thing(it.optString("text"), it.optString("text_more"), it.optString("title"), it.optString("detail"), it.optString("words"), it.optBoolean("first"))
+        Thing(it.optString("text"), it.optString("text_more"), it.optString("title"), it.optString("detail"), it.optString("words"), it.optBoolean("first"),
+            it.optString("image").takeIf { p -> p.startsWith("/") }.orEmpty())
     }.filter { it.text.isNotBlank() && it.text.none(Char::isWhitespace) }
 
     private val TYPED = Regex("(?:^|[\\s\\[(,;+])#([\\p{L}\\d_-]+):([^\\s:]*)$")
 
     /** What is being typed before the cursor, or null. */
     fun typed(before: String): Typed? = TYPED.find(before)?.destructured?.let { (word, letters) ->
-        if (letters.length < LETTERS) null else Typed(before.length - word.length - letters.length - 2, Sharing.fold(word), letters)
+        Typed(before.length - word.length - letters.length - 2, Sharing.fold(word), letters)
     }
 
+    /** What to offer for [letters]: a long list waits for two of them. */
+    fun offered(letters: String, found: Found) = if (letters.length < LETTERS && found.items.size > SHORT) emptyList() else matching(letters, found.items)
+
     /** What the server gives may have changed: asked again at the next letters. */
-    fun forget() { known = null }
+    fun forget() { words = null; things.clear() }
 
     /** Those [letters] may mean: the favourites, then the others; in each, the names that begin with them, then a word of the name or title, then anywhere. */
     fun matching(letters: String, all: List<Thing>): List<Thing> {

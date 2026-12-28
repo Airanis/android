@@ -22,12 +22,13 @@ object RemoteImages {
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+    const val THUMB = 160                // the side of a thumbnail in a line of a list
     private val plain by lazy { Gateway.httpsOnly(OkHttpClient.Builder()).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun load(view: ImageView, url: String, maxPx: Int) {
         // Kept by size class: a thumbnail never stands for the picture shown full screen.
-        val key = if (maxPx > 1024) "$url#full" else url
+        val key = if (maxPx > 1024) "$url#full" else if (maxPx <= THUMB) "$url#thumb" else url
         view.tag = url
         cache.get(key)?.let { view.setImageBitmap(it); return }
         scope.launch {

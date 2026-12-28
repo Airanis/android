@@ -9,6 +9,10 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - The server's tab of Settings: a row can be a menu (`"choice"`), to switch between what the server offers.
 - A picture, full screen or waiting in the message: highlight a part of it with a finger (brush, eraser, undo, zoom), then say what
   should change there; the server's tools change only this part (server to come).
+- Pictures a tool shows in a grid: a long press on one, then a touch on others, to save them, send them to another app, put them in the
+  vault or in a collection of the server.
+- Message: what `#` and a word of the server list has a thumbnail each, and a line of help above when there is more to it; a short list shows
+  before any letter (people to write to, voices, places…: the server says which).
 - Message: after `#` and a word, the favourites that match come first; several things can be named in brackets, `[#word:a, #word:b]`.
 - A creation, or a picture of a catalogue, full screen: a button at the top asks for it again in a new chat, its request written in the field.
 - Pictures a tool made with only one setting changed (`series`) show as one, with a slider under it, and a button to keep the one shown.

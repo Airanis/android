@@ -232,6 +232,7 @@ object Widgets {
         val items = d.optJSONArray("items") ?: JSONArray()
         val n = min(items.length(), 60)
         val side = (c.resources.displayMetrics.widthPixels - Ui.dp(c, 80)) / 3
+        val picks = Picks.of(c, this)
         var line: LinearLayout? = null
         for (i in 0 until n) {
             val it = items.optJSONObject(i) ?: continue
@@ -241,7 +242,8 @@ object Widgets {
             val url = it.optString("url")
             val prompt = it.optString("prompt")
             val cell = Ui.column(c).apply {
-                addView(android.widget.FrameLayout(c).apply {
+                val frame = android.widget.FrameLayout(c)
+                addView(frame.apply {
                     background = Ui.round(Ui.surface2(c), 12f, c)
                     clipToOutline = true
                     addView(android.widget.ImageView(c).apply {
@@ -270,7 +272,10 @@ object Widgets {
                     url.startsWith("http") -> setOnClickListener { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
                     prompt.isNotBlank() -> setOnClickListener { onPrompt(prompt) }
                 }
-                itemMenu(c, this, it, onMenu)
+                // Its own menu, where there is one; else a long press chooses it, and others.
+                if (onMenu != null && it.has("menu")) itemMenu(c, this, it, onMenu)
+                else if (picture && opens == null && detail == null && prompt.isBlank())
+                    picks?.add(this, frame, url.ifBlank { image }, it.optString("title")) { RemoteImages.show(c, url.ifBlank { image }, image) }
             }
             line?.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i % 3 > 0) marginStart = Ui.dp(c, 8) })
         }
