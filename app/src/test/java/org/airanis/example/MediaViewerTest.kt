@@ -114,6 +114,39 @@ class MediaViewerTest {
         assertFalse(MediaViewer.openIn(chat, "nothing"))
     }
 
+    private fun serie() = listOf("0.2" to Color.RED, "0.5" to Color.GREEN, "0.8" to Color.BLUE).map { (v, _) ->
+        Creation("s$v", "strength $v", "$v.png", "image/png", 1, "a$v", "", "studio", 1, series = JSONObject().put("id", "serie").put("name", "strength").put("label", v)) }
+    private val alone = Creation("x", "Alone", "x.png", "image/png", 1, "ax", "", "studio", 1)
+
+    @Test fun aSeriesIsOnePictureWithASlider() {
+        val colors = mapOf("a0.2" to Color.RED, "a0.5" to Color.GREEN, "a0.8" to Color.BLUE, "ax" to Color.GRAY)
+        val chosen = mutableListOf<String>()
+        val a = Robolectric.buildActivity(CreationsActivity::class.java).setup().get()
+        val adapter = org.airanis.core.ui.MessageAdapter({}, thumbnail = { k, v -> v.setImageBitmap(Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(colors.getValue(k.attachment)) }) }, onChoose = { chosen += it.id })
+        adapter.messages = listOf(Message("assistant", "Here", creations = serie() + alone))
+        val list = androidx.recyclerview.widget.RecyclerView(a).apply { layoutManager = androidx.recyclerview.widget.LinearLayoutManager(a); this.adapter = adapter }
+        a.setContentView(list); draw(of(a), "series-1"); idle()
+        val bar = { views(list).filterIsInstance<android.widget.SeekBar>().single() }
+        fun pictures() = views(list).filterIsInstance<android.widget.ImageView>().mapNotNull { it.contentDescription?.toString() }.filter { it == "Alone" || it.startsWith("strength") }
+        assertEquals(listOf("strength 0.8", "Alone"), pictures()); assertTrue("strength 0.8" in texts(list))
+        bar().progress = 1; assertEquals(listOf("strength 0.5", "Alone"), pictures()); assertTrue("strength 0.5" in texts(list))
+        adapter.notifyDataSetChanged(); draw(of(a), "series-2"); idle(); assertEquals("left where it was", 1, bar().progress)
+        press(list, c.getString(R.string.airanis_series_keep)); assertEquals(listOf("s0.5"), chosen)
+        adapter.busy = true; adapter.notifyDataSetChanged(); draw(of(a), "series-3"); idle(); assertFalse(c.getString(R.string.airanis_series_keep) in texts(list))
+    }
+
+    @Test fun onePictureOfASeriesKept() {
+        val conv = Conversation(title = "Series", messages = listOf(Message("user", "Go"), Message("assistant", "Here", creations = serie() + alone)))
+        ConversationStore(c).save(conv)
+        val chat = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra(ChatActivity.EXTRA_CONVERSATION, conv.id)).setup().get()
+        until("the slider") { views(of(chat)).any { it is android.widget.SeekBar } }
+        views(of(chat)).filterIsInstance<android.widget.SeekBar>().first().progress = 0
+        press(of(chat), c.getString(R.string.airanis_series_keep))
+        until("one left") { views(of(chat)).none { it is android.widget.SeekBar } }
+        val left = ConversationStore(c).get(conv.id)!!.messages[1].creations
+        assertEquals(listOf("s0.2", "x"), left.map { it.id }); assertEquals("", left[0].seriesId)
+    }
+
     @Test fun severalFilesOfTheVault() {
         Vault.create("abcd1234")
         for ((n, color) in listOf("a.png" to Color.RED, "b.png" to Color.GREEN, "c.png" to Color.BLUE)) Vault.add(Files.Picked(n, "image/png", picture(color)), "android")

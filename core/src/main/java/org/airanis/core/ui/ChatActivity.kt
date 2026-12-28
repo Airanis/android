@@ -108,7 +108,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private val pins by lazy { HomePins(this) }
     private val adapter = MessageAdapter(::messageMenu, onCopy = { copyMessage(it) }, onRegenerate = { regenerate(it) }, onSent = { showSent(it) }, onVersion = { p, s -> showVersion(p, s) },
         onOpen = { openCreation(it) }, thumbnail = { k, view -> thumbnail(k, view) }, onPlay = { play(it) },
-        onKeep = { keepCreation(it) }, onMedia = { openMedia(it) }, onDocument = { MediaViewer.openIn(this, "sent:$it:0") },
+        onKeep = { keepCreation(it) }, onMedia = { openMedia(it) }, onDocument = { MediaViewer.openIn(this, "sent:$it:0") }, onChoose = { keepOfSeries(it) },
         onPrompt = { input.setText(it); input.setSelection(it.length); input.requestFocus() })
     private val thumbs = android.util.LruCache<String, android.graphics.Bitmap>(24)
     private var editingIndex: Int? = null           // a message of the user being corrected (sent in its place)
@@ -1964,6 +1964,15 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
                 }
             },
         ))
+    }
+
+    /** One picture of a series kept: the others leave the answer, not the Creations. */
+    private fun keepOfSeries(k: org.airanis.core.Creation) {
+        if (isSending()) return
+        conversation = conversation.copy(messages = conversation.messages.map { m ->
+            if (m.creations.any { it.id == k.id }) m.copy(creations = org.airanis.core.Creation.keeping(m.creations, k)) else m })
+        saveConversation()
+        toast(R.string.airanis_series_kept)
     }
 
     private var saving: ByteArray? = null

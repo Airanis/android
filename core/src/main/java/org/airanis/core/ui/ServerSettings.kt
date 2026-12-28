@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -68,6 +69,7 @@ class ServerSettingsPanel(private val host: AppCompatActivity, private val visib
         val id = r.optString("id")
         val action = r.optJSONObject("action")
         val wake = r.optJSONObject("wake")
+        r.optJSONObject("choice")?.let { return choice(r, it) }
         // A "wake" row stands for the server itself: the phone knows its state best. It answers (a fresh panel): on,
         // unless the server says otherwise; it does not: asleep or unreachable, or failing to wake. Other rows read
         // from the last panel kept are stale: no state shown.
@@ -100,16 +102,39 @@ class ServerSettingsPanel(private val host: AppCompatActivity, private val visib
         }
     }
 
-    private fun act(action: JSONObject) {
-        val go = {
-            host.lifecycleScope.launch(Dispatchers.IO) {
-                val ok = runCatching { ServerPanel.act(action.optString("post")) }.isSuccess
-                withContext(Dispatchers.Main) {
-                    if (!ok) Notice.makeText(host, R.string.airanis_unavailable, Toast.LENGTH_LONG).show()
-                    load()
+    /** A row whose value is chosen in a menu; the one in use is written under its title. Not to be changed offline. */
+    private fun choice(r: JSONObject, ch: JSONObject): View {
+        val c = host
+        val options = ch.optJSONArray("options")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        val now = options.firstOrNull { it.optString("id") == ch.optString("value") }?.optString("label").orEmpty()
+        lateinit var line: View
+        val open: (() -> Unit)? = if (failed || options.isEmpty()) null else { ->
+            PopupMenu(c, line).apply {
+                options.forEachIndexed { i, o -> menu.add(1, i, i, o.optString("label")).isChecked = o.optString("id") == ch.optString("value") }
+                menu.setGroupCheckable(1, true, true)
+                setOnMenuItemClickListener { m ->
+                    val id = options[m.itemId].optString("id")
+                    if (id != ch.optString("value")) send(ch.optString("post"), JSONObject().put("value", id))
+                    true
                 }
+            }.show()
+        }
+        line = Ui.listRow(c, r.optString("title"), listOf("$now ▾", r.optString("subtitle")).filter(String::isNotBlank).joinToString("\n"), onClick = open)
+        return line
+    }
+
+    private fun send(post: String, body: JSONObject = JSONObject()) {
+        host.lifecycleScope.launch(Dispatchers.IO) {
+            val ok = runCatching { ServerPanel.act(post, body) }.isSuccess
+            withContext(Dispatchers.Main) {
+                if (!ok) Notice.makeText(host, R.string.airanis_unavailable, Toast.LENGTH_LONG).show()
+                load()
             }
         }
+    }
+
+    private fun act(action: JSONObject) {
+        val go = { send(action.optString("post")) }
         val confirm = action.optString("confirm")
         if (confirm.isBlank()) go()
         else Popup(host).setMessage(confirm).setPositiveButton(action.optString("label").ifBlank { "OK" }) { _, _ -> go() }

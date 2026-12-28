@@ -31,6 +31,7 @@ class MessageAdapter(
     private val onKeep: (Creation) -> Unit = {},   // a long press on a creation: save it on the phone, open it elsewhere…
     private val onMedia: (String) -> Unit = {},    // a picture or a video the user attached (a path on the phone)
     private val onDocument: (position: Int) -> Unit = {},   // the documents the user attached to this message
+    private val onChoose: (Creation) -> Unit = {},  // the picture of a series to keep in the answer
 ) : RecyclerView.Adapter<MessageAdapter.Holder>() {
     var playing: String = ""                  // id of the sound being played (its button shows Stop)
     var messages: List<Message> = emptyList()
@@ -210,7 +211,9 @@ class MessageAdapter(
         holder.made?.let { box ->
             box.removeAllViews()
             m.widgets.forEach { w -> box.addView(Widgets.view(c, if (inert) org.airanis.core.Sharing.inert(w) else w, onPrompt), Ui.lp().apply { topMargin = Ui.dp(c, 8) }) }
-            m.creations.forEach { k -> box.addView(made(c, k), Ui.lp().apply { topMargin = Ui.dp(c, 8) }) }
+            Creation.grouped(m.creations).forEach { g ->
+                box.addView(if (g.size > 1) series(c, g, choice = !busy && !inert) else made(c, g[0]), Ui.lp().apply { topMargin = Ui.dp(c, 8) })
+            }
         }
     }
 
@@ -293,6 +296,43 @@ class MessageAdapter(
         Popup(c).setTitle(R.string.airanis_tools_used_title)
             .setView(android.widget.ScrollView(c).apply { addView(list) })
             .setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    private val places = mutableMapOf<String, Int>()   // where each slider was left, by series
+
+    /** Pictures that differ by one setting only: one shown at a time, a slider under them. They are all there, one over
+     *  the other: the slider asks nothing. [choice]: a button keeps the one shown. */
+    private fun series(c: android.content.Context, all: List<Creation>, choice: Boolean): View = Ui.column(c).apply {
+        val id = all[0].seriesId
+        val name = all[0].series?.optString("name").orEmpty()
+        var at = (places[id] ?: all.lastIndex).coerceIn(0, all.lastIndex)
+        val pictures = all.map { made(c, it) }
+        addView(FrameLayout(c).apply { pictures.forEach { addView(it, FrameLayout.LayoutParams(-1, -2)) } }, Ui.lp())
+        val value = Ui.text(c, "", Ui.T.SMALL, Ui.muted(c))
+        val bar = android.widget.SeekBar(c).apply {
+            max = all.lastIndex
+            progress = at
+            contentDescription = name.ifBlank { c.getString(R.string.airanis_series_setting) }
+        }
+        fun draw() {
+            val label = all[at].series?.optString("label").orEmpty()
+            places[id] = at
+            pictures.forEachIndexed { i, v -> v.visibility = if (i == at) View.VISIBLE else View.INVISIBLE }
+            value.text = listOf(name, label).filter { it.isNotBlank() }.joinToString(" ")
+            if (android.os.Build.VERSION.SDK_INT >= 30) bar.stateDescription = label
+        }
+        bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: android.widget.SeekBar, to: Int, byPerson: Boolean) { at = to; draw() }
+            override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(s: android.widget.SeekBar) {}
+        })
+        draw()
+        addView(bar, LinearLayout.LayoutParams(-1, Ui.dp(c, 44)))
+        addView(Ui.row(c).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(value, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(c, 14) })
+            if (choice) addView(Ui.button(c, c.getString(R.string.airanis_series_keep), primaryStyle = false) { onChoose(all[at]) }, LinearLayout.LayoutParams(-2, -2))
+        }, Ui.lp())
     }
 
     /** A file under the answer: the picture itself for an image, else a line with its name; a touch opens it. */

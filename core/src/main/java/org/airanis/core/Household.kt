@@ -152,7 +152,12 @@ data class Creation(val id: String, val title: String, val filename: String, val
                     val attachment: String, val conversationId: String, val source: String, val createdAt: Long,
                     val recipe: JSONObject? = null,
                     /** {"owner", "id"}: the shared conversation it was made in, when this one continues it elsewhere. */
-                    val sharedIn: JSONObject? = null) {
+                    val sharedIn: JSONObject? = null,
+                    /** Pictures that differ by one setting only: {"id", "name", "label"} (airanis_harness/creations.py). */
+                    val series: JSONObject? = null) {
+    /** The series this picture belongs to, blank for none. */
+    val seriesId: String get() = if (isImage) series?.optString("id").orEmpty() else ""
+
     val isImage: Boolean get() = type.startsWith("image/")
 
     /** Its short reference, e.g. #audio-c3po-4f2a: written in a message (any chat), the server joins the file
@@ -183,12 +188,19 @@ data class Creation(val id: String, val title: String, val filename: String, val
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("filename", filename).put("type", type)
         .put("size", size).put("attachment", attachment).put("conversationId", conversationId).put("source", source)
-        .put("createdAt", createdAt).apply { if (recipe != null) put("recipe", recipe); if (sharedIn != null) put("sharedIn", sharedIn) }
+        .put("createdAt", createdAt).apply { if (recipe != null) put("recipe", recipe); if (sharedIn != null) put("sharedIn", sharedIn); if (series != null) put("series", series) }
 
     companion object {
         fun from(j: JSONObject) = Creation(j.optString("id"), j.optString("title"), j.optString("filename"), j.optString("type"),
             j.optLong("size"), j.optString("attachment"), j.optString("conversationId"), j.optString("source"), j.optLong("createdAt"),
-            j.optJSONObject("recipe"), j.optJSONObject("sharedIn"))
+            j.optJSONObject("recipe"), j.optJSONObject("sharedIn"), j.optJSONObject("series"))
+
+        /** The pictures of a series together, at the place of the first; every other file alone. */
+        fun grouped(all: List<Creation>): List<List<Creation>> = all.groupBy { it.seriesId.ifBlank { "file ${it.id}" } }.values.toList()
+
+        /** [all] with only [k] left of its series, now a picture like the others. */
+        fun keeping(all: List<Creation>, k: Creation): List<Creation> =
+            all.filter { it.id == k.id || it.seriesId != k.seriesId }.map { if (it.id == k.id) it.copy(series = null) else it }
     }
 }
 

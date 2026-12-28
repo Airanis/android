@@ -1525,6 +1525,10 @@
     <string name="airanis_col_fingerprint_changed">Le impronte del telefono sono cambiate: scrivi di nuovo la passphrase.</string>
     <string name="airanis_col_fingerprint_stale">La passphrase conservata non la apre più: scrivi quella nuova.</string>
     <string name="airanis_col_none">Qui non c\'è ancora niente.</string>
+    <string name="airanis_series_keep">Tieni questa</string>
+    <string name="airanis_series_kept">Tenuta qui. Le altre restano in Creazioni.</string>
+    <string name="airanis_series_setting">Impostazione</string>
+    <string name="airanis_picture_text">Testo dell\'immagine</string>
     <string name="airanis_col_show">Mostra le immagini</string>
     <string name="airanis_col_hide">Nascondile di nuovo</string>
     <string name="airanis_col_hint">Qui si può aggiungere qualsiasi immagine dell\'app: aprila, poi usa il pulsante in alto.</string>

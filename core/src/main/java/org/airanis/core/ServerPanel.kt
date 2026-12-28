@@ -17,6 +17,7 @@ import java.net.URI
  *     {"sections": [{"title": "…", "text": "…", "rows": [row, …]}], "refresh": 3}
  *     row: {"id", "title", "subtitle", "state": ""|"busy"|"ok"|"error",
  *           "action": {"label", "post": "load/x", "confirm": "…"},     POSTed, relative to <path>; then read again
+ *           "choice": {"value", "post": "model", "options": [{"id", "label"}]},   a menu: {"value": id} POSTed the same way
  *           "wake": {"mac": "AA:BB:…", "lan": ["192.168.1.255", …]}}  Wake-on-LAN sent by the phone
  *
  * "refresh": seconds before reading it again while the tab is open (0: not). The last panel is kept on the phone,
@@ -38,10 +39,10 @@ object ServerPanel {
     }
 
     /** Blocking: POSTs an action of the panel (its path is relative to the panel's). */
-    fun act(post: String) {
+    fun act(post: String, body: JSONObject = JSONObject()) {
         val base = Airanis.config.settingsTab?.path ?: return
         val path = if (post.startsWith("/")) post else URI("http://x" + base).resolve(post).path
-        Gateway.json(Gateway.request(path).post(Gateway.body(JSONObject())))
+        Gateway.json(Gateway.request(path).post(Gateway.body(body)))
     }
 }
 

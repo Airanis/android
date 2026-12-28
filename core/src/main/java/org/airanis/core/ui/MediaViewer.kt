@@ -41,10 +41,11 @@ import java.util.UUID
 
 /**
  * A file the viewer shows. [key] tells it apart in its place (an attachment, an address, a path). [url]: a picture
- * RemoteImages knows, [preview] its small copy; else [load] gives the bytes (blocking: network, decryption).
+ * RemoteImages knows, [preview] its small copy; else [load] gives the bytes (blocking: network, decryption). [words]: a text that
+ * goes with it, read and copied by a button at the top.
  */
 class MediaPage(val key: String, val name: String, val type: String, val url: String = "", val preview: String = url,
-                val load: (() -> ByteArray)? = null) {
+                val words: PictureCollections.Words? = null, val load: (() -> ByteArray)? = null) {
     private val as_ = GalleryFile(key, name, type, 0, 0) { ByteArray(0) }
     val isImage get() = as_.isImage
     val isVideo get() = as_.isVideo
@@ -94,11 +95,14 @@ object MediaViewer {
             val p = pages[pager.currentItem]
             AddToCollection.ask(a, listOf { Files.Picked(p.name.ifBlank { "picture" }, p.type, p.load?.invoke() ?: RemoteImages.bytes(p.url) ?: error(a.getString(R.string.airanis_unavailable))) })
         }
+        val words = button(a, R.drawable.airanis_ic_notes, a.getString(R.string.airanis_picture_text)) { pages[pager.currentItem].words?.let { said(a, it, secure) } }
         val adapter = Pages(a, pages, start, scope, folder, secure, { dialog.dismiss() })
         pager.adapter = adapter
         pager.offscreenPageLimit = 1                   // the next picture is ready before the swipe
         fun arrived(position: Int) {
             add.visibility = if (keeps && pages[position].isImage) View.VISIBLE else View.GONE
+            words.visibility = if (pages[position].words != null) View.VISIBLE else View.GONE
+            words.contentDescription = pages[position].words?.label?.ifBlank { null } ?: a.getString(R.string.airanis_picture_text)
             count.text = if (pages.size > 1) "${position + 1} / ${pages.size}" else ""
             adapter.arrive(position)
         }
@@ -115,6 +119,7 @@ object MediaViewer {
         val bar = Ui.row(a).apply {
             setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 12), 0)
             addView(count, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(words, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
             addView(add, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
             if (pages.any { it.load != null }) addView(button(a, R.drawable.airanis_ic_fullscreen, a.getString(R.string.airanis_open_with)) { if (pages[pager.currentItem].load != null) outside() })
             addView(button(a, R.drawable.airanis_ic_close, a.getString(R.string.airanis_close)) { dialog.dismiss() }, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginStart = Ui.dp(a, 8) })
@@ -137,6 +142,20 @@ object MediaViewer {
             add.contentDescription = PictureCollections.addLabel(a)
             add.visibility = if (keeps && pages[pager.currentItem].isImage) View.VISIBLE else View.GONE
         }
+    }
+
+    /** The text that goes with a picture, over it: to read, to select, to copy whole. */
+    private fun said(a: Activity, w: PictureCollections.Words, secure: Boolean) {
+        val sheet = Sheet.open(a, w.label.ifBlank { a.getString(R.string.airanis_picture_text) }) { sheet ->
+            addView(Ui.text(a, w.text, Ui.T.BODY).apply { setTextIsSelectable(true); setPadding(Ui.dp(a, 6), Ui.dp(a, 10), Ui.dp(a, 6), 0) }, Ui.lp())
+            if (w.note.isNotBlank()) addView(Ui.text(a, w.note, Ui.T.SMALL, Ui.muted(a)).apply { setTextIsSelectable(true); setPadding(Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6), 0) }, Ui.lp())
+            addView(Ui.button(a, a.getString(R.string.airanis_copy)) {
+                a.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(w.label, w.text))
+                Notice.makeText(a, R.string.airanis_copied, android.widget.Toast.LENGTH_SHORT).show()
+                sheet.dismiss()
+            }, Ui.lp().apply { topMargin = Ui.dp(a, 16) })
+        }
+        if (secure) sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private fun button(c: Context, icon: Int, label: String, run: () -> Unit): View = Ui.iconButton(c, icon, label, onClick = run).apply {

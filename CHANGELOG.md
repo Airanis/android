@@ -6,6 +6,9 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 ## Not released yet
 
 ### Languages, accessibility, camera and screen
+- The server's tab of Settings: a row can be a menu (`"choice"`), to switch between what the server offers.
+- Pictures a tool made with only one setting changed (`series`) show as one, with a slider under it, and a button to keep the one shown.
+- A picture of a catalogue's page, full screen: a button at the top shows the text that goes with it (what made it), to copy.
 - Mini-apps: a button that asks for a file can take several at once (`"several": true`), such as the front and back of a bottle.
 - Mini-apps: what a button started goes on when you leave the app, and its answer waits for you. A connection lost meanwhile no
   longer sends the request twice, and says that the server finishes by itself.

@@ -78,7 +78,7 @@ class CollectionsTest {
                 .put("jobs", JSONArray().put(JSONObject().put("id", "a").put("label", "Adding Sea").put("state", if (on) "running" else "done").put("detail", if (on) "10 of 40 MB" else "Added").put("progress", 25))).toString() }
         path.endsWith("/models/show") && titled -> """{"items":[{"id":"lamp","caption":"Old Lamp","section":"Light"},{"id":"neon","caption":"Neon","section":"Light"},{"id":"sea","caption":"Sea Style","section":"Sea"}]}"""
         path.endsWith("/models/show") -> if ("Second" in body) """{"items":[{"id":"lamp","caption":"Old Lamp"},{"id":"sea","caption":"Sea Style"}]}""" else """{"items":[],"message":"None of these yet"}"""
-        path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1"}],"items_label":"Made with it","actions":[{"id":"keep:lamp","label":"Keep","icon":"pin"},{"id":"drop:lamp","label":"Throw away","button":"Yes","hint":"Gone for good.","icon":"delete","danger":true}]}"""
+        path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1","text":"An old lamp on a table","text_label":"Prompt","note":"Not: rain"}],"items_label":"Made with it","actions":[{"id":"keep:lamp","label":"Keep","icon":"pin"},{"id":"drop:lamp","label":"Throw away","button":"Yes","hint":"Gone for good.","icon":"delete","danger":true}]}"""
         path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
         path.endsWith("/collections/frame") -> """{"ready":true,"items":[{"name":"Sea","count":${captions.size}}]}"""
         path.endsWith("/show") -> {
@@ -200,6 +200,14 @@ class CollectionsTest {
         find(page, "Show the pictures").performClick()
         until("shown") { shot(page, "13-page"); shot(root, "14-shown"); asked.any { it.first == "/models/file+small" && "lamp%3A0" in it.second || "lamp:0" in it.second } && "Hide them again" in texts(page) }
         assertTrue("Made with it" in texts(page))
+        // Full screen: the text that goes with the picture, read and copied from a button at the top.
+        val words = PictureCollections.about("models", "Second", "lamp").items.first().words
+        assertEquals(PictureCollections.Words("Prompt", "An old lamp on a table", "Not: rain"), words)
+        MediaViewer.show(a, listOf(MediaPage("w", "one.png", "image/png", words = words) { picture }, MediaPage("n", "two.png", "image/png") { picture }), 0)
+        val viewer = ShadowDialog.getLatestDialog(); val full = dialog; until("its button") { find(full, "Prompt").visibility == View.VISIBLE }; shot(full, "13b-full")
+        find(full, "Prompt").performClick(); until("its text") { "An old lamp on a table" in texts(dialog) && "Not: rain" in texts(dialog) }; shot(dialog, "13c-words")
+        find(dialog, "Copy").performClick()
+        assertEquals("An old lamp on a table", a.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()); viewer.dismiss()
         // The server's buttons: one runs at once and the page comes back, the other asks first.
         find(page, "Keep").performClick(); until("kept") { asked.any { it.first == "/models/action" && "keep:lamp" in it.second } && dialog !== page && "Words: lamp" in texts(dialog) }
         val next = dialog; find(next, "Throw away").performClick(); until("asked first") { "Gone for good." in texts(dialog) }; shot(dialog, "15-danger")

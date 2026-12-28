@@ -1525,6 +1525,10 @@
     <string name="airanis_col_fingerprint_changed">Las huellas del teléfono han cambiado: escribe otra vez la frase de contraseña.</string>
     <string name="airanis_col_fingerprint_stale">La frase de contraseña guardada ya no la abre: escribe la nueva.</string>
     <string name="airanis_col_none">Aquí aún no hay nada.</string>
+    <string name="airanis_series_keep">Conservar esta</string>
+    <string name="airanis_series_kept">Conservada aquí. Las demás siguen en Creaciones.</string>
+    <string name="airanis_series_setting">Ajuste</string>
+    <string name="airanis_picture_text">Texto de la imagen</string>
     <string name="airanis_col_show">Mostrar las imágenes</string>
     <string name="airanis_col_hide">Volver a ocultarlas</string>
     <string name="airanis_col_hint">Aquí se puede añadir cualquier imagen de la app: ábrela y usa el botón de arriba.</string>

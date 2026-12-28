@@ -486,7 +486,7 @@ class CatalogueActivity : AppCompatActivity() {
     }
 
     private fun files(of: String, items: List<PictureCollections.Item>) = items.map { i ->
-        GalleryFile("col:$group:$of:${i.id}", i.id, "image/jpeg", 0, 0, title = i.caption, small = { PictureCollections.file(group, of, i.id, small = true) }, veiled = !shown) { PictureCollections.file(group, of, i.id) }
+        GalleryFile("col:$group:$of:${i.id}", i.id, "image/jpeg", 0, 0, title = i.caption, small = { PictureCollections.file(group, of, i.id, small = true) }, veiled = !shown, words = i.words) { PictureCollections.file(group, of, i.id) }
     }
 
     private fun render() {

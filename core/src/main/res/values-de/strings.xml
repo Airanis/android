@@ -1525,6 +1525,10 @@
     <string name="airanis_col_fingerprint_changed">Die Fingerabdrücke des Telefons haben sich geändert: Gib die Passphrase noch einmal ein.</string>
     <string name="airanis_col_fingerprint_stale">Die gespeicherte Passphrase öffnet nicht mehr: Gib die neue ein.</string>
     <string name="airanis_col_none">Hier ist noch nichts.</string>
+    <string name="airanis_series_keep">Dieses behalten</string>
+    <string name="airanis_series_kept">Hier behalten. Die anderen bleiben unter Kreationen.</string>
+    <string name="airanis_series_setting">Einstellung</string>
+    <string name="airanis_picture_text">Text zum Bild</string>
     <string name="airanis_col_show">Bilder zeigen</string>
     <string name="airanis_col_hide">Wieder verbergen</string>
     <string name="airanis_col_hint">Hier kann jedes Bild der App hinzugefügt werden: Öffne es, dann der Knopf oben.</string>

@@ -58,7 +58,8 @@ import java.util.UUID
 /** A file of the library, the creations or the vault, as the gallery shows it. [load] blocks (network, decryption).
  *  [veiled]: its picture is neither shown nor read before a touch, which then opens this one alone. */
 class GalleryFile(val key: String, val name: String, val type: String, val size: Long, val at: Long, val detail: String = "",
-                  private val title: String = "", val small: (() -> ByteArray)? = null, val veiled: Boolean = false, val load: () -> ByteArray) {
+                  private val title: String = "", val small: (() -> ByteArray)? = null, val veiled: Boolean = false,
+                  val words: org.airanis.core.PictureCollections.Words? = null, val load: () -> ByteArray) {
     /** What is written under it: a caption, else its name. */
     val shown get() = title.ifBlank { name }
     private val ext = name.substringAfterLast('.', "").lowercase()
@@ -70,7 +71,7 @@ class GalleryFile(val key: String, val name: String, val type: String, val size:
     /** Its name with an extension, for whoever goes by it: a creation shown by its title gets its file's. */
     val fileName: String get() = listOf(name, detail).firstOrNull { it.substringAfterLast('.', "").length in 1..5 }
         ?: (name + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type)?.let { ".$it" } ?: ""))
-    val page: MediaPage get() = MediaPage(key, fileName, type, load = load)
+    val page: MediaPage get() = MediaPage(key, fileName, type, words = words, load = load)
     val label get() = ext.takeIf { it.length in 1..5 }?.uppercase().orEmpty()
 
     companion object {

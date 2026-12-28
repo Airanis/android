@@ -25,7 +25,7 @@ class ServerPanelShotTest {
     private val panel = JSONObject("""{"sections":[
         {"title":"Server","rows":[{"id":"server","title":"Réveiller Server","subtitle":"Allumé","wake":{"mac":"00:11:22:33:44:55","lan":[]}}]},
         {"title":"Studio","text":"En veille","rows":[{"id":"studio_reveil","title":"Réveiller Studio","subtitle":"Échec : Studio ne se réveille pas (état : down)","state":"error","action":{"label":"Réveiller","post":"studio/wake"}}]},
-        {"title":"Studio · Images","rows":[{"id":"a","title":"Images","subtitle":"Chargé il y a 3 min","state":"ok"},{"id":"b","title":"Vidéo","subtitle":"Chargement…","state":"busy"},{"id":"c","title":"Musique","subtitle":"","state":""}]}]}""")
+        {"title":"Studio · Images","rows":[{"id":"m","title":"Modèle","subtitle":"Pour le chat","choice":{"value":"x","post":"model","options":[{"id":"x","label":"Premier"},{"id":"y","label":"Second"}]}},{"id":"a","title":"Images","subtitle":"Chargé il y a 3 min","state":"ok"},{"id":"b","title":"Vidéo","subtitle":"Chargement…","state":"busy"},{"id":"c","title":"Musique","subtitle":"","state":""}]}]}""")
 
     private fun shot(failed: Boolean, name: String) {
         val a = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()

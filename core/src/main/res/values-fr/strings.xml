@@ -1503,6 +1503,10 @@
     <string name="airanis_col_fingerprint_changed">Les empreintes du téléphone ont changé : entrez à nouveau la phrase.</string>
     <string name="airanis_col_fingerprint_stale">La phrase gardée n\'ouvre plus : entrez la nouvelle.</string>
     <string name="airanis_col_none">Rien ici pour l\'instant.</string>
+    <string name="airanis_series_keep">Garder celle-ci</string>
+    <string name="airanis_series_kept">Gardée ici. Les autres restent dans Créations.</string>
+    <string name="airanis_series_setting">Réglage</string>
+    <string name="airanis_picture_text">Texte de l\'image</string>
     <string name="airanis_col_show">Afficher les images</string>
     <string name="airanis_col_hide">Les masquer à nouveau</string>
     <string name="airanis_col_hint">Toute image de l\'app peut être ajoutée ici : ouvre-la, puis le bouton en haut.</string>
