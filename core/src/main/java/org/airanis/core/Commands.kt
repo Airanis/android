@@ -18,7 +18,8 @@ object Commands {
     /** An earlier file of the conversation: a tool's [creation], or a file sent from this phone ([path]). */
     data class Earlier(val name: String, val creation: Creation? = null, val path: String = "")
     /** What goes with the request of a command. */
-    data class Call(val id: String, val creations: List<String> = emptyList(), val images: List<String> = emptyList(), val files: JSONArray = JSONArray())
+    data class Call(val id: String, val creations: List<String> = emptyList(), val images: List<String> = emptyList(), val files: JSONArray = JSONArray(),
+                    /** Its pictures are the latest of the conversation, not sent with it. */ val implied: Boolean = false)
 
     private const val KEEP_MS = 5 * 60_000L
     @Volatile private var known: Triple<String, Long, List<Command>>? = null      // account, when, commands
@@ -103,7 +104,7 @@ object Commands {
         }
         val data = Base64.encodeToString(bytes, Base64.NO_WRAP)
         val type = last.creation?.type ?: if (kindOfPath(last.path) == "image") "image/jpeg" else ConversationFiles.type(name)
-        return if (type.startsWith("image/")) Call(id, images = listOf(data))
+        return if (type.startsWith("image/")) Call(id, images = listOf(data), implied = true)
             else Call(id, files = JSONArray().put(JSONObject().put("name", name).put("type", type).put("data", data)))
     }
 }

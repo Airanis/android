@@ -9,6 +9,9 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 - The server's tab of Settings: a row can be a menu (`"choice"`), to switch between what the server offers.
 - A picture, full screen or waiting in the message: highlight a part of it with a finger (brush, eraser, undo, zoom), then say what
   should change there; the server's tools change only this part (server to come).
+- The page of a thing of a catalogue: what you made with it, taken from your creations, comes last (server to come).
+- A command names a picture of the creations by its reference (`#img-…`): it is the one changed, or what serves as a model ("the hat from
+  #img-…"), as the sentence says; one not found is told, nothing is made without it (server to come).
 - Pictures a tool shows in a grid: a long press on one, then a touch on others, to save them, send them to another app, put them in the
   vault or in a collection of the server.
 - Message: what `#` and a word of the server list has a thumbnail each, and a line of help above when there is more to it; a short list shows

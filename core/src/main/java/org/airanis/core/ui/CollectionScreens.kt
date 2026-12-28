@@ -540,11 +540,21 @@ class CatalogueActivity : AppCompatActivity() {
             val pictures = Ui.column(c)
             fun draw() {
                 pictures.removeAllViews()
-                if (d.items.isEmpty()) return
-                if (d.itemsLabel.isNotBlank()) pictures.addView(Ui.section(c, d.itemsLabel), Ui.lp())
-                pictures.addView(Ui.chip(c, getString(if (shown) R.string.airanis_col_hide else R.string.airanis_col_show), false) { shown = !shown; render() }, Ui.lp(-2).apply { topMargin = Ui.dp(c, 16); bottomMargin = Ui.dp(c, 10) })
-                val files = files(of, d.items)
-                pictures.addView(FileGallery.view(c, files) { f -> FileGallery.open(c, files, f) }, Ui.lp())
+                val made = d.made?.items.orEmpty()
+                fun eye() = pictures.addView(Ui.chip(c, getString(if (shown) R.string.airanis_col_hide else R.string.airanis_col_show), false) { shown = !shown; render() }, Ui.lp(-2).apply { topMargin = Ui.dp(c, 16); bottomMargin = Ui.dp(c, 10) })
+                if (d.items.isNotEmpty()) {
+                    if (d.itemsLabel.isNotBlank()) pictures.addView(Ui.section(c, d.itemsLabel), Ui.lp())
+                    eye()
+                    val files = files(of, d.items)
+                    pictures.addView(FileGallery.view(c, files) { f -> FileGallery.open(c, files, f) }, Ui.lp())
+                }
+                // The person's own, made with it.
+                if (d.made == null || made.isEmpty() && d.made.empty.isBlank()) return
+                pictures.addView(Ui.section(c, d.made.label.ifBlank { getString(R.string.airanis_creations) }), Ui.lp())
+                if (made.isEmpty()) { pictures.addView(AddToCollection.note(c, d.made.empty), Ui.lp()); return }
+                if (d.items.isEmpty()) eye()
+                val mine = made.map { GalleryFile.of(it, veiled = !shown) }
+                pictures.addView(FileGallery.view(c, mine) { f -> FileGallery.open(c, mine, f) }, Ui.lp())
             }
             sheet = Sheet.open(c, d.title.ifBlank { id }) {
                 if (d.actions.isNotEmpty()) addView(Ui.row(c).apply {

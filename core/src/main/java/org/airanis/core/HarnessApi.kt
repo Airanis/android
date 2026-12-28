@@ -115,7 +115,7 @@ object HarnessApi {
         asked?.zone?.takeIf { asked.images.isNotEmpty() }?.let { body.put("zone", it.toJson()) }
         if (options.live.isNotBlank()) body.put("live", options.live)
         // A tool called with "/": it runs without the model, on its own files.
-        command?.let { body.put("command", it.id).put("creations", JSONArray(it.creations)).put("images", JSONArray(it.images)).put("files", it.files) }
+        command?.let { body.put("command", it.id).put("creations", JSONArray(it.creations)).put("images", JSONArray(it.images)).put("files", it.files).put("implied", it.implied) }
         val call = Gateway.http.newCall(Gateway.request("$base/chat").post(Gateway.body(body)).build())
         onCall(call)
         // The app may leave the screen meanwhile: kept running until the answer (or its recovery) ends.

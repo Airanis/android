@@ -59,7 +59,7 @@ class CollectionsTest {
     private val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private val captions = linkedMapOf("p1.png" to "")
     private var gone = false                   // a server without collections
-    private var titled = false                 // sorted by their server
+    private var titled = false; @Volatile private var mine = false                 // sorted by their server
     private var fixed = false                  // one more server, which fills its own
     private var opens = "/api/house/open"
     private var closed = false                 // opened by a passphrase
@@ -78,7 +78,7 @@ class CollectionsTest {
                 .put("jobs", JSONArray().put(JSONObject().put("id", "a").put("label", "Adding Sea").put("state", if (on) "running" else "done").put("detail", if (on) "10 of 40 MB" else "Added").put("progress", 25))).toString() }
         path.endsWith("/models/show") && titled -> """{"items":[{"id":"lamp","caption":"Old Lamp","section":"Light"},{"id":"neon","caption":"Neon","section":"Light"},{"id":"sea","caption":"Sea Style","section":"Sea"}]}"""
         path.endsWith("/models/show") -> if ("Second" in body) """{"items":[{"id":"lamp","caption":"Old Lamp"},{"id":"sea","caption":"Sea Style"}]}""" else """{"items":[],"message":"None of these yet"}"""
-        path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1","text":"An old lamp on a table","text_label":"Prompt","note":"Not: rain"}],"items_label":"Made with it","actions":[{"id":"keep:lamp","label":"Keep","icon":"pin"},{"id":"drop:lamp","label":"Throw away","button":"Yes","hint":"Gone for good.","icon":"delete","danger":true}]}"""
+        path.endsWith("/models/about") -> """{"title":"Old Lamp","text":"**Words**: lamp","link":"https://example.org/1","link_label":"Its site","items":[{"id":"lamp:0","caption":"1","text":"An old lamp on a table","text_label":"Prompt","note":"Not: rain"}],"items_label":"Made with it","made":{"label":"Yours","empty":"None of yours","items":[${if (mine) """{"id":"k1","title":"My lamp","filename":"my.png","type":"image/png","attachment":"k1","createdAt":1}""" else ""}]},"actions":[{"id":"keep:lamp","label":"Keep","icon":"pin"},{"id":"drop:lamp","label":"Throw away","button":"Yes","hint":"Gone for good.","icon":"delete","danger":true}]}"""
         path.endsWith("/collections") -> """{"items":[{"group":"frame","label":"Albums"}]}"""
         path.endsWith("/collections/frame") -> """{"ready":true,"items":[{"name":"Sea","count":${captions.size}}]}"""
         path.endsWith("/show") -> {
@@ -199,7 +199,7 @@ class CollectionsTest {
         assertTrue("Its site" in texts(page)); assertTrue("still nothing read", asked.none { "/file" in it.first })
         find(page, "Show the pictures").performClick()
         until("shown") { shot(page, "13-page"); shot(root, "14-shown"); asked.any { it.first == "/models/file+small" && "lamp%3A0" in it.second || "lamp:0" in it.second } && "Hide them again" in texts(page) }
-        assertTrue("Made with it" in texts(page))
+        assertTrue("Made with it" in texts(page)); assertTrue("Yours" in texts(page) && "None of yours" in texts(page))
         // Full screen: the text that goes with the picture, read and copied from a button at the top.
         val words = PictureCollections.about("models", "Second", "lamp").items.first().words
         assertEquals(PictureCollections.Words("Prompt", "An old lamp on a table", "Not: rain"), words)
@@ -209,7 +209,9 @@ class CollectionsTest {
         find(dialog, "Copy").performClick()
         assertEquals("An old lamp on a table", a.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()); viewer.dismiss()
         // The server's buttons: one runs at once and the page comes back, the other asks first.
+        mine = true            // meanwhile, something was made with it: last on the page
         find(page, "Keep").performClick(); until("kept") { asked.any { it.first == "/models/action" && "keep:lamp" in it.second } && dialog !== page && "Words: lamp" in texts(dialog) }
+        shot(dialog, "13d-made"); assertTrue("My lamp" in texts(dialog) && "Yours" in texts(dialog) && "None of yours" !in texts(dialog)); mine = false
         val next = dialog; find(next, "Throw away").performClick(); until("asked first") { "Gone for good." in texts(dialog) }; shot(dialog, "15-danger")
         assertTrue(asked.none { "drop:lamp" in it.second }); find(dialog, "Yes").performClick(); until("thrown") { asked.any { "drop:lamp" in it.second } }
         find(page, "Its site").performClick(); assertEquals("https://example.org/1", shadowOf(a).nextStartedActivity.dataString)

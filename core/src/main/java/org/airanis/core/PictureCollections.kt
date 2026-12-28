@@ -32,7 +32,10 @@ object PictureCollections {
     /** [message]: said when there is no picture. */
     data class Content(val items: List<Item>, val actions: List<Action>, val jobs: List<Job>, val message: String = "")
     /** The page of a picture of fixed ones: its text (Markdown), a link (https), its pictures. */
-    data class About(val title: String, val text: String, val link: String, val linkLabel: String, val items: List<Item>, val actions: List<Action>, val itemsLabel: String)
+    data class About(val title: String, val text: String, val link: String, val linkLabel: String, val items: List<Item>, val actions: List<Action>, val itemsLabel: String,
+                     val made: Made? = null)
+    /** What the person made with it, from their creations; [empty]: said when there is none. */
+    data class Made(val label: String, val empty: String, val items: List<Creation>)
 
     private val base get() = "${Airanis.config.harnessPath}/collections"
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("airanis_collections", Context.MODE_PRIVATE)
@@ -89,7 +92,8 @@ object PictureCollections {
     fun about(group: String, name: String, id: String): About = Gateway.json(at(group, "/about?name=${Uri.encode(name)}&id=${Uri.encode(id)}")).let { j ->
         About(j.optString("title"), j.optString("text"), j.optString("link").takeIf { it.startsWith("https://") }.orEmpty(), j.optString("link_label"),
             j.optJSONArray("items").objects().map { Item(it.optString("id"), it.optString("caption"),
-                words = it.optString("text").takeIf { t -> t.isNotBlank() }?.let { t -> Words(it.optString("text_label"), t, it.optString("note")) }, redo = it.optString("redo")) }, actions(j), j.optString("items_label"))
+                words = it.optString("text").takeIf { t -> t.isNotBlank() }?.let { t -> Words(it.optString("text_label"), t, it.optString("note")) }, redo = it.optString("redo")) }, actions(j), j.optString("items_label"),
+            j.optJSONObject("made")?.let { m -> Made(m.optString("label"), m.optString("empty"), m.optJSONArray("items").objects().map(Creation::from).filter { it.id.isNotBlank() }) })
     }
 
     fun file(group: String, name: String, id: String, small: Boolean = false): ByteArray =

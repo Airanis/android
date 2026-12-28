@@ -76,7 +76,7 @@ class GalleryFile(val key: String, val name: String, val type: String, val size:
 
     companion object {
         fun of(store: LibraryStore, d: LibraryDoc, detail: String = "") = GalleryFile("doc:${d.id}", d.name, d.mime, d.size, d.createdAt, detail) { store.file(d) }
-        fun of(k: Creation) = GalleryFile("creation:${k.id}", k.title.ifBlank { k.filename }, k.type, k.size, k.createdAt, k.filename.takeIf { it != k.title }.orEmpty(), redo = k.redoText()) { Files.download(k.attachment) }
+        fun of(k: Creation, veiled: Boolean = false) = GalleryFile("creation:${k.id}", k.title.ifBlank { k.filename }, k.type, k.size, k.createdAt, k.filename.takeIf { it != k.title }.orEmpty(), veiled = veiled, redo = k.redoText()) { Files.download(k.attachment) }
         fun of(i: Vault.Item) = GalleryFile("vault:${i.id}", i.name, i.type, i.size, i.at) { Vault.get(i.id) }
     }
 }
