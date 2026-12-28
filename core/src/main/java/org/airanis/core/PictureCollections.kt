@@ -110,6 +110,6 @@ object PictureCollections {
     fun describe(group: String, name: String, id: String): String = post(group, "describe", JSONObject().put("name", name).put("id", id)).optString("text")
     fun remove(group: String, name: String, id: String) { post(group, "remove", JSONObject().put("name", name).put("ids", JSONArray(listOf(id)))) }
     fun act(group: String, name: String, action: String, values: JSONObject): Said =
-        post(group, "action", JSONObject().put("name", name).put("action", action).put("values", values)).let { Said(it.optString("message"), it.opt("name") as? String) }
+        post(group, "action", JSONObject().put("name", name).put("action", action).put("values", values)).also { Mentions.forget() }.let { Said(it.optString("message"), it.opt("name") as? String) }
     fun stop(group: String, name: String, job: String): String = post(group, "stop", JSONObject().put("name", name).put("job", job)).optString("message")
 }

@@ -82,6 +82,14 @@ class CommandsTest {
         assertEquals("#style:sea_mist:0.6 ", Mentions.written("style", all[0], "#style:lamp:1 and "))
     }
 
+    @Test fun aFavouriteComesFirstAndASetIsNamed() {
+        val all = Mentions.parse(JSONObject(things.toString()).apply { getJSONArray("items").getJSONObject(0).put("first", true) })
+        assertEquals(listOf("Mist at sea", "Forest"), Mentions.matching("mis", all).map { it.title }); assertEquals(listOf("Old lamp"), Mentions.matching("lam", all).map { it.title })
+        assertEquals(Mentions.Typed(1, "style", "se"), Mentions.typed("[#style:se")); assertEquals("se", Mentions.typed("[#style:lamp:1,#style:se")?.letters)
+        val set = "[#style:lamp:1 , "; assertEquals("#style:sea_mist:0.8 ", Mentions.written("style", all[0], set, set))       // each stands alone
+        val both = "[#style:lamp:1 + "; assertEquals("#style:sea_mist:0.6 ", Mentions.written("style", all[0], both, both))
+    }
+
     @Test fun aThingChosenIsWritten() {
         server()
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()

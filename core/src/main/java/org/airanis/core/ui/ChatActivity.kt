@@ -578,7 +578,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             if (x.detail.isNotBlank()) addView(Ui.text(this@ChatActivity, x.detail, Ui.T.SMALL, Ui.muted(this@ChatActivity), 1))
             setOnClickListener {
                 val start = text.substring(0, typed.at); val rest = text.substring(cursor).trimStart()
-                val said = Mentions.written(typed.word, x, start + rest)
+                val said = Mentions.written(typed.word, x, start + rest, start)
                 input.setText(start + said + rest); input.setSelection(start.length + said.length)
             }
         }, Ui.lp())
