@@ -136,7 +136,10 @@ object Outbox {
     fun count(c: Context) = prefs(c).all.size
     fun waiting(c: Context, conversationId: String) = prefs(c).contains("chat:$conversationId")
 
-    fun chat(c: Context, conversationId: String, images: List<String>) {
+    private fun zoneFile(c: Context, id: String) = File(imagesFile(c, id).parentFile, "$id.zone.json")
+
+    fun chat(c: Context, conversationId: String, images: List<String>, zone: Zone? = null) {
+        if (zone != null) zoneFile(c, conversationId).writeText(zone.toJson().toString())
         if (images.isNotEmpty()) imagesFile(c, conversationId).writeText(JSONArray(images).toString())
         prefs(c).edit().putLong("chat:$conversationId", System.currentTimeMillis()).apply()
         Background.syncSoon(c)
@@ -170,7 +173,7 @@ object Outbox {
         val last = conv.messages.lastOrNull()
         if (last == null || last.role != "user" || !last.queued) return true
         val images = runCatching { JSONArray(imagesFile(c, id).readText()).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
-        val history = conv.messages.dropLast(1) + last.copy(images = images, queued = false)
+        val history = conv.messages.dropLast(1) + last.copy(images = images, zone = runCatching { Zone.from(org.json.JSONObject(zoneFile(c, id).readText())) }.getOrNull(), queued = false)
         val turn = ChatTurn.prepare(c, conv, ChatOptions.load(c))
         val text = StringBuilder()
         val made = mutableListOf<Creation>()
@@ -196,7 +199,7 @@ object Outbox {
         val latest = store.get(id) ?: conv
         val msgs = latest.messages.map { if (it === latest.messages.last() && it.queued) it.copy(queued = false) else it }
         store.save(latest.copy(messages = msgs + answer, updatedAt = System.currentTimeMillis()))
-        imagesFile(c, id).delete()
+        imagesFile(c, id).delete(); zoneFile(c, id).delete()
         runCatching { store.sync() }
         if (onAnswered?.invoke(id) != true) Notifier.answer(c, latest.title, answer.content, id)
         return true

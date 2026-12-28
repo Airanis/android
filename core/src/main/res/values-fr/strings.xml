@@ -1030,6 +1030,15 @@
     <string name="airanis_metronome_beats">%1$d/4</string>
     <string name="airanis_redo">Refaire</string>
     <string name="airanis_redo_same">Relancer tel quel</string>
+    <string name="airanis_zone_title">Surligner une partie</string>
+    <string name="airanis_zone_help">Surligne, ou entoure, ce qui doit changer</string>
+    <string name="airanis_zone_brush">Pinceau</string>
+    <string name="airanis_zone_eraser">Gomme</string>
+    <string name="airanis_zone_size">Taille du pinceau</string>
+    <string name="airanis_zone_undo">Annuler</string>
+    <string name="airanis_zone_redo">Rétablir</string>
+    <string name="airanis_zone_clear">Tout effacer</string>
+    <string name="airanis_zone_say">Que faut-il changer là ?</string>
     <string name="airanis_redo_chat">Redemander dans une nouvelle discussion</string>
     <string name="airanis_redo_temporary">Redemander dans une discussion temporaire</string>
     <string name="airanis_redo_started">Relancé : le résultat arrivera dans tes créations.</string>

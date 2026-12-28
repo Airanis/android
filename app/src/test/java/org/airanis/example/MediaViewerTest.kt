@@ -114,6 +114,45 @@ class MediaViewerTest {
         assertFalse(MediaViewer.openIn(chat, "nothing"))
     }
 
+    private fun touch(v: View, vararg at: Pair<Float, Float>) {
+        val down = android.os.SystemClock.uptimeMillis()
+        fun send(kind: Int, p: Pair<Float, Float>) = android.view.MotionEvent.obtain(down, down + 10, kind, p.first, p.second, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+        send(android.view.MotionEvent.ACTION_DOWN, at.first()); at.drop(1).forEach { send(android.view.MotionEvent.ACTION_MOVE, it) }; send(android.view.MotionEvent.ACTION_UP, at.last())
+    }
+
+    @Test fun aPartOfAPictureHighlighted() {
+        local(false)
+        val conv = Conversation(title = "Part", messages = listOf(Message("user", "Look", media = listOf(File(c.cacheDir, "part.png").apply { writeBytes(picture(Color.BLUE)) }.path)), Message("assistant", "Here")))
+        ConversationStore(c).save(conv)
+        val chat = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra(ChatActivity.EXTRA_CONVERSATION, conv.id)).setup().get()
+        until("the conversation") { "Here" in texts(of(chat)) }
+        assertTrue(MediaViewer.openIn(chat, conv.messages[0].media[0])); until("the viewer") { viewer() != null }
+        button(viewer()!!, R.string.airanis_zone_title)
+        fun paper() = viewer()?.let { d -> all(d).firstOrNull { it.contentDescription == c.getString(R.string.airanis_zone_title) && !it.hasOnClickListeners() && it.javaClass.simpleName == "ZoneView" } }
+        until("the editor") { paper() != null }; draw(viewer()!!, "zone-0"); repeat(10) { idle(); Thread.sleep(20) }
+        fun enabled(label: Int) = all(viewer()!!).first { it.contentDescription == c.getString(label) && it.hasOnClickListeners() }.isEnabled
+        val v = paper()!!; val x = v.width / 4f; val y = v.height / 2f
+        assertFalse(enabled(R.string.airanis_zone_undo))
+        until("the picture") { touch(v, x to y, x + 30 to y); enabled(R.string.airanis_zone_undo) }
+        button(viewer()!!, R.string.airanis_zone_undo); assertFalse(enabled(R.string.airanis_zone_undo)); assertTrue(enabled(R.string.airanis_zone_redo))
+        button(viewer()!!, R.string.airanis_zone_redo); button(viewer()!!, R.string.airanis_zone_clear); assertFalse(enabled(R.string.airanis_zone_clear))
+        // Circled: what is inside counts.
+        touch(v, *(0 until 24).map { (x + 150 * Math.cos(it * Math.PI / 12)).toFloat() to (y + 150 * Math.sin(it * Math.PI / 12)).toFloat() }.toTypedArray())
+        draw(viewer()!!, "zone-1")
+        press(viewer()!!, c.getString(android.R.string.ok))
+        val field = { all(of(chat)).filterIsInstance<android.widget.EditText>().first { it.hint == c.getString(R.string.airanis_zone_say) } }
+        until("with the message") { viewer() == null && runCatching { field() }.isSuccess }
+        draw(of(chat), "zone-2")
+        val h = ChatActivity::class.java.getDeclaredField("pendingZone").apply { isAccessible = true }.get(chat) as org.airanis.core.ui.Highlighted
+        fun bitmap(s: String) = android.util.Base64.decode(s, android.util.Base64.NO_WRAP).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val mask = bitmap(h.zone.mask); assertEquals(600 to 400, mask.width to mask.height)
+        assertEquals(Color.WHITE, mask.getPixel(150, 200)); assertEquals(Color.BLACK, mask.getPixel(450, 200)); assertEquals(Color.BLACK, mask.getPixel(5, 5))
+        assertEquals(600, bitmap(h.image).width); assertTrue(Color.red(bitmap(h.zone.view).getPixel(150, 200)) > 50)
+        // The photo waiting carries the same button; a touch on it takes everything off.
+        assertTrue(views(of(chat)).any { it.contentDescription == c.getString(R.string.airanis_zone_title) })
+        assertEquals(h.zone, org.airanis.core.Zone.from(h.zone.toJson()))
+    }
+
     private fun serie() = listOf("0.2" to Color.RED, "0.5" to Color.GREEN, "0.8" to Color.BLUE).map { (v, _) ->
         Creation("s$v", "strength $v", "$v.png", "image/png", 1, "a$v", "", "studio", 1, series = JSONObject().put("id", "serie").put("name", "strength").put("label", v)) }
     private val alone = Creation("x", "Alone", "x.png", "image/png", 1, "ax", "", "studio", 1)

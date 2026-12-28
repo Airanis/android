@@ -1028,6 +1028,15 @@
     <string name="airanis_metronome_beats">%1$d/4</string>
     <string name="airanis_redo">Redo</string>
     <string name="airanis_redo_same">Run again as it was</string>
+    <string name="airanis_zone_title">Highlight a part</string>
+    <string name="airanis_zone_help">Highlight, or circle, what should change</string>
+    <string name="airanis_zone_brush">Brush</string>
+    <string name="airanis_zone_eraser">Eraser</string>
+    <string name="airanis_zone_size">Brush size</string>
+    <string name="airanis_zone_undo">Undo</string>
+    <string name="airanis_zone_redo">Redo</string>
+    <string name="airanis_zone_clear">Clear all</string>
+    <string name="airanis_zone_say">What should change there?</string>
     <string name="airanis_redo_chat">Ask again in a new chat</string>
     <string name="airanis_redo_temporary">Ask again in a temporary chat</string>
     <string name="airanis_redo_started">Running again: it will be in your creations.</string>

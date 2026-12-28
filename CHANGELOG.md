@@ -7,6 +7,8 @@ app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
 ### Languages, accessibility, camera and screen
 - The server's tab of Settings: a row can be a menu (`"choice"`), to switch between what the server offers.
+- A picture, full screen or waiting in the message: highlight a part of it with a finger (brush, eraser, undo, zoom), then say what
+  should change there; the server's tools change only this part (server to come).
 - A creation, or a picture of a catalogue, full screen: a button at the top asks for it again in a new chat, its request written in the field.
 - Pictures a tool made with only one setting changed (`series`) show as one, with a slider under it, and a button to keep the one shown.
 - A picture of a catalogue's page, full screen: a button at the top shows the text that goes with it (what made it), to copy.

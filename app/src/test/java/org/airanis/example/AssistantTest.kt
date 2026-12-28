@@ -93,6 +93,7 @@ class AssistantTest {
         assertEquals("an id from elsewhere is not a memory's name", "", diary.copy(id = "../chat").memoryName)
 
         AssistantStore(c).save(diary)
+        org.airanis.core.LocalMemory.clear()             // another test may have left something
         org.airanis.core.LocalMemory.remember(diary.memoryName, "Slept well"); org.airanis.core.LocalMemory.remember("chat", "Likes tea")
         org.airanis.core.MemoryApi.forgetAll(diary.memoryName)
         assertEquals(listOf(0, 1), listOf(diary.memoryName, "chat").map(org.airanis.core.LocalMemory::count))

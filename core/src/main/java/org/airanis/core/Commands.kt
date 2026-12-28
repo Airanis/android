@@ -11,7 +11,7 @@ object Commands {
     data class Param(val name: String, val description: String, val required: Boolean)
     data class Command(val id: String, val name: String, val title: String, val group: String, val text: Param? = null,
                        val needs: List<String> = emptyList(), val takes: List<String> = emptyList(),
-                       val options: List<Param> = emptyList(), val confirm: Boolean = false) {
+                       val options: List<Param> = emptyList(), val confirm: Boolean = false, val zone: Boolean = false) {
         /** The kinds of file it works on: image, sound, video, document. */
         val kinds: List<String> get() = needs.ifEmpty { takes }
     }
@@ -36,6 +36,13 @@ object Commands {
         return got
     }
 
+    /** Whether a tool of the server can change a part of a picture only (an older server does not say it: then no). */
+    fun changesPart(): Boolean {
+        if (Airanis.config.local) return false
+        val all = list() ?: run { kotlin.concurrent.thread { load() }; return true }
+        return all.isEmpty() || all.any { it.zone }          // none known: a profile without commands
+    }
+
     fun parse(j: JSONObject): List<Command> {
         fun param(o: JSONObject) = Param(o.optString("name"), o.optString("description"), o.optBoolean("required"))
         fun words(a: JSONArray?) = a?.let { (0 until it.length()).map { i -> it.optString(i) } }.orEmpty()
@@ -43,7 +50,7 @@ object Commands {
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.filter { it.optString("id").contains('.') && it.optString("name").isNotBlank() }.map { o ->
             Command(o.optString("id"), o.optString("name"), o.optString("title").ifBlank { o.optString("name") }, o.optString("group"),
                 o.optJSONObject("text")?.let(::param), words(o.optJSONArray("needs")), words(o.optJSONArray("takes")),
-                o.optJSONArray("options")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::param) } }.orEmpty(), o.optBoolean("confirm"))
+                o.optJSONArray("options")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::param) } }.orEmpty(), o.optBoolean("confirm"), o.optBoolean("zone"))
         }
     }
 

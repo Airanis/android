@@ -110,7 +110,9 @@ object HarnessApi {
         val turn = java.util.UUID.randomUUID().toString()
         body.put("turn", turn)
         onTurn(turn)
-        messages.lastOrNull { it.role == "user" }?.images?.takeIf { it.isNotEmpty() }?.let { body.put("images", JSONArray(it)) }
+        val asked = messages.lastOrNull { it.role == "user" }
+        asked?.images?.takeIf { it.isNotEmpty() }?.let { body.put("images", JSONArray(it)) }
+        asked?.zone?.takeIf { asked.images.isNotEmpty() }?.let { body.put("zone", it.toJson()) }
         if (options.live.isNotBlank()) body.put("live", options.live)
         // A tool called with "/": it runs without the model, on its own files.
         command?.let { body.put("command", it.id).put("creations", JSONArray(it.creations)).put("images", JSONArray(it.images)).put("files", it.files) }

@@ -1035,6 +1035,15 @@
     <string name="airanis_metronome_beats">%1$d/4</string>
     <string name="airanis_redo">Wiederholen</string>
     <string name="airanis_redo_same">Genauso noch einmal ausführen</string>
+    <string name="airanis_zone_title">Einen Teil markieren</string>
+    <string name="airanis_zone_help">Markiere oder umkreise, was sich ändern soll</string>
+    <string name="airanis_zone_brush">Pinsel</string>
+    <string name="airanis_zone_eraser">Radierer</string>
+    <string name="airanis_zone_size">Pinselgröße</string>
+    <string name="airanis_zone_undo">Rückgängig</string>
+    <string name="airanis_zone_redo">Wiederholen</string>
+    <string name="airanis_zone_clear">Alles löschen</string>
+    <string name="airanis_zone_say">Was soll sich dort ändern?</string>
     <string name="airanis_redo_chat">In einem neuen Chat noch einmal fragen</string>
     <string name="airanis_redo_temporary">In einem temporären Chat noch einmal fragen</string>
     <string name="airanis_redo_started">Läuft noch einmal: Das Ergebnis kommt zu deinen Kreationen.</string>

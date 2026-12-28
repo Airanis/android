@@ -105,11 +105,19 @@ object MediaViewer {
             val text = pages[pager.currentItem].redo
             if (text.isNotBlank()) { dialog.dismiss(); ChatActivity.write(a, text, temporary = (a as? MediaPages)?.leavesNothing == true) }
         }
-        val adapter = Pages(a, pages, start, scope, folder, secure, { dialog.dismiss() })
+        // Never from the vault: what is there does not leave it by a touch.
+        val parts = !secure && org.airanis.core.Commands.changesPart()
+        lateinit var adapter: Pages
+        val part = button(a, R.drawable.airanis_ic_brush, a.getString(R.string.airanis_zone_title)) {
+            val p = pages[pager.currentItem]
+            ZoneEditor.open(a, { if (p.load != null) adapter.bytes(p) else RemoteImages.bytes(p.url) }) { h -> dialog.dismiss(); ChatActivity.change(a, h) }
+        }
+        adapter = Pages(a, pages, start, scope, folder, secure, { dialog.dismiss() })
         pager.adapter = adapter
         pager.offscreenPageLimit = 1                   // the next picture is ready before the swipe
         fun arrived(position: Int) {
             add.visibility = if (keeps && pages[position].isImage) View.VISIBLE else View.GONE
+            part.visibility = if (parts && pages[position].isImage) View.VISIBLE else View.GONE
             words.visibility = if (pages[position].words != null) View.VISIBLE else View.GONE
             redo.visibility = if (pages[position].redo.isNotBlank()) View.VISIBLE else View.GONE
             words.contentDescription = pages[position].words?.label?.ifBlank { null } ?: a.getString(R.string.airanis_picture_text)
@@ -129,6 +137,7 @@ object MediaViewer {
         val bar = Ui.row(a).apply {
             setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 12), 0)
             addView(count, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(part, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
             addView(words, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
             addView(redo, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })
             addView(add, LinearLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42)).apply { marginEnd = Ui.dp(a, 8) })

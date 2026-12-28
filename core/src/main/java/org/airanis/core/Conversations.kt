@@ -11,6 +11,7 @@ data class Message(
     val role: String,                         // "user" or "assistant"
     val content: String,
     val images: List<String> = emptyList(),   // base64, sent with this message only (not kept in the store)
+    val zone: Zone? = null,                   // the part of the last of [images] that was highlighted, sent with it (not kept)
     val failed: Boolean = false,
     val files: List<String> = emptyList(),    // names of the attached files, shown under the message
     val documents: String = "",               // text of the attached documents, sent to the model with the message
@@ -76,6 +77,13 @@ data class Message(
             widgets = j.optJSONArray("widgets")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Widget::from) } }.orEmpty(),
             creations = j.optJSONArray("creations")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Creation::from) } }.orEmpty())
     }
+}
+
+/** The part of a picture the person highlighted (ui/ZoneEditor.kt), in base64: [mask], white on black, for the tools;
+ *  [view], the picture with the part in colour, small, for the model to know what is there. */
+data class Zone(val mask: String, val view: String) {
+    fun toJson(): JSONObject = JSONObject().put("mask", mask).put("view", view)
+    companion object { fun from(j: JSONObject) = Zone(j.optString("mask"), j.optString("view")) }
 }
 
 /** A result a tool gave to be drawn (harness widgets.py): [type] says how ("chart", "table", "tablature"…), [data]

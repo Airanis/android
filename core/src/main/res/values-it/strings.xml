@@ -1035,6 +1035,15 @@
     <string name="airanis_metronome_beats">%1$d/4</string>
     <string name="airanis_redo">Rifai</string>
     <string name="airanis_redo_same">Riesegui così com\'era</string>
+    <string name="airanis_zone_title">Evidenzia una parte</string>
+    <string name="airanis_zone_help">Evidenzia, o cerchia, ciò che deve cambiare</string>
+    <string name="airanis_zone_brush">Pennello</string>
+    <string name="airanis_zone_eraser">Gomma</string>
+    <string name="airanis_zone_size">Dimensione del pennello</string>
+    <string name="airanis_zone_undo">Annulla</string>
+    <string name="airanis_zone_redo">Ripeti</string>
+    <string name="airanis_zone_clear">Cancella tutto</string>
+    <string name="airanis_zone_say">Che cosa deve cambiare lì?</string>
     <string name="airanis_redo_chat">Richiedilo in una nuova chat</string>
     <string name="airanis_redo_temporary">Richiedilo in una chat temporanea</string>
     <string name="airanis_redo_started">In esecuzione di nuovo: sarà nelle tue creazioni.</string>

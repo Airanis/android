@@ -125,7 +125,9 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
     private var pendingDocuments = listOf<String>()   // <document> blocks sent to the model
     private var pendingRaw = listOf<Pair<String, ByteArray>>()
     /** Pictures and videos attached: shown in the composer, then kept on the phone with the message (ChatMedia). */
-    private class PendingMedia(val name: String, val bytes: ByteArray, val thumb: android.graphics.Bitmap?)
+    /** [image]: a photo, as it is in pendingImages. */
+    private class PendingMedia(val name: String, val bytes: ByteArray, val thumb: android.graphics.Bitmap?, val image: String = "")
+    private var pendingZone: Highlighted? = null
     private var pendingMedia = listOf<PendingMedia>()
     private lateinit var mediaStrip: LinearLayout
     private lateinit var mediaScroll: View
@@ -189,6 +191,21 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         runCatching { pickPhoto.launch(chooser) }.onFailure { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
 
+    /** A picture and the part of it that was highlighted: with the message being written, which says what should change
+     *  there. One at a time; [instead]: the photo waiting that it replaces. */
+    private fun attachPart(h: Highlighted, instead: PendingMedia? = null) {
+        for (old in listOfNotNull(pendingZone?.image, instead?.image)) {
+            if (old !in pendingImages) continue
+            pendingImages = pendingImages - old; pendingPhotos--; pendingMedia = pendingMedia.filter { it.image != old }
+        }
+        pendingZone = h
+        pendingImages = pendingImages + h.image; pendingPhotos++
+        pendingMedia = pendingMedia + PendingMedia("photo.jpg", Base64.decode(h.image, Base64.NO_WRAP), thumbOf(h.thumb), h.image)
+        renderAttachments()
+        input.requestFocus()
+        input.post { getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(input, 0) }
+    }
+
     /** Decodes an image the right way up (camera photos carry their rotation in EXIF). */
     private fun decodeUpright(uri: Uri): android.graphics.Bitmap? {
         val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
@@ -203,7 +220,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         lifecycleScope.launch(Dispatchers.IO) {
             val bmp = runCatching { decodeUpright(uri) }.getOrNull()
             val image = bmp?.let { runCatching { encodeImage(it) }.getOrNull() }
-            val media = image?.let { PendingMedia("photo.jpg", Base64.decode(it, Base64.NO_WRAP), thumbOf(bmp)) }
+            val media = image?.let { PendingMedia("photo.jpg", Base64.decode(it, Base64.NO_WRAP), thumbOf(bmp), it) }
             then()
             withContext(Dispatchers.Main) {
                 if (image == null) toast(R.string.airanis_image_failed)
@@ -397,6 +414,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         if (askPhoto) { askedPhoto = true; choosePhoto() }
         // From Help: the example goes into the message field, not sent, so it can be changed first.
         if (prompt != null) { input.setText(prompt); input.setSelection(prompt.length); input.requestFocus() }
+        if (i.getBooleanExtra(EXTRA_PART, false)) { i.removeExtra(EXTRA_PART); part?.let { attachPart(it) }; part = null }
         // Shared by another app: attached and written in the field, not sent (ShareActivity).
         if (shared) {
             for (path in sharedFiles) {
@@ -456,7 +474,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         editingIndex?.let { i -> if (kept.messages.getOrNull(i)?.content != now.messages.getOrNull(i)?.content) cancelEdit() }
         // The pictures attached in this session are only here: they go again with the next question.
         conversation = kept.copy(messages = kept.messages.mapIndexed { i, m ->
-            now.messages.getOrNull(i)?.takeIf { it.images.isNotEmpty() && it.content == m.content }?.let { m.copy(images = it.images) } ?: m })
+            now.messages.getOrNull(i)?.takeIf { it.images.isNotEmpty() && it.content == m.content }?.let { m.copy(images = it.images, zone = it.zone) } ?: m })
         val stay = kept.messages.size != now.messages.size && list.canScrollVertically(1)     // reading higher up
         render(toEnd = !stay)
     }
@@ -1322,18 +1340,27 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             }
             mediaStrip.addView(MessageAdapter.mediaTile(this, Ui.dp(this, 72), ChatMedia.isVideo(m.name)) { it.setImageBitmap(m.thumb) }.apply {
                 setOnClickListener { clearAttachments() }
+                if (m.image.isNotEmpty() && Commands.changesPart()) addView(ImageView(this@ChatActivity).apply {
+                    setImageResource(R.drawable.airanis_ic_brush); setColorFilter(android.graphics.Color.WHITE)
+                    background = Ui.pressable(this@ChatActivity, Ui.oval(0x99000000.toInt()))
+                    val p = Ui.dp(this@ChatActivity, 7); setPadding(p, p, p, p)
+                    contentDescription = getString(R.string.airanis_zone_title)
+                    setOnClickListener { ZoneEditor.open(this@ChatActivity, { m.bytes }) { h -> if (m in pendingMedia) attachPart(h, m) } }
+                }, android.widget.FrameLayout.LayoutParams(Ui.dp(this@ChatActivity, 34), Ui.dp(this@ChatActivity, 34), android.view.Gravity.BOTTOM or android.view.Gravity.END))
             }, LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)).apply { marginEnd = Ui.dp(this@ChatActivity, 8) })
         }
         val parts = mutableListOf<String>()
         if (photos > 0) parts += resources.getQuantityString(R.plurals.airanis_images, photos, photos).trim('[', ']')
         if (pendingFiles.isNotEmpty()) parts += pendingFiles.joinToString(", ")
         attachments.text = getString(R.string.airanis_attached, parts.joinToString(" · "))
+        if (!actionMode) input.hint = getString(if (pendingZone != null) R.string.airanis_zone_say
+            else if (!conversation.temporary && Sharing.isShared(this, conversation)) R.string.airanis_message_shared_hint else R.string.airanis_message_hint)
         suggestCommands()
     }
 
     private fun clearAttachments() {
         if (adapter.playing.startsWith("pending:")) stopPlaying()
-        pendingImages = emptyList(); pendingFiles = emptyList(); pendingDocuments = emptyList(); pendingRaw = emptyList(); pendingPhotos = 0
+        pendingImages = emptyList(); pendingFiles = emptyList(); pendingDocuments = emptyList(); pendingRaw = emptyList(); pendingPhotos = 0; pendingZone = null
         pendingMedia = emptyList(); renderAttachments()
     }
 
@@ -1562,7 +1589,9 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val shared = !conversation.temporary && Sharing.isShared(this, conversation)
         val me = if (shared) Sharing.me(this) else ""
         val inside = if (shared) Sharing.everyone(this, conversation, people).filter { !it.outside } else emptyList()
-        val user = Message("user", text, pendingImages, files = pendingFiles, documents = pendingDocuments.joinToString("\n\n"), media = media,
+        val part = pendingZone          // of the last picture
+        val images = if (part == null) pendingImages else pendingImages - part.image + part.image
+        val user = Message("user", text, images, zone = part?.zone, files = pendingFiles, documents = pendingDocuments.joinToString("\n\n"), media = media,
             authorId = me, authorName = if (me.isEmpty()) "" else Auth(this).profile?.name.orEmpty(),
             mentions = Sharing.reach(Sharing.mentioned(text, inside), me),
             command = if (mayCommand()) Commands.named(text, Commands.list().orEmpty())?.id.orEmpty() else "")
@@ -1596,7 +1625,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             if (conversation.temporary) { toast(R.string.airanis_offline_temporary); return }
             conversation = conversation.copy(title = title, messages = conversation.messages + user.copy(queued = true), updatedAt = System.currentTimeMillis())
             store.save(conversation)
-            org.airanis.core.Outbox.chat(this, conversation.id, pendingImages)
+            org.airanis.core.Outbox.chat(this, conversation.id, images, part?.zone)
             input.setText(""); clearAttachments()
             toast(R.string.airanis_offline_queued)
             render(); renderDrawer()
@@ -2829,6 +2858,8 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         const val EXTRA_PROJECT = "project"
         private const val EXTRA_ASSISTANT = "assistant"
         const val EXTRA_PROMPT = "prompt"
+        private const val EXTRA_PART = "part"
+        private var part: Highlighted? = null      // on its way to a new chat (too large for an intent)
         const val EXTRA_ABOUT = "about"
         const val EXTRA_HOME = "home"
         const val EXTRA_FROM = "from"
@@ -2846,6 +2877,14 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(EXTRA_SHARED_TEXT, text).putStringArrayListExtra(EXTRA_SHARED_FILES, ArrayList(files))
                 .putExtra(EXTRA_CONVERSATION, conversationId).putExtra(EXTRA_PROJECT, projectId))
+        }
+
+        /** A picture and its highlighted part, with the message being written when [a] is a chat, else in a new one. */
+        fun change(a: android.app.Activity, h: Highlighted) {
+            if (a is ChatActivity) { a.attachPart(h); return }
+            part = h
+            a.startActivity(chatIntent(a).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_PROMPT, "").putExtra(EXTRA_PART, true).putExtra(EXTRA_TEMPORARY, (a as? MediaPages)?.leavesNothing == true))
         }
 
         /** A new chat with [text] in the message field (not sent); [temporary]: a temporary chat. */
