@@ -48,6 +48,7 @@ import org.airanis.core.Discreet
 import org.airanis.core.Files
 import org.airanis.core.LibraryDoc
 import org.airanis.core.LibraryStore
+import org.airanis.core.PictureCollections
 import org.airanis.core.R
 import org.airanis.core.Vault
 import org.airanis.core.VaultFingerprint
@@ -438,7 +439,7 @@ internal class Selection(private val a: AppCompatActivity, page: LinearLayout, p
 }
 
 /**
- * Files of the library, the creations or the vault to attach to a message: several can be chosen. The result holds
+ * Files of the library, the creations, the vault or a collection of the server to attach to a message: several can be chosen. The result holds
  * the paths of copies in the app's cache ([EXTRA_FILES]), which the chat deletes once read.
  */
 class PickFilesActivity : AppCompatActivity() {
@@ -452,6 +453,9 @@ class PickFilesActivity : AppCompatActivity() {
     private var sending = false
     private var showHidden = false              // what the discreet tools made (Discreet)
     private var hidden = 0
+    private var veiled = true                   // the pictures of the server's collections: hidden until asked for, each time
+    private var openAsked = false               // the fingerprint of closed collections, by itself: once
+    private val opened = mutableMapOf<String, String>()                 // group -> the collection shown
 
     private fun toast(id: Int) = Notice.makeText(this, id, Toast.LENGTH_LONG).show()
     private fun note(id: Int) = Ui.text(this, getString(id), Ui.T.SMALL, Ui.muted(this)).apply { setPadding(Ui.dp(this@PickFilesActivity, 6), Ui.dp(this@PickFilesActivity, 4), Ui.dp(this@PickFilesActivity, 6), Ui.dp(this@PickFilesActivity, 12)) }
@@ -470,9 +474,11 @@ class PickFilesActivity : AppCompatActivity() {
         attach = Ui.button(this, "") { send() }
         (page.parent.parent as LinearLayout).addView(attach, Ui.lp().apply { setMargins(Ui.dp(attach.context, Ui.GUTTER), Ui.dp(attach.context, 8), Ui.dp(attach.context, Ui.GUTTER), Ui.dp(attach.context, 16)) })
         draw()
+        lifecycleScope.launch { if (withContext(Dispatchers.IO) { PictureCollections.refresh(applicationContext) }) drawTabs() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putString("tab", tab) }
+    override fun onStop() { super.onStop(); if (!veiled && !isChangingConfigurations) { veiled = true; if (tab.startsWith(IN)) draw() } }
 
     private fun count() {
         attach.visibility = if (chosen.isEmpty()) View.GONE else View.VISIBLE
@@ -482,16 +488,66 @@ class PickFilesActivity : AppCompatActivity() {
     private fun draw() {
         val mine = ++turn
         count()
+        drawTabs()
+        page.removeAllViews()
+        page.addView(note(R.string.airanis_loading))
+        if (tab.startsWith(IN)) collection(tab.removePrefix(IN), mine) else own(tab, mine)
+    }
+
+    private fun drawTabs() {
         tabs.removeAllViews()
-        listOf("documents" to R.string.airanis_documents_tab, "creations" to R.string.airanis_creations, "vault" to R.string.airanis_vault)
-            .filter { !Airanis.config.local || it.first != "creations" }.forEach { (id, label) ->
-                tabs.addView(Ui.chip(this, getString(label), id == tab) { if (tab != id) { tab = id; draw() } }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@PickFilesActivity, 8) })
+        (listOf("documents" to R.string.airanis_documents_tab, "creations" to R.string.airanis_creations, "vault" to R.string.airanis_vault)
+            .filter { !Airanis.config.local || it.first != "creations" }.map { it.first to getString(it.second) } + PictureCollections.groups(this).map { IN + it.id to it.label }).forEach { (id, label) ->
+                tabs.addView(Ui.chip(this, label, id == tab) { if (tab != id) { tab = id; draw() } }, Ui.lp(-2).apply { marginEnd = Ui.dp(this@PickFilesActivity, 8) })
             }
         if (tab == "creations" && hidden > 0) tabs.addView(Ui.iconButton(this, if (showHidden) R.drawable.airanis_ic_eye_off else R.drawable.airanis_ic_eye,
             getString(if (showHidden) R.string.airanis_discreet_hide else R.string.airanis_discreet_show), 36) { showHidden = !showHidden; draw() })
+    }
+
+    /** The collections of [group], one of them open, its pictures under the titles their server gives them. */
+    private fun collection(group: String, mine: Int) {
+        val c = this
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching {
+                val l = PictureCollections.names(group)
+                val name = listOf(opened[group], l.open).firstOrNull { n -> l.items.any { it.first == n } } ?: l.items.firstOrNull()?.first
+                Triple(l, name, if (l.ready && name != null) PictureCollections.show(group, name) else null)
+            } }
+            if (mine != turn) return@launch
+            page.removeAllViews()
+            val (l, name, now) = r.getOrElse { page.addView(AddToCollection.note(c, it.message ?: getString(R.string.airanis_unavailable))); return@launch }
+            if (!l.ready) {
+                page.addView(AddToCollection.note(c, l.message.ifBlank { getString(R.string.airanis_unavailable) }))
+                l.unlock?.let { u ->
+                    page.addView(OpenCollections.views(c, group, PictureCollections.groups(c).firstOrNull { it.id == group }?.label.orEmpty(), u, !openAsked) { draw() }, Ui.lp())
+                    openAsked = true
+                }
+                return@launch
+            }
+            if (name == null || now == null) { page.addView(note(R.string.airanis_col_none)); return@launch }
+            pictures(group, name, l, now)
+        }
+    }
+
+    private fun pictures(group: String, name: String, l: PictureCollections.Names, now: PictureCollections.Content) {
+        val c = this
         page.removeAllViews()
-        page.addView(note(R.string.airanis_loading))
-        val from = tab
+        page.addView(FlowLayout(c).apply {
+            setPadding(0, 0, 0, Ui.dp(c, 10))
+            l.items.forEach { (n, count) -> addView(Ui.chip(c, "$n · $count", n == name) { if (n != name) { opened[group] = n; draw() } }) }
+        }, Ui.lp())
+        if (now.items.isEmpty()) { page.addView(AddToCollection.note(c, now.message.ifBlank { getString(R.string.airanis_col_empty) })); return }
+        page.addView(Ui.chip(c, getString(if (veiled) R.string.airanis_col_show else R.string.airanis_col_hide), false) { veiled = !veiled; pictures(group, name, l, now) }, Ui.lp(-2).apply { bottomMargin = Ui.dp(c, 12) })
+        now.items.groupBy { it.section }.forEach { (title, some) ->
+            if (title.isNotEmpty()) page.addView(Ui.section(c, title), Ui.lp())
+            grid(some.map { i ->
+                GalleryFile("col:$group:$name:${i.id}", i.id, "image/jpeg", 0, 0, title = i.caption, small = { PictureCollections.file(group, name, i.id, small = true) }, veiled = veiled) { PictureCollections.file(group, name, i.id) }
+            })
+        }
+    }
+
+    /** The person's own: documents, creations, vault. */
+    private fun own(from: String, mine: Int) {
         lifecycleScope.launch(Dispatchers.IO) {
             val library = LibraryStore(this@PickFilesActivity)
             val creations = CreationStore(this@PickFilesActivity)
@@ -588,6 +644,8 @@ class PickFilesActivity : AppCompatActivity() {
         const val EXTRA_FILES = "files"
         private const val EXTRA_FROM = "from"
         private const val FOLDER = "airanis-picked"
+        /** Before the group of a collection, in the name of its tab. */
+        private const val IN = "in."
         private const val MAX = 10
 
         /** [from]: "documents", "creations" or "vault", the tab shown first. */

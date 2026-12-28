@@ -26,6 +26,7 @@ import org.airanis.core.ui.CollectionsActivity
 import org.airanis.core.ui.LibraryActivity
 import org.airanis.core.ui.MediaPage
 import org.airanis.core.ui.MediaViewer
+import org.airanis.core.ui.PickFilesActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -156,6 +157,28 @@ class CollectionsTest {
         // The passphrase went to the gateway's own path, never to the collections' server.
         assertFalse(asked.any { (path, body) -> "right" in body && path != "/api/house/open" })
         a.finish()
+    }
+
+    @Test fun attachedToAMessage() {
+        fixed = true; closed = true; captions.clear(); captions["lake.png"] = ""       // a name of its own: thumbnails stay in memory from one test to the next
+        val a = Robolectric.buildActivity(PickFilesActivity::class.java, PickFilesActivity.intent(c, "documents")).setup().get()
+        val root = a.window.decorView
+        until("their tabs") { texts(a).containsAll(listOf("Albums", "Models")) }
+        find(root, "Albums").performClick(); until("closed, and why") { "It is closed" in texts(a) }
+        all(root).filterIsInstance<android.widget.CompoundButton>().single().isChecked = false
+        all(root).filterIsInstance<EditText>().single().setText("right"); find(root, c.getString(R.string.airanis_vault_open)).performClick()
+        until("the first one, its picture hidden") { "Sea · 1" in texts(a) && "lake.png" in texts(a) }
+        shot(root, "attach-hidden"); assertFalse(asked.any { it.first.contains("/file") })
+        find(root, c.getString(R.string.airanis_col_show)).performClick()
+        until("small copies only") { shot(root, "attach"); asked.any { it.first.endsWith("/file+small") } }
+        assertFalse(asked.any { it.first.endsWith("/file") })
+        find(root, "lake.png").performClick()
+        find(root, "Models").performClick(); until("the one its server names") { "Old Lamp" in texts(a) }
+        find(root, "First · 0").performClick(); until("the other") { "None of these yet" in texts(a) }
+        find(root, "Albums").performClick(); until("back") { "lake.png" in texts(a) }
+        find(root, c.getString(R.string.airanis_attach_n, 1)).performClick(); until("the result") { a.isFinishing }
+        val path = shadowOf(a).resultIntent.getStringArrayListExtra(PickFilesActivity.EXTRA_FILES)!!.single()
+        assertEquals("lake.png", File(path).name); assertTrue(File(path).readBytes().contentEquals(picture))
     }
 
     @Test fun thePassphraseOnlyGoesToAPathOfTheGateway() {
