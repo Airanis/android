@@ -145,6 +145,10 @@ any project, or deleted with it; its sub-projects move up).
 "/" and the first letters list the server's tools (`GET /commands` of the harness); the one chosen runs at once, without the model, on
 the text written, `option=value` and the file attached, else the latest one of the conversation that suits (`Commands.kt`).
 
+**Shortcuts** (Settings, Chat; not for a child): a `/name` of your own stands for a longer text, a command with its options or an
+ordinary request; `{text}` says where what you write goes, else it goes at the end. The app writes it out before sending; kept in the
+store (kind `preference`), the same in the web app (`Shortcuts.kt`).
+
 ## Sharing between people, mentions
 
 **Share with…** in a conversation's or a project's menu: people and groups of the server, one switch each (those the

@@ -52,6 +52,7 @@ import org.airanis.core.AssistantSettings
 import org.airanis.core.MessageStore
 import org.airanis.core.ChatOptions
 import org.airanis.core.Commands
+import org.airanis.core.Shortcuts
 import org.airanis.core.Mentions
 import org.airanis.core.Conversation
 import org.airanis.core.ConversationStore
@@ -225,7 +226,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
             withContext(Dispatchers.Main) {
                 if (image == null) toast(R.string.airanis_image_failed)
                 else { pendingImages = pendingImages + image; pendingPhotos++; pendingMedia = pendingMedia + media!!; renderAttachments() }
-                if (image != null && askedPhoto) { askedPhoto = false; sendMessage(input.text.toString().trim().ifEmpty { getString(R.string.airanis_photo_sent) }) }
+                if (image != null && askedPhoto) { askedPhoto = false; sendMessage(written().ifEmpty { getString(R.string.airanis_photo_sent) }) }
             }
         }
     }
@@ -533,13 +534,15 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         val text = input.text.toString()
         if (suggestThings(text)) return
         val typed = text.trimStart().startsWith("/") && mayCommand()
-        val all = if (typed) Commands.list() else emptyList()
-        if (all == null && !commandsAsked) {
+        val tools = if (typed) Commands.list() else emptyList()
+        if (tools == null && !commandsAsked) {
             commandsAsked = true
             lifecycleScope.launch(Dispatchers.IO) { Commands.load(); withContext(Dispatchers.Main) { commandsAsked = false; suggestCommands() } }
         }
-        val c = Commands.named(text, all.orEmpty())
-        val found = Commands.matching(text.substring(0, input.selectionStart.coerceIn(0, text.length)), all.orEmpty()).let { if (it == listOf(c)) emptyList() else it }
+        val mine = if (text.trimStart().startsWith("/") && mayShorten()) shortcuts.list() else emptyList()
+        val all = Shortcuts.withCommands(mine, tools.orEmpty(), getString(R.string.airanis_shortcuts))
+        val c = Commands.named(text, all)
+        val found = Commands.matching(text.substring(0, input.selectionStart.coerceIn(0, text.length)), all).let { if (it == listOf(c)) emptyList() else it }
         commandsList.removeAllViews()
         for (x in found.take(60)) commandsList.addView(Ui.column(this).apply {
             setPadding(Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8), Ui.dp(this@ChatActivity, 12), Ui.dp(this@ChatActivity, 8))
@@ -553,8 +556,18 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
         }, Ui.lp())
         commandsScroll.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
         commandLine.visibility = if (c == null || found.isNotEmpty()) View.GONE else View.VISIBLE
-        if (c != null) commandLine.text = expected(c)
+        if (c == null) return
+        if (Shortcuts.called(text, mine) == null) { commandLine.text = expected(c); return }
+        val written = Shortcuts.expand(text, mine)                // what will be sent, and what the command in it expects
+        commandLine.text = listOfNotNull(getString(R.string.airanis_shortcut_sends, if (written.length > 200) written.take(200) + "…" else written),
+            Commands.named(written, tools.orEmpty())?.let(::expected)).joinToString("\n")
     }
+
+    private val shortcuts by lazy { Shortcuts(this) }
+    /** The person's own "/" ([Shortcuts]): with or without a server's commands, but not for a child, nor where the message is not for the chat. */
+    private fun mayShorten() = !actionMode && !org.airanis.core.ParentalControl.isChild(this) && conversation.extra.optJSONObject("miniapp")?.has("responder") != true
+    /** The message in the field, as it is sent: a shortcut written out. */
+    private fun written(): String = input.text.toString().trim().let { if (it.startsWith("/") && mayShorten()) Shortcuts.expand(it, shortcuts.list()) else it }
 
     /** "#word:" and the first letters: what a tool server lets a message name ([Mentions]). True: something is offered. */
     private fun suggestThings(text: String): Boolean {
@@ -1591,7 +1604,7 @@ open class ChatActivity : AppCompatActivity(), MediaPages {
 
     // ---- sending -----------------------------------------------------------------------------------------------
 
-    private fun sendMessage(text: String = input.text.toString().trim()) {
+    private fun sendMessage(text: String = written()) {
         if (text.isEmpty() && pendingImages.isEmpty() && pendingFiles.isEmpty()) return
         if (!Auth(this).isSignedIn) { Auth(this).begin(this); return }
         if (actionMode && text.isNotEmpty()) { startAction(text); return }

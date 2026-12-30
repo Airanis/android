@@ -16,6 +16,7 @@ import org.airanis.core.Creation
 import org.airanis.core.Gateway
 import org.airanis.core.Mentions
 import org.airanis.core.Message
+import org.airanis.core.Shortcuts
 import org.airanis.core.TokenVault
 import org.json.JSONArray
 import org.json.JSONObject
@@ -67,6 +68,46 @@ class CommandsTest {
         assertTrue(Commands.matching("/edit-image ", all).isEmpty() && Commands.matching("see /e", all).isEmpty())
         assertEquals("studio.edit_image", Commands.named("/Edit-Image remove it", all)?.id)
         assertNull(Commands.named("/etc/hosts", all)); assertNull(Commands.named("/edit", all)); assertNull(Commands.named("a /enlarge", all))
+    }
+
+    @Test fun shortcutsAreWrittenOut() {
+        val s = Shortcuts(app)
+        assertTrue(s.change("", Shortcuts.Shortcut("mini", "/meteo days=3")) && s.change("", Shortcuts.Shortcut("Brief", "In \$1 points: {texte}. Be brief.")))
+        assertFalse(s.change("", Shortcuts.Shortcut("MINI", "x"))); assertEquals(listOf("Brief", "mini"), s.list().map { it.name })
+        assertEquals("/meteo days=3 Lyon", Shortcuts.expand("/Mini  Lyon", s.list())); assertEquals("/meteo days=3", Shortcuts.expand("/mini", s.list()))
+        assertEquals("In \$1 points: a\nb \$2. Be brief.", Shortcuts.expand("/brief a\nb \$2", s.list()))
+        for (t in listOf("/minis x", "see /mini x", "/etc/mini", "mini")) assertEquals(t, Shortcuts.expand(t, s.list()))
+        assertEquals("my-voice", Shortcuts.named(" / my voice "))
+        assertEquals(listOf("mini"), Commands.matching("/mi", Shortcuts.withCommands(s.list(), all, "Shortcuts")).map { it.name })
+        assertTrue(s.change("mini", Shortcuts.Shortcut("meteo", "/enlarge"))); assertEquals(5, Shortcuts.withCommands(s.list(), all, "").size)      // in place of the command
+        assertTrue(s.change("meteo", null)); assertEquals(listOf("Brief"), s.list().map { it.name })
+    }
+
+    @Test fun aShortcutIsSentAsWhatItStandsFor() {
+        server(); Shortcuts(app).change("", Shortcuts.Shortcut("mini", "/meteo days=3"))
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        fun field() = views(a.window.decorView).filterIsInstance<EditText>().first { it.maxLines == 6 }
+        fun line(text: String) = views(a.window.decorView).filterIsInstance<TextView>().firstOrNull { it !is EditText && text in it.text && generateSequence(it as View) { v -> v.parent as? View }.all { v -> v.visibility == View.VISIBLE } }
+        until("the menu") { field().setText(""); field().append("/mi"); line("/mini") != null }
+        until("what it sends") { field().setText(""); field().append("/mini Lyon"); line("/meteo days=3 Lyon")?.text?.contains("Météo") == true }
+        ArrayList<View>().also { a.window.decorView.findViewsWithText(it, a.getString(org.airanis.core.R.string.airanis_send), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION) }.first().performClick()
+        until("the answer") { asked.isNotEmpty() }
+        assertEquals("weather.get_weather", asked[0].getString("command"))
+        assertEquals("/meteo days=3 Lyon", asked[0].getJSONArray("messages").let { it.getJSONObject(it.length() - 1).getString("content") })
+    }
+
+    @Test fun shortcutsScreen() {
+        server(); Shortcuts(app).change("", Shortcuts.Shortcut("mini", "/meteo days=3"))
+        val a = Robolectric.buildActivity(org.airanis.core.ui.ShortcutsActivity::class.java).setup().get()
+        fun line(text: String) = views(a.window.decorView).filterIsInstance<TextView>().firstOrNull { it.text.toString() == text }
+        assertTrue(line("/mini") != null && line("/meteo days=3") != null)
+        (line("/mini")!!.parent as View).performClick()
+        val d = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val (name, text) = views(d.window!!.decorView).filterIsInstance<EditText>()
+        fun save() = d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        name.setText("enlarge"); save(); until("the name refused") { views(d.window!!.decorView).filterIsInstance<TextView>().any { "/enlarge" in it.text } }; assertTrue(d.isShowing)
+        name.setText("maxi"); text.setText("/meteo days=1"); save(); until("kept") { !d.isShowing }
+        assertEquals(listOf(Shortcuts.Shortcut("maxi", "/meteo days=1")), Shortcuts(app).list())
     }
 
     private val things = JSONObject("""{"items": [

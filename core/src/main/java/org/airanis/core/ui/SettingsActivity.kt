@@ -679,7 +679,9 @@ open class SettingsActivity : AppCompatActivity() {
                 }
             }
 
-            "chat" -> group(getString(R.string.airanis_chat_defaults),
+            "chat" -> group(getString(R.string.airanis_chat_defaults), *(if (org.airanis.core.ParentalControl.isChild(c)) emptyList() else listOf(
+                Ui.listRow(c, getString(R.string.airanis_shortcuts), org.airanis.core.Shortcuts(c).list().joinToString("  ") { "/" + it.name }.ifEmpty { getString(R.string.airanis_shortcuts_hint) }) {
+                    startActivity(Intent(c, ShortcutsActivity::class.java)) })).toTypedArray(),
                 Ui.switchRow(c, getString(R.string.airanis_memory), getString(R.string.airanis_memory_hint), options.memory) { save(options.copy(memory = it)) },
                 // Where the person is, sent with each message: the phone's position, else the usual place.
                 Ui.switchRow(c, getString(R.string.airanis_location_phone), getString(R.string.airanis_location_phone_hint),

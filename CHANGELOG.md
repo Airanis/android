@@ -3,6 +3,11 @@
 The server's changes are in [harness](https://github.com/Airanis/harness/blob/main/CHANGELOG.md), the web and computer
 app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+- Shortcuts, in Settings: a `/name` of your own stands for a longer text, a command with its options or an ordinary request
+  (`/mini the news` for `Summarize in three points: the news`); `{text}` says where what you write goes. The same on all your devices.
+
 ## 0.5.0
 
 "Server 0.4" marks what needs version 0.4 of the server. Everything else goes on working with a 0.3 server.
