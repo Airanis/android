@@ -3,7 +3,7 @@
 The server's changes are in [harness](https://github.com/Airanis/harness/blob/main/CHANGELOG.md), the web and computer
 app's in [web](https://github.com/Airanis/web/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.6.0
 
 - Shortcuts, in Settings: a `/name` of your own stands for a longer text, a command with its options or an ordinary request
   (`/mini the news` for `Summarize in three points: the news`); `{text}` says where what you write goes. The same on all your devices.
